@@ -190,7 +190,7 @@ doc = {
   nodes:    [{ id, x, y, kind: "junction"|"connector", name, style, refs }],
   segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
-  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y } }],
+  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y }, beyond? }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],

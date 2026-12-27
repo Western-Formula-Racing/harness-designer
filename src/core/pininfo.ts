@@ -6,7 +6,7 @@
 import { cavityTables, cell, destLabel, isBlankCell, resolveDest, tableColumns } from "./doc";
 import type { TableColumns } from "./doc";
 import { buildNetGraph, rowNet } from "./netgraph";
-import type { HarnessDoc, Table } from "./types";
+import type { Beyond, HarnessDoc, Table } from "./types";
 import { columnUnit, parseSize, unitLabel, wireUnitOf } from "./wiresize";
 
 export interface PinInfo {
@@ -14,7 +14,7 @@ export interface PinInfo {
   what: string;
   /** the names of what it is wired to, each once; empty when it has no wire */
   to: string[];
-  /** the cavities or ends its own wires reach, `C3.2` or `S1` */
+  /** the cavities or ends its own wires reach, `C3.2`, or `S1 → C3.2` through a splice */
   ends: string[];
   /** the size of its wire, with the unit */
   size: string;
@@ -68,8 +68,15 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
     }
     return {
       what: rows.map((row) => rowNet(row, cols.net)).find(Boolean) || written(cols.func),
-      to: [...to],
-      ends: [...ends],
+      // through a splice it also reaches pins beside it, which is not where it goes
+      to: to.size > 1 ? [...to].filter((name) => name !== owners.get(table.id)) : [...to],
+      ends: [...ends].map((end) => {
+        const at = table.rows.findIndex((row) => rows.includes(row) && destLabel(row, cols) === end);
+        const beyond = table.beyond?.[at];
+        if (!beyond) return end;
+        const { to: name, pins: cavities } = beyond;
+        return `${end} → ${cavities ? cavities.replace(/(^|, )/g, `$1${name}.`) : name}`;
+      }),
       size: withUnit(written(cols.section), table.head?.[cols.section ?? -1]),
     };
   };
@@ -95,4 +102,62 @@ function readWiring(doc: HarnessDoc) {
   const passes = new Set(splices.filter((name) => graph.hubs.has(name)));
   const owners = new Map(cavityTables(doc).map((ct) => [ct.table.id, ct.owner]));
   return { links, passes, owners, pins: graph.pins };
+}
+
+/** How many ends are written out in a cell; a ground can have dozens. */
+const SHOWN = 3;
+
+/**
+ * Writes beside every wire that goes to a splice the pins it comes out at, so
+ * that a table says `S1 → ECU`, pin `18`, and not only `S1`. They are worked out and not
+ * typed: the cell itself goes on holding the splice, which is where the wire is
+ * cut to.
+ */
+export function syncBeyond(doc: HarnessDoc): void {
+  const spliced = doc.nodes.some((node) => node.style === "splice");
+  const wiring = spliced ? readWiring(doc) : undefined;
+  for (const table of doc.tables) {
+    const beyond = wiring ? beyondOf(table, wiring) : {};
+    if (Object.keys(beyond).length) table.beyond = beyond;
+    else delete table.beyond;
+  }
+}
+
+function beyondOf(table: Table, wiring: ReturnType<typeof readWiring>): Record<string, Beyond> {
+  const { links, pins, passes, owners } = wiring;
+  const owner = owners.get(table.id);
+  const out: Record<string, Beyond> = {};
+  if (!owner) return out;
+  const cols = tableColumns(table);
+  table.rows.forEach((row, index) => {
+    const splice = destLabel(row, cols);
+    if (!passes.has(splice)) return;
+    const seen = new Set([`${owner}.${cell(row, cols.cavity)}`, splice]);
+    const found: string[] = [];
+    // a set goes on giving what is added to it while it is walked
+    const through = new Set([splice]);
+    for (const at of through) {
+      for (const next of links.get(at) ?? []) {
+        if (passes.has(next)) through.add(next);
+        else if (!seen.has(next)) {
+          seen.add(next);
+          found.push(next);
+        }
+      }
+    }
+    // the other pins of this same connector are seen in this table: they are not where the wire goes
+    const elsewhere = found.filter((end) => pins.get(end)?.connector !== owner);
+    const ends = elsewhere.length ? elsewhere : found;
+    if (!ends.length) return;
+    const shown = ends.slice(0, ends.length > SHOWN ? SHOWN : undefined);
+    const more = ends.length > shown.length ? ` +${ends.length - shown.length}` : "";
+    const at = shown.map((end) => pins.get(end));
+    const first = at[0]?.connector;
+    // all on one connector it is said the way any other wire is: the connector here, its pins there
+    out[index] =
+      first && cols.destPin !== undefined && at.every((pin) => pin?.connector === first)
+        ? { to: first, pins: at.map((pin) => pin?.cavity).join(", ") + more }
+        : { to: shown.join(", ") + more };
+  });
+  return out;
 }

@@ -8,6 +8,7 @@ import { syncCatalogs } from "./catalog";
 import { syncCollapsed } from "./collapse";
 import { syncDefaults } from "./filldefaults";
 import { syncNets } from "./nets";
+import { syncBeyond } from "./pininfo";
 import { applyScale } from "./scale";
 import type { HarnessDoc } from "./types";
 
@@ -19,4 +20,5 @@ export function syncDerived(doc: HarnessDoc): void {
   applyScale(doc);
   syncCollapsed(doc);
   syncCatalogs(doc);
+  syncBeyond(doc);
 }

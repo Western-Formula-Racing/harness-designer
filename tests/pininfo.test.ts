@@ -39,7 +39,7 @@ describe("what a pin is and where it goes", () => {
       splice("s1", "S1"),
       splice("s2", "S2"),
     );
-    expect(info(doc, "tC1", "1")).toMatchObject({ to: ["ECU"], ends: ["S1"] });
+    expect(info(doc, "tC1", "1")).toMatchObject({ to: ["ECU"], ends: ["S1 → ECU.1"] });
     expect(info(doc, "tECU", "1").to.sort()).toEqual(["C1", "PUMP"]);
   });
 
@@ -122,5 +122,48 @@ describe("a table shown as its connector alone", () => {
     const t = picture("somebody-elses");
     expect(isPictureOnly(t)).toBe(false);
     expect(cellAt(t, { x: 5, y: 45 })).not.toBeNull();
+  });
+});
+
+describe("a wire that goes to a splice", () => {
+  const ends = (doc: HarnessDoc, id: string) => doc.tables.find((t) => t.id === id)!.beyond;
+  const one = (extra: Parameters<typeof star>[0] = {}) =>
+    withNodes(
+      star({
+        APPS: [
+          { cav: "2", to: "S1" },
+          { cav: "5", to: "S1" },
+          { cav: "6", to: "ECU", pin: "1" },
+        ],
+        ECU: [
+          { cav: "1", to: "APPS", pin: "6" },
+          { cav: "18", to: "S1" },
+        ],
+        ...extra,
+      }),
+      splice("s1", "S1"),
+    );
+
+  it("says the pins it comes out at, and not the connector's own", () => {
+    const doc = one();
+    expect(ends(doc, "tAPPS")).toEqual({ 0: { to: "ECU", pins: "18" }, 1: { to: "ECU", pins: "18" } });
+    expect(ends(doc, "tECU")).toEqual({ 1: { to: "APPS", pins: "2, 5" } });
+    expect(doc.tables[0]!.rows[0]).toContain("S1");
+    expect(info(doc, "tAPPS", "2").to).toEqual(["ECU"]);
+    expect(info(doc, "tECU", "18").ends).toEqual(["S1 → APPS.2, APPS.5"]);
+  });
+
+  it("counts the ones there is no room for, and says its own pins when there are no others", () => {
+    const doc = one({ X: ["1", "2"].map((cav) => ({ cav, to: "S1" })) });
+    expect(ends(doc, "tECU")![1]).toEqual({ to: "APPS.2, APPS.5, X.1 +1" });
+    const loop = withNodes(star({ C1: ["1", "2"].map((cav) => ({ cav, to: "S1" })) }), splice("s1", "S1"));
+    expect(ends(loop, "tC1")).toEqual({ 0: { to: "C1", pins: "2" }, 1: { to: "C1", pins: "1" } });
+  });
+
+  it("goes with the splice, and is not believed when a file has it", () => {
+    const doc = one();
+    doc.nodes = doc.nodes.filter((n) => n.style !== "splice");
+    doc.tables[0]!.beyond = { 0: { to: "LIES.1" } };
+    expect(normalizeDoc(doc).tables.every((t) => !t.beyond)).toBe(true);
   });
 });

@@ -102,6 +102,8 @@ Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
   dove va.
 - Si scrivono insieme tutti e due i capi. Scegliere un altro posto sposta il filo, e **Nessun filo** lo toglie da
   entrambe le tabelle.
+- Un filo che va a una giunzione mostra i pin dall'altra parte: **Verso** `S1 → ECU`, **PIN** `18`. La parte in grigio è calcolata e
+  segue i collegamenti.
 - Per ricominciare un pin, clic destro sulla riga e **Svuota riga**. Il filo sparisce ai due capi, e nella riga resta
   solo il numero del pin.
 - Doppio clic su **PIN** per cambiare solo il pin. **Scrivi…** apre la cella per scriverci dentro.
