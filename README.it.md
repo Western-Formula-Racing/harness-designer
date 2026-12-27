@@ -70,7 +70,8 @@ Non ci sono dipendenze a runtime: il programma esce come file semplici e si inst
 ## Come si usa
 
 **Seleziona e sposta è sempre attivo.** Clic per selezionare, trascina per spostare nodi, tabelle ed
-etichette; trascina il vuoto per la vista, rotella per lo zoom. Gli stessi gesti valgono con le dita.
+etichette; trascina il vuoto per la vista, rotella per lo zoom. Gli stessi gesti valgono con le dita. Due connettori accoppiati si
+spostano insieme; tieni premuto _Maiusc_ per trascinarne uno solo.
 
 | Azione                         | Come                                                              |
 | ------------------------------ | ----------------------------------------------------------------- |

@@ -71,7 +71,8 @@ There are no runtime dependencies: the program ships as plain files and installs
 ## How it works
 
 **Select and move is always on.** Click to select, drag to move nodes, tables and labels; drag empty space
-to pan, wheel to zoom. The same gestures work with fingers.
+to pan, wheel to zoom. The same gestures work with fingers. Two mated connectors move together; hold _Shift_
+to drag only one of them.
 
 | Action              | How                                                           |
 | ------------------- | ------------------------------------------------------------- |

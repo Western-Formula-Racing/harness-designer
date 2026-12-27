@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { deleteEntity, findNode, normalizeDoc, renameNode } from "@/core/doc";
 import { connectNet } from "@/core/netconnect";
 import { assignNet, deleteNet, netsAt, netState, renameNet, setNetColor } from "@/core/nets";
-import { moveWireEnd } from "@/core/rewire";
+import { connectEnds, moveWireEnd } from "@/core/rewire";
 import { wireRowsWithLength } from "@/core/routing";
 
 import type { HarnessDoc } from "@/core/types";
@@ -159,5 +159,28 @@ describe("nets at the edges", () => {
     expect(moveWireEnd(doc, ["B.1", "C.1"], 0, "D.1").ok).toBe(true);
     expect(goes(doc, "B")).toEqual(["A.1", ""]);
     expect([goes(doc, "C"), goes(doc, "D")]).toEqual([["D.1"], ["C.1"]]);
+    // and the end can go back to the row it left free
+    expect(moveWireEnd(doc, ["D.1", "C.1"], 0, "B.1").ok).toBe(true);
+    expect(goes(doc, "B")).toEqual(["A.1", "C.1"]);
+    expect([goes(doc, "A"), goes(doc, "C"), goes(doc, "D")]).toEqual([["B.1"], ["B.1"], [""]]);
+    expect(netState(doc, "N")!.islands).toHaveLength(1);
+    // a third wire has no row to go in
+    connectEnds(doc, "C.1", "D.1");
+    expect(moveWireEnd(doc, ["A.1", "B.1"], 0, "C.1").ok).toBe(false);
+  });
+
+  it("still refuses a pin that a wire written at its other end only goes to", () => {
+    const doc = star({
+      A: [{ cav: "1", to: "B.1" }],
+      B: [{ cav: "1" }],
+      C: [{ cav: "1", to: "D.1" }],
+      D: [{ cav: "1", to: "C.1" }],
+    });
+    for (const x of doc.tables) if (x.title === "B") x.rows[0]!.fill("", 1);
+    expect(moveWireEnd(doc, ["C.1", "D.1"], 1, "B.1")).toMatchObject({
+      ok: false,
+      reason: "occupied",
+      other: "A.1",
+    });
   });
 });

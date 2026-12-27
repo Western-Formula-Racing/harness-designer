@@ -408,7 +408,8 @@ export const en = {
   "guide.tab":
     "While editing a cell: <b>Tab</b> moves to the next one, <b>Enter</b> goes down, <b>Esc</b> cancels.",
   "guide.branch": "<b>B</b> or right-click on empty space to draw a branch; Esc to finish.",
-  "guide.drag": "Drag elements to move them; drag empty space to pan, wheel to zoom.",
+  "guide.drag":
+    "Drag elements to move them; drag empty space to pan, wheel to zoom. Mated connectors move together, <b>Shift</b> drags one of them.",
   "guide.copy":
     "<b>Ctrl+C</b> copies the selection, <b>Ctrl+V</b> puts an identical one where the pointer is.",
   "guide.keys": "<b>Del</b> removes the selection, <b>Ctrl+Z</b> undoes, <b>Ctrl+K</b> searches commands.",

@@ -307,17 +307,28 @@ function occupant(f: Found | null, other: End): string | null {
 }
 
 /**
- * A cavity that some other cavity already sends its wire to, though its own row
- * says nothing (a wire written on one side only). Returns that other cavity.
+ * A cavity that some other cavity already sends its wire to, though none of its
+ * own rows says so (a wire written on one side only). Returns that other cavity.
+ * One that a row does answer is the other wire of a cavity with two, and leaves
+ * the free row free.
  */
 function pointedAt(tables: readonly CavityTable[], end: End, besides: End): string | null {
   if (!end.cavity) return null;
+  const answered = new Set(
+    tables
+      .filter((ct) => ct.owner === end.connector)
+      .flatMap((ct) =>
+        ct.table.rows
+          .filter((row) => cell(row, ct.cols.cavity) === end.cavity)
+          .map((row) => destLabel(row, ct.cols)),
+      ),
+  );
   for (const ct of tables) {
     for (const row of ct.table.rows) {
       const dest = resolveDest(row, ct.cols);
       if (dest?.connector !== end.connector || dest.cavity !== end.cavity) continue;
       const from = `${ct.owner}.${cell(row, ct.cols.cavity)}`;
-      if (from !== endLabel(besides)) return from;
+      if (from !== endLabel(besides) && !answered.has(from)) return from;
     }
   }
   return null;
