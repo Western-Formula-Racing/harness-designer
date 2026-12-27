@@ -656,3 +656,36 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: st
   if (anchor) connectNodes(doc, anchor.id, node.id);
   return split ? { name, split } : { name };
 }
+
+/**
+ * Deletes something of the sheet. A splice takes its wires along: left in the
+ * tables its name would go on being a place to go to, and making another splice
+ * would give it to that one.
+ */
+export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): void {
+  const node = type === "node" ? findNode(doc, id) : undefined;
+  const name = node?.name.trim() ?? "";
+  const shared = doc.nodes.some((n) => n.id !== id && n.name.trim() === name);
+  if (node?.style === "splice" && name && !shared) deleteConnector(doc, name, id);
+  else deleteEntity(doc, type, id);
+}
+
+/**
+ * Empties a row of a cavity table down to its cavity, to start it again. Its wire
+ * is taken out at the other end too, which keeps its own net, colour and size.
+ */
+export function clearRow(doc: HarnessDoc, tableId: string, rowIndex: number): void {
+  const ct = cavityTables(doc).find((c) => c.table.id === tableId);
+  const row = ct?.table.rows[rowIndex];
+  if (!ct || !row) return;
+  const cavity = cell(row, ct.cols.cavity);
+  const own = { connector: ct.owner, cavity };
+  if (cavity) {
+    disconnectWire(doc, [endLabel(own), destLabel(row, ct.cols)]);
+    // with a second wire in the same cavity, what points here may be about that one
+    if (ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === cavity).length === 1) releaseCavity(doc, own);
+  }
+  row.forEach((_value, col) => {
+    if (col !== ct.cols.cavity) row[col] = "";
+  });
+}

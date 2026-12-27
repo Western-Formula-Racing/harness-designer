@@ -102,6 +102,8 @@ Double-click the **To** cell and pick the connector, then the pin.
 - If the wire is on a net, the free pins on the same net come first. A pin that already has a wire is greyed out and says
   where it goes.
 - Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.
+- To start a pin again, right-click its row and pick **Clear this pin**. Its wire goes at both ends, and everything in the
+  row but the pin number.
 - Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.
 
 Written either way, both understood:

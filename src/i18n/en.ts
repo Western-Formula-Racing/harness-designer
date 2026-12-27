@@ -272,6 +272,7 @@ export const en = {
   "props.table.insertAbove": "Insert row above",
   "props.table.insertBelow": "Insert row below",
   "props.table.deleteRow": "Delete row",
+  "menu.clearRow": "Clear this pin",
   "props.table.moveUp": "Move up",
   "props.table.moveDown": "Move down",
   "props.table.deleteColumn": "Delete column {n}",
