@@ -819,6 +819,16 @@ body {
   display: inline-block;
   min-width: 90px;
 }
+.nets input.cable__cores {
+  flex: 0 0 48px;
+  width: 48px;
+}
+.cable__ground {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
 .netcolor {
   display: inline-flex;
   padding: 6px;

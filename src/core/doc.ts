@@ -3,6 +3,7 @@ import type { DocMeta, HarnessDoc, HNode, Inline, Point, Segment, Table } from "
 import { CATALOG_KINDS, catalogWidth, syncCatalogs } from "./catalog";
 import { normalizeDefaults } from "./defaults";
 import { normalizeExemptColors } from "./exempt";
+import { normalizeCables, syncCables } from "./cables";
 import { normalizeNets, syncNets } from "./nets";
 import { applyScale, normalizeScale } from "./scale";
 import { seedIds, uid } from "./ids";
@@ -80,6 +81,8 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   if (exemptColors) doc.exemptColors = exemptColors;
   const nets = normalizeNets(raw.nets);
   if (nets) doc.nets = nets;
+  const cables = normalizeCables(raw.cables);
+  if (cables) doc.cables = cables;
   const scale = normalizeScale(raw.scale);
   if (scale) doc.scale = scale;
 
@@ -213,6 +216,7 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   doc.version = DOC_VERSION;
   normalizeConnectors(doc);
   syncNets(doc);
+  syncCables(doc);
   applyScale(doc);
   syncCatalogs(doc);
   seedIds(doc.nodes.length + doc.segments.length + doc.inlines.length + doc.tables.length);
@@ -548,6 +552,8 @@ export interface TableColumns {
   type?: number;
   /** the net the pin is on; only an explicit Net heading counts */
   net?: number;
+  /** the cable the wire is part of; only an explicit Cable heading counts */
+  cable?: number;
 }
 
 /**
@@ -573,6 +579,7 @@ export function tableColumns(t: Table): TableColumns {
     if (idx.termination === undefined && /^(terminazione|termination)$/.test(s)) idx.termination = i;
     if (idx.type === undefined && /^(wire[ -]?type|tipo( di)? filo)$/.test(s)) idx.type = i;
     if (idx.net === undefined && /^(net|rete)$/.test(s)) idx.net = i;
+    if (idx.cable === undefined && /^(cable|cavo)$/.test(s)) idx.cable = i;
   });
 
   if (idx.cavity === undefined) {
@@ -777,6 +784,14 @@ export function renameNode(doc: HarnessDoc, node: HNode, newName: string): numbe
   for (const net of name ? (doc.nets ?? []) : []) {
     if (net.from?.startsWith(`${old}.`)) net.from = name + net.from.slice(old.length);
     if (net.order) net.order = net.order.map((c) => (c === old ? name : c));
+  }
+
+  for (const { grounds } of name ? (doc.cables ?? []) : []) {
+    for (const ground of grounds ?? []) {
+      if (ground.end === old) ground.end = name;
+      if (ground.to === old) ground.to = name;
+      else if (ground.to.startsWith(`${old}.`)) ground.to = name + ground.to.slice(old.length);
+    }
   }
 
   const linked =

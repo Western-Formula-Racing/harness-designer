@@ -1,7 +1,9 @@
+import { cableKind, cableStates } from "./cables";
 import { addEntry } from "./catalog";
 import type { CatalogKind } from "./catalog";
 import { uid } from "./ids";
-import type { HNode, Table, WireUnit } from "./types";
+import type { HarnessDoc, HNode, Table, WireUnit } from "./types";
+import type { CableLine } from "./wirelist";
 import { sectionHeading } from "./wiresize";
 import type { Translate } from "@/i18n";
 
@@ -72,8 +74,8 @@ export function titleBlock(x: number, y: number): Table {
   return { id: uid("t"), x, y, kind: "title", rows: [] };
 }
 
-/** `nets` adds the column for them, at the end, where the ones before it keep their places. */
-export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false): string[] => [
+/** The columns for nets and cables come last, where the ones before them keep their places. */
+export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false, cables = false): string[] => [
   t("table.head.num"),
   t("table.head.from"),
   t("table.head.to"),
@@ -82,7 +84,26 @@ export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false): s
   sectionHeading(unit, t("table.head.section")),
   t("table.head.length"),
   ...(nets ? [t("table.head.net")] : []),
+  ...(cables ? [t("table.head.cable")] : []),
 ];
+
+/** The cables of the drawing as lines of the wire list, leaving out those that cannot be made as they are. */
+export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
+  cableStates(doc).flatMap(({ cable, wires, ends, lengthMm }) =>
+    ends
+      ? [
+          {
+            wires: new Set(wires.map((w) => w.wire.index)),
+            name: cable.name,
+            kind: t(`cables.kind.${cableKind(cable)}`),
+            from: ends[0],
+            to: ends[1],
+            lengthMm,
+            within: t("wirelist.inCable", { name: cable.name }),
+          },
+        ]
+      : [],
+  );
 
 /** One entry a catalogue starts with: what it is called, and the symbol it is drawn with. */
 export interface CatalogSeed {

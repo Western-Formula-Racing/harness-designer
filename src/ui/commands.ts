@@ -25,17 +25,25 @@ import { copySelection, countOf, isEmptyClipping } from "@/core/clipboard";
 import { heldClipping, hold, pasteHeldAt } from "@/ui/clipboard";
 import { pointerAt } from "@/ui/pointer";
 import { uid } from "@/core/ids";
-import { cavityTable, notesTable, revisionsTable, titleBlock, wireListHeadings } from "@/core/factories";
+import {
+  cableLines,
+  cavityTable,
+  notesTable,
+  revisionsTable,
+  titleBlock,
+  wireListHeadings,
+} from "@/core/factories";
 import { sampleDoc } from "@/core/sample";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { wireRowsWithLength } from "@/core/routing";
-import { namesNets, wireListRows } from "@/core/wirelist";
+import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
 import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, printDrawing } from "@/io/exporters";
 import { deleteCatalogFlow, insertCatalog, startingCatalogs } from "@/ui/catalog";
 import { insertTable, viewCenter } from "@/ui/insert";
 import { openFind } from "@/ui/find";
+import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
@@ -222,8 +230,8 @@ function refreshWireList(app: AppContext): void {
     app.toast.show(t("wirelist.empty"));
     return;
   }
-  const head = wireListHeadings(t, app.doc.wireUnit, namesNets(wires));
-  const rows = wireListRows(wires);
+  const head = wireListHeadings(t, app.doc.wireUnit, namesNets(wires), namesCables(wires));
+  const rows = wireListRows(wires, cableLines(t, app.doc));
   const title = t("table.title.wirelist");
   const existing = app.doc.tables.find((tb) => tb.kind === "table" && tb.title === title);
 
@@ -623,6 +631,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       titleKey: "cmd.nets",
       shortcut: "N",
       run: (a) => openNets(a),
+    },
+    {
+      id: "doc.cables",
+      titleKey: "cmd.cables",
+      run: (a) => openCables(a),
     },
     {
       id: "insert.netColumn",

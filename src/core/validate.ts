@@ -1,3 +1,4 @@
+import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import {
   cavityTables,
@@ -14,7 +15,7 @@ import type { CavityTable } from "./doc";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf } from "./nets";
-import { routeWires } from "./routing";
+import { endpointConnector, routeWires } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
@@ -463,6 +464,56 @@ const nets: ValidationRule = {
   },
 };
 
+/** Cables that cannot be made as they are written, and shields with nowhere to go. */
+const cables: ValidationRule = {
+  id: "cables",
+  run({ doc, t, tables }) {
+    const issues: Issue[] = [];
+    const add = (severity: Issue["severity"], message: string, connector?: string): void => {
+      const table = tables.find((ct) => ct.owner === connector)?.table;
+      issues.push({
+        rule: "cables",
+        severity,
+        message,
+        ...(table ? { target: { type: "table" as const, id: table.id } } : {}),
+      });
+    };
+    for (const { from, to, a, b } of cableMismatches(doc)) {
+      add("error", t("validate.cableMismatch", { from, to, a, b }), endpointConnector(from));
+    }
+    for (const { cable, wires, ends } of cableStates(doc)) {
+      const name = cable.name;
+      const at = wires[0] ? endpointConnector(wires[0].wire.from) : undefined;
+      if (!wires.length) {
+        add("warning", t("validate.cableEmpty", { name }));
+        continue;
+      }
+      if (!ends) {
+        const list = wires.map((w) => `${w.wire.from} → ${w.wire.to}`).join(", ");
+        add("error", t("validate.cableEnds", { name, list }), at);
+      }
+      if (cable.cores && wires.length !== cable.cores) {
+        // more wires than cores cannot be made; fewer leaves some spare, which may be meant
+        const over = wires.length > cable.cores;
+        add(
+          over ? "error" : "warning",
+          t("validate.cableCores", { name, n: wires.length, cores: cable.cores }),
+          at,
+        );
+      }
+      if (!cable.shielded || !ends) continue;
+      const grounds = cable.grounds ?? [];
+      const stray = grounds.filter((g) => !ends.includes(g.end));
+      for (const g of stray) add("error", t("validate.shieldEnd", { name, end: g.end }), at);
+      const grounded = grounds.length - stray.length;
+      if (!grounded) add("warning", t("validate.shieldOpen", { name }), at);
+      else if (grounded > 1) add("warning", t("validate.shieldBoth", { name }), at);
+      for (const g of grounds) if (!g.to) add("warning", t("validate.shieldTo", { name, end: g.end }), at);
+    }
+    return issues;
+  },
+};
+
 /**
  * A wire the tables describe but the drawing cannot carry: both connectors
  * exist, and no chain of branches joins them.
@@ -627,6 +678,7 @@ export const builtinRules: ValidationRule[] = [
   crossReferences,
   wireEnds,
   nets,
+  cables,
   wireRouting,
   scaleLoops,
   jointCavities,

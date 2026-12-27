@@ -144,6 +144,8 @@ export interface SchemWire {
   section: string;
   /** net the wire is on, or empty */
   net: string;
+  /** cable the wire is in, or empty */
+  cable: string;
   /** colour cell as written, and its bands once resolved */
   color: string;
   bands: string[] | null;
@@ -927,6 +929,7 @@ export function buildSchematic(doc: HarnessDoc): Schematic {
       func: route.wire.func,
       section: route.wire.section,
       net: route.wire.net ?? "",
+      cable: route.wire.cable ?? "",
       color: route.wire.color,
       bands: colorsOf(route.wire.color),
       points: [],

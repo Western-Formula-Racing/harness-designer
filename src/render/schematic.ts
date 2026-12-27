@@ -11,6 +11,7 @@
  * The model itself is rebuilt only when the document changes: routing every
  * wire costs a walk of the harness graph, and a pan must not pay for it.
  */
+import { cableKey, cableKind } from "@/core/cables";
 import { colorsOf } from "@/core/colors";
 import {
   buildSchematic,
@@ -26,7 +27,7 @@ import { clamp } from "@/core/geometry";
 import { netHighlight } from "@/core/netview";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
-import type { Point, Rect, Viewport } from "@/core/types";
+import type { Cable, Point, Rect, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { palette, wireHalo } from "./palette";
 import { NET_DIM, sameView } from "./renderer";
@@ -55,6 +56,8 @@ const FIT_ZOOM = 1.4;
 const CORNER_R = 22;
 const WIRE_W = 2;
 const WIRE_HIT = 12;
+/** How far out of its connector a cable is marked: on the straight bit, before the wires turn. */
+const CABLE_OFF = 13;
 /** Radius of the handle on the end of a wire: small, because it sits on the edge of a box that is also dragged. */
 const END_GRAB = 5;
 /** Colour of a wire whose cell names nothing that can be recognized. */
@@ -279,6 +282,7 @@ export class SchematicRenderer {
         gTop,
       );
     }
+    this.drawCables(model, gTop, net ? lit.wires : null);
     if (this.ghost) this.drawGhost(this.ghost, model, gTop);
   }
 
@@ -744,6 +748,92 @@ export class SchematicRenderer {
         "data-id": wire.id,
         style: "cursor:pointer",
       },
+      parent,
+    );
+  }
+
+  /* ---------------- cables ---------------- */
+
+  /**
+   * A cable, marked at both of its ends: a ring round its wires, crossed where
+   * they are twisted, and the shield with where it is grounded.
+   *
+   * Only at the ends, next to the connectors. In between the wires go their own
+   * ways over the schematic, and a mark following them would say something about
+   * the layout and nothing about the cable.
+   */
+  private drawCables(model: Schematic, parent: SVGGElement, lit: ReadonlySet<string> | null): void {
+    for (const cable of this.store.doc.cables ?? []) {
+      const wires = model.wires.filter((w) => cableKey(w.cable) === cableKey(cable.name));
+      const sides = new Map<string, { box: SchemBox; x: number; dir: 1 | -1; ys: number[] }>();
+      for (const wire of wires) {
+        for (const [port, at] of [
+          [wire.from, wire.points[0]],
+          [wire.to, wire.points[wire.points.length - 1]],
+        ] as const) {
+          const box = model.byName.get(port.box);
+          if (!box || !at) continue;
+          const dir = at.x <= box.x + box.w / 2 ? -1 : 1;
+          const key = `${box.id}:${dir}`;
+          const side = sides.get(key) ?? { box, x: at.x + dir * CABLE_OFF, dir, ys: [] };
+          side.ys.push(at.y);
+          sides.set(key, side);
+        }
+      }
+      const faded = lit !== null && !wires.some((w) => lit.has(w.id));
+      const g = el("g", { opacity: faded ? 0.2 : 1 }, parent);
+      for (const side of sides.values()) this.drawCableEnd(cable, side, g);
+    }
+  }
+
+  private drawCableEnd(
+    cable: Cable,
+    { box, x, dir, ys }: { box: SchemBox; x: number; dir: 1 | -1; ys: number[] },
+    parent: SVGGElement,
+  ): void {
+    const ink = { stroke: palette().text, fill: "none", "stroke-width": 1.2 };
+    const sorted = [...ys].sort((a, b) => a - b);
+    const top = sorted[0]! - 6;
+    const bottom = sorted[sorted.length - 1]! + 6;
+    // the shield is a line all round; without one the ring is only a grouping
+    const ring = cable.shielded ? { ...ink, "stroke-width": 1.8 } : { ...ink, "stroke-dasharray": "3 2.5" };
+    el("rect", { ...ring, x: x - 5, y: top, width: 10, height: bottom - top, rx: 5 }, parent);
+    if (cable.twisted) {
+      for (let i = 1; i < sorted.length; i++) {
+        const a = sorted[i - 1]!;
+        const b = sorted[i]!;
+        const far = x + dir * 12;
+        el(
+          "path",
+          { ...ink, d: `M${far - 5},${a} L${far + 5},${b} M${far - 5},${b} L${far + 5},${a}` },
+          parent,
+        );
+      }
+    }
+    const anchor = dir < 0 ? "end" : "start";
+    const label = { "font-size": 9.5, "text-anchor": anchor, fill: palette().textDim };
+    const short = this.t(`cables.short.${cableKind(cable)}`);
+    text(x + dir * 7, top - 3, `${cable.name} (${short})`, { ...label, "font-weight": 700 }, parent);
+    if (!cable.shielded) return;
+
+    const ground = cable.grounds?.find((g) => g.end === box.id);
+    const foot = bottom + 7;
+    if (ground) {
+      // the drain, and the sign for ground under it
+      el(
+        "path",
+        {
+          ...ink,
+          d: `M${x},${bottom} V${foot} M${x - 5},${foot} H${x + 5} M${x - 3},${foot + 2.5} H${x + 3}`,
+        },
+        parent,
+      );
+    }
+    text(
+      x + dir * 8,
+      foot + 3,
+      ground ? ground.to || this.t("cables.drainMissing") : this.t("cables.open"),
+      label,
       parent,
     );
   }

@@ -2,15 +2,18 @@ import type { AppContext } from "@/app/context";
 import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "@/core/autolink";
 import { isCatalog, isDerivedColumn, nameIsFree, renameEntry } from "@/core/catalog";
 import {
+  cell,
   findInline,
   findNode,
   findSegment,
   findTable,
   isAutoLinkEnabled,
   isCavityTable,
+  isFreeRow,
   nodeForTable,
   ownerName,
   renameNode,
+  resolveDest,
   segmentEnds,
   tableColumns,
   titleProblem,
@@ -23,6 +26,7 @@ import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
 import { netKey, netsAt, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
+import { openCableMenu } from "./cables";
 import { assignNetTo, assignNewNet } from "./nets";
 import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
@@ -144,6 +148,17 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     openNetMenu(app, table, row, col, rect);
     return true;
   }
+  // the cable belongs to the wire, so a cavity with none has nothing to put in one
+  if (row >= 0 && col === columns.cable && isCavityTable(table)) {
+    const ends = wireOfRow(app, table, row);
+    if (!ends) {
+      app.toast.show(app.t("toast.cableNoWire"));
+      return true;
+    }
+    const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
+    openCableMenu(app, below, ends, readCell(table, row, col));
+    return true;
+  }
   // and so is the wire type
   if (row >= 0 && col === columns.type) {
     openTypeMenu(app, table, row, col, rect);
@@ -225,6 +240,17 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
   if (!changed || row < 0) return;
   runAutoLink(app, id, row, !hadWire);
   warnIfNetsJoined(app, id, row);
+}
+
+/** The two ends of the wire a row holds, as the tables write them, or null when it holds none. */
+function wireOfRow(app: AppContext, table: Table, row: number): [string, string] | null {
+  const cells = table.rows[row];
+  const cols = tableColumns(table);
+  if (!cells || isFreeRow(cells, cols)) return null;
+  const cavity = cell(cells, cols.cavity);
+  const dest = resolveDest(cells, cols);
+  const to = dest ? `${dest.connector}.${dest.cavity}` : cell(cells, cols.dest);
+  return cavity ? [`${ownerName(app.store.doc, table)}.${cavity}`, to] : null;
 }
 
 /** A wire just written may join two nets: said at once, and not only when the drawing is checked. */

@@ -64,6 +64,8 @@ function secondRow(pin: NetPin): string[] {
   const row = [...last];
   row[cols.dest] = "";
   if (cols.destPin !== undefined) row[cols.destPin] = "";
+  // the second wire goes somewhere else, so it is in no cable of the first's
+  if (cols.cable !== undefined) row[cols.cable] = "";
   table.rows.splice(table.rows.indexOf(last) + 1, 0, row);
   pin.rows.push(row);
   return row;
@@ -241,6 +243,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       gone.add([id, to].sort().join("|"));
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
+      if (cols.cable !== undefined) row[cols.cable] = "";
     }
     // a second row was there for a second wire; with that gone it says nothing more
     const spare = pin.rows.filter((r) => isFreeRow(r, cols));

@@ -52,15 +52,18 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
         section: sizeForCell(cell(row, cols.section), fromUnit, listHeading),
       };
       const net = cell(row, cols.net);
+      const cable = cell(row, cols.cable);
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
           if (blank(first[prop]) && !blank(props[prop])) first[prop] = props[prop];
         if (!first.net && !blank(net)) first.net = net;
+        if (!first.cable && !blank(cable)) first.cable = cable;
         continue;
       }
       const wire: WireRow = { index: rows.length + 1, from, to: dest, ...props };
       if (!blank(net)) wire.net = net;
+      if (!blank(cable)) wire.cable = cable;
       seen.set(key, wire);
       rows.push(wire);
     }
@@ -69,36 +72,97 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
 }
 
 /**
- * A wire list row as cells. The cut length is left blank rather than guessed
- * when it is unknown, so a blank in that column reads as "measure it", never as
- * zero.
+ * A cable as the wire list shows it: one line with the length it is cut to, and
+ * its wires under it. The texts come from the caller, which knows the language.
  */
-const wireCells = (r: WireRow, nets: boolean): string[] => [
-  String(r.index),
-  r.from,
-  r.to,
-  r.func,
-  r.color,
-  r.section,
-  r.lengthMm === undefined ? "" : formatLengthMm(r.lengthMm),
-  ...(nets ? [r.net ?? ""] : []),
-];
+export interface CableLine {
+  /** `index` of the wires that are in it */
+  wires: ReadonlySet<number>;
+  name: string;
+  /** what kind of cable it is, in words */
+  kind: string;
+  from: string;
+  to: string;
+  lengthMm: number | null;
+  /** what stands in the length column of its wires, so none is cut on its own */
+  within: string;
+}
 
 /** Whether any wire is on a net, which is what gives the list a column for them. */
 export const namesNets = (rows: readonly WireRow[]): boolean => rows.some((r) => !!r.net);
+/** And the same for cables. */
+export const namesCables = (rows: readonly WireRow[]): boolean => rows.some((r) => !!r.cable);
 
-/** Wire list rows in the sheet's own table format. */
-export const wireListRows = (rows: WireRow[]): string[][] => rows.map((r) => wireCells(r, namesNets(rows)));
+/**
+ * The wire list as cells. The cut length is left blank rather than guessed when
+ * it is unknown, so a blank in that column reads as "measure it", never as zero.
+ *
+ * What is cut as one piece is one numbered line. The wires of a cable come under
+ * it, lettered, with no length of their own: read as loose wires they would be
+ * cut twice, once in the cable and once on the reel.
+ */
+export function wireListRows(rows: readonly WireRow[], cables: readonly CableLine[] = []): string[][] {
+  const nets = namesNets(rows);
+  const inCables = namesCables(rows);
+  const cells = (r: WireRow, number: string, length: string): string[] => [
+    number,
+    r.from,
+    r.to,
+    r.func,
+    r.color,
+    r.section,
+    length,
+    ...(nets ? [r.net ?? ""] : []),
+    ...(inCables ? [r.cable ?? ""] : []),
+  ];
+  const cut = (mm: number | null | undefined): string => (mm ? formatLengthMm(mm) : "");
+
+  const out: string[][] = [];
+  const done = new Set<CableLine>();
+  let number = 0;
+  for (const row of rows) {
+    const cable = cables.find((c) => c.wires.has(row.index));
+    if (!cable) {
+      // with no cable in the list the numbers are the ones the wires came with
+      number++;
+      out.push(cells(row, String(cables.length ? number : row.index), cut(row.lengthMm)));
+      continue;
+    }
+    if (done.has(cable)) continue;
+    done.add(cable);
+    number++;
+    const whole = {
+      index: 0,
+      from: cable.from,
+      to: cable.to,
+      func: cable.kind,
+      color: "",
+      section: "",
+      cable: cable.name,
+    };
+    out.push(cells(whole, String(number), cut(cable.lengthMm)));
+    rows
+      .filter((r) => cable.wires.has(r.index))
+      .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, cable.within)));
+  }
+  return out;
+}
+
+/** a, b … z, aa, ab … */
+const letter = (i: number): string =>
+  (i >= 26 ? letter(Math.floor(i / 26) - 1) : "") + String.fromCharCode(97 + (i % 26));
 
 /**
  * Wire list as CSV with `;` separator and a leading BOM, which is what a
  * European Excel opens correctly on a double click.
  */
-export function wireListCsv(rows: WireRow[], headings: string[]): string {
+export function wireListCsv(
+  rows: readonly WireRow[],
+  headings: string[],
+  cables: readonly CableLine[] = [],
+): string {
   const escape = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  const lines = [headings.map(escape).join(";")];
-  const nets = namesNets(rows);
-  for (const r of rows) lines.push(wireCells(r, nets).map(escape).join(";"));
+  const lines = [headings, ...wireListRows(rows, cables)].map((row) => row.map(escape).join(";"));
   return "\uFEFF" + lines.join("\r\n");
 }
 

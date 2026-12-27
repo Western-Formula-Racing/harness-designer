@@ -1,4 +1,5 @@
 import { syncCatalogs } from "./catalog";
+import { syncCables } from "./cables";
 import { syncNets } from "./nets";
 import { applyScale } from "./scale";
 import { cloneDoc, emptyDoc, normalizeConnectors, normalizeDoc, normalizeMates } from "./doc";
@@ -90,6 +91,7 @@ export class Store {
     normalizeConnectors(this.doc);
     normalizeMates(this.doc);
     syncNets(this.doc);
+    syncCables(this.doc);
     applyScale(this.doc);
     syncCatalogs(this.doc);
     const after = JSON.stringify(this.doc);
@@ -118,6 +120,7 @@ export class Store {
     normalizeConnectors(this.doc);
     normalizeMates(this.doc);
     syncNets(this.doc);
+    syncCables(this.doc);
     applyScale(this.doc);
     syncCatalogs(this.doc);
     if (before === JSON.stringify(this.doc)) return false;
