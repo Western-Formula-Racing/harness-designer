@@ -6,10 +6,14 @@ import {
   isOrphanTable,
   nodeForTable,
   resolveDest,
+  rowTowards,
   titleMatchesName,
   NOT_CONNECTED_RE,
 } from "./doc";
 import type { CavityTable } from "./doc";
+import { buildNetGraph, netKey, rowNet } from "./netgraph";
+import type { NetPin } from "./netgraph";
+import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
 import { routeWires } from "./routing";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
@@ -111,7 +115,7 @@ const duplicateTables: ValidationRule = {
  */
 const duplicateCavities: ValidationRule = {
   id: "duplicate-cavities",
-  run({ tables, t }) {
+  run({ doc, tables, t }) {
     const issues: Issue[] = [];
     for (const { table, cols, owner } of tables) {
       const byCavity = new Map<string, string[]>();
@@ -129,6 +133,15 @@ const duplicateCavities: ValidationRule = {
         if (dests.length < 2) continue;
         const distinct = new Set(dests.filter(Boolean));
         const allDistinct = distinct.size === dests.length;
+        // a chain, or separate wires from one pin, puts two wires in a contact on purpose
+        const net = findNet(
+          doc,
+          rowNet(
+            table.rows.find((r) => cell(r, cols.cavity) === cavity),
+            cols.net,
+          ),
+        );
+        if (allDistinct && net && net.join !== "splice") continue;
         issues.push({
           rule: "duplicate-cavities",
           severity: allDistinct ? "warning" : "error",
@@ -181,7 +194,7 @@ const crossReferences: ValidationRule = {
           continue;
         }
 
-        const targetRow = target.table.rows.find((r) => cell(r, target.cols.cavity) === targetCavity);
+        const targetRow = rowTowards(target, targetCavity, { connector: owner, cavity });
         if (!targetRow) {
           issues.push({
             rule: "cross-references",
@@ -385,6 +398,79 @@ const wireEnds: ValidationRule = {
   },
 };
 
+/** Pins named one after another, cut short when there are many. */
+const listPins = (pins: readonly NetPin[]): string =>
+  pins
+    .slice(0, 6)
+    .map((p) => p.id)
+    .join(", ") + (pins.length > 6 ? ", …" : "");
+
+/**
+ * What the nets say against what the wires do: pins of two nets wired together,
+ * pins of one net that are not, and wires in a colour that is not their net's.
+ */
+const nets: ValidationRule = {
+  id: "nets",
+  run({ doc, t }) {
+    const issues: Issue[] = [];
+    if (!doc.nets?.length) return issues;
+    const graph = buildNetGraph(doc);
+    const at = (pin: NetPin | undefined): Pick<Issue, "target"> =>
+      pin ? { target: { type: "table", id: pin.ct.table.id } } : {};
+
+    for (const pins of groupPins(graph).values()) {
+      const names = netsOf(pins);
+      if (names.length < 2) continue;
+      const parts = names.map((name) => {
+        const on = pins.filter((p) => p.rows.some((r) => netKey(rowNet(r, p.ct.cols.net)) === netKey(name)));
+        return `${name} (${listPins(on)})`;
+      });
+      issues.push({
+        rule: "nets",
+        severity: "error",
+        message: t("validate.netShort", { nets: parts.join(" + ") }),
+        ...at(pins.find((p) => netsOf([p]).length > 0)),
+      });
+    }
+
+    for (const { tableId, owner, net } of rowsWithoutCavity(doc)) {
+      issues.push({
+        rule: "nets",
+        severity: "warning",
+        message: t("validate.netNoCavity", { net, owner }),
+        target: { type: "table", id: tableId },
+      });
+    }
+
+    for (const net of doc.nets) {
+      const state = netState(doc, net.name, graph);
+      if (!state) continue;
+      if (state.islands.length > 1) {
+        const parts = state.islands.map(listPins);
+        issues.push({
+          rule: "nets",
+          severity: "warning",
+          message: t("validate.netOpen", {
+            net: net.name,
+            n: parts.length,
+            list: parts.slice(0, 6).join(" | ") + (parts.length > 6 ? " | …" : ""),
+          }),
+          ...at(state.islands[1]?.[0]),
+        });
+      }
+      if (!state.overrides) continue;
+      const off = state.pins.filter((p) => p.rows.some((r) => isOverride(net, cell(r, p.ct.cols.color))));
+      issues.push({
+        rule: "nets",
+        severity: "warning",
+        message: t("validate.netColor", { net: net.name, color: net.color, list: listPins(off) }),
+        ...at(off[0]),
+      });
+    }
+    return issues;
+  },
+};
+
 /**
  * A wire the tables describe but the drawing cannot carry: both connectors
  * exist, and no chain of branches joins them.
@@ -532,6 +618,7 @@ export const builtinRules: ValidationRule[] = [
   duplicateCavities,
   crossReferences,
   wireEnds,
+  nets,
   wireRouting,
   jointCavities,
   housings,

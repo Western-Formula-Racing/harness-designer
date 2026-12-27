@@ -18,6 +18,7 @@ export function cavityTable(t: Translate, x: number, y: number, title?: string, 
     // works on, filling in the far end of the wire by itself
     head: [
       t("table.head.cavity"),
+      t("table.head.net"),
       t("table.head.color"),
       sectionHeading(unit, t("table.head.section")),
       t("table.head.type"),
@@ -27,8 +28,8 @@ export function cavityTable(t: Translate, x: number, y: number, title?: string, 
       t("table.head.notes"),
     ],
     rows: [
-      ["1", "", "", "", "", "", ""],
-      ["2", "", "", "", "", "", ""],
+      ["1", "", "", "", "", "", "", "", ""],
+      ["2", "", "", "", "", "", "", "", ""],
     ],
   };
 }
@@ -71,7 +72,8 @@ export function titleBlock(x: number, y: number): Table {
   return { id: uid("t"), x, y, kind: "title", rows: [] };
 }
 
-export const wireListHeadings = (t: Translate, unit?: WireUnit): string[] => [
+/** `nets` adds the column for them, at the end, where the ones before it keep their places. */
+export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false): string[] => [
   t("table.head.num"),
   t("table.head.from"),
   t("table.head.to"),
@@ -79,6 +81,7 @@ export const wireListHeadings = (t: Translate, unit?: WireUnit): string[] => [
   t("table.head.color"),
   sectionHeading(unit, t("table.head.section")),
   t("table.head.length"),
+  ...(nets ? [t("table.head.net")] : []),
 ];
 
 /** One entry a catalogue starts with: what it is called, and the symbol it is drawn with. */

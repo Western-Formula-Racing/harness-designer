@@ -8,7 +8,7 @@
 import type { AppContext, Exporter } from "@/app/context";
 import { wireListHeadings } from "@/core/factories";
 import { wireRowsWithLength } from "@/core/routing";
-import { wireListCsv } from "@/core/wirelist";
+import { namesNets, wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
 
 /** The PNG comes out at twice the drawing size, so it stays readable zoomed in. */
@@ -104,7 +104,7 @@ export function exportWireCsv(app: AppContext): void {
     app.toast.error(app.t("wirelist.empty"));
     return;
   }
-  const csv = wireListCsv(rows, wireListHeadings(app.t, app.doc.wireUnit));
+  const csv = wireListCsv(rows, wireListHeadings(app.t, app.doc.wireUnit, namesNets(rows)));
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), documentFileName(app.doc, "csv"));
   app.toast.show(app.t("toast.exported"));
 }

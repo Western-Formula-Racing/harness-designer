@@ -6,6 +6,7 @@
  * on a stable type instead of on the other modules. Read this first before
  * adding a feature.
  */
+import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, Issue, Point, Rect, Selection } from "@/core/types";
 import type { Locale, Translate } from "@/i18n";
@@ -26,6 +27,8 @@ export interface RendererApi {
    * it): it is the sheet answering a question asked next door.
    */
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null;
+  /** the net that is lit, in both views; null when none is */
+  net: NetHighlight | null;
   /** cells Find matched, marked on the tables; null when nothing is being searched for */
   found: FoundMarks | null;
   /** redraw deferred to the next frame: safe to call on every event */
@@ -60,6 +63,10 @@ export interface RendererApi {
 export interface SchematicApi {
   /** wire picked in the schematic, which is not an element of the document */
   focusedWire: string | null;
+  /** the net that is lit, in both views */
+  net: NetHighlight | null;
+  /** what a net is made of in this drawing, or null when there is no such net */
+  netHighlight(name: string): NetHighlight | null;
   requestRedraw(): void;
   /** the document changed: the model has to be built again */
   invalidate(): void;
@@ -249,6 +256,11 @@ export interface AppContext {
   sidebarSections: SidebarSection[];
   /** application version */
   version: string;
+
+  /** name of the net that is lit, or null */
+  readonly focusedNet: string | null;
+  /** lights a net in both views, or puts it out */
+  focusNet(name: string | null): void;
 
   /** rebuilds the top bar and the properties panel: language change, plugins */
   refreshUi(): void;

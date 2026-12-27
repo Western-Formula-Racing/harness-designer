@@ -20,6 +20,7 @@
  *   palette   .palette .palette__input .palette__list .palette__item .palette__hint
  *   colours   .swatch .colorcell .picker .picker__*
  *   check     .issue (--warning) .ok .exempt .exempt__chip
+ *   nets      .netcard .netcard__* (the cards of the nets panel)
  *   plugin    .plugin .plugin__head .plugin__name .plugin__meta .plugin__actions
  *   guide     .guide .doc .doc__section .doc__code .doc__copy
  */
@@ -764,6 +765,72 @@ body {
   border-radius: 3px;
   border: 1px solid var(--border);
   flex: none;
+}
+
+/* the nets panel: one card for each net, and the one that is lit stands out */
+.nets input,
+.nets select {
+  min-width: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--txt);
+  border-radius: 9px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.nets input:focus-visible,
+.nets select:focus-visible,
+.netcolor:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.netcard {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.netcard.is-lit {
+  border-color: var(--accent);
+}
+.netcard__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12px;
+}
+.netcard__line + .netcard__line,
+.netcard__order + .netcard__line {
+  margin-top: 7px;
+}
+.netcard__line > input {
+  flex: 1 1 90px;
+}
+.netcard__note {
+  margin: 7px 0 0;
+  color: var(--txt);
+}
+.netcard__open {
+  color: var(--red);
+}
+.netcard__order {
+  margin: 7px 0 0;
+  padding-left: 20px;
+  font-size: 12px;
+}
+.netcard__order li > span {
+  display: inline-block;
+  min-width: 90px;
+}
+.netcolor {
+  display: inline-flex;
+  padding: 6px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
 }
 
 /* the cavities of a schematic box that have no wire: where one can be started */

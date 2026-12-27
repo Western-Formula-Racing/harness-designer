@@ -32,8 +32,10 @@ import {
   isAutoLinkEnabled,
   isCavityTable,
   spliceNode,
+  isBlankCell,
 } from "@/core/doc";
 import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
+import { adoptNets } from "@/core/nets";
 import { connectionCount, deleteConnector } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
 import { projectT, snapTo } from "@/core/geometry";
@@ -54,6 +56,7 @@ import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
+import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
 import type { AppContext } from "@/app/context";
@@ -135,9 +138,18 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
     return [{ label: t("menu.zoomToFit"), shortcut: "F", run: () => app.schematic.fitView() }];
   }
   const node = target.nodeId ? findNode(app.doc, target.nodeId) : undefined;
+  const net = target.net;
+  const netItems: MenuItem[] = net
+    ? [
+        { header: t("menu.netHeader", { net }) },
+        { label: t("menu.netHighlight"), run: () => app.focusNet(net) },
+        { separator: true },
+      ]
+    : [];
   // a name with no node on the sheet is a splice unless it has a cavity table to be the connector's
   const splice = node ? node.style === "splice" : !target.hasTable;
   return [
+    ...netItems,
     { header: target.name },
     {
       label: t(splice ? "menu.deleteSplice" : "menu.deleteConnector"),
@@ -785,6 +797,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
   if (table && isCatalog(table)) return catalogItems(app, id, row, col);
 
   if (table && table.kind !== "title") {
+    if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
     // actions on the cell that was hit: these used to live in the side grid
     if (row !== undefined && col !== undefined) {
       items.push({
@@ -936,6 +949,9 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     table.rows = body.length ? body : [new Array<string>(head.length).fill("")];
     const width = head.length;
     for (const row of table.rows) while (row.length < width) row.push("");
+    // importing a pin-out with nets in it is asking for them
+    const { net } = tableColumns(table);
+    if (net !== undefined && table.rows.some((row) => !isBlankCell(row[net] ?? ""))) adoptNets(doc);
   }, "table.csv");
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
 }
@@ -979,7 +995,14 @@ function addRow(app: AppContext, id: string): void {
       const table = findTable(doc, id);
       if (!table) return;
       const width = Math.max(1, (table.head ?? table.rows[0] ?? [""]).length);
-      table.rows.push(new Array<string>(width).fill(""));
+      const row = new Array<string>(width).fill("");
+      // a pin-out numbered 1, 2, 3 goes on with 4: a row with no cavity is no pin
+      const { cavity } = tableColumns(table);
+      if (isCavityTable(table) && cavity !== undefined) {
+        const numbers = table.rows.map((r) => Number((r[cavity] ?? "").trim() || NaN));
+        if (numbers.every(Number.isInteger)) row[cavity] = String(Math.max(0, ...numbers) + 1);
+      }
+      table.rows.push(row);
     },
     "add-row",
   );

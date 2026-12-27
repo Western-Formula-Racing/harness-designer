@@ -29,6 +29,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **I fili dentro il fascio** | Selezioni un ramo o un connettore e i fili che ci passano vengono disegnati dalle tabelle cavità, ognuno sulla sua corsia e col suo colore                                                                                                   |
 | **Colori dei fili**         | I fili multicolore sono resi come sono davvero: il primo colore è il fondo, gli altri sono bande che lo attraversano, inclinate come se ci fossero avvolte                                                                                   |
 | **Vista schema**            | Lo stesso cablaggio letto come circuiti: un riquadro per connettore, un filo per collegamento. Da sola, o accanto al foglio, dove quello che scegli in una vista si accende anche nell'altra                                                 |
+| **Reti**                    | Dai a una rete un nome e un colore una volta sola, e ogni suo pin prende quel colore. Colleghi tutta la rete in un colpo e la evidenzi nelle due viste                                                                                       |
 | **Tabelle cavità**          | Pin-out compilati direttamente sul foglio, legati al loro connettore                                                                                                                                                                         |
 | **Collegamento automatico** | Scrivi una destinazione e la cavità corrispondente all'altro capo si compila da sé, colore e sezione compresi                                                                                                                                |
 | **Giunti**                  | Due connettori accoppiati: lì il filo finisce e ne comincia un altro, quindi il colore può cambiare e la verifica lo sa                                                                                                                      |
@@ -94,6 +95,37 @@ Verso = "C3"  +  PIN = "3"    divisa in due
 
 Compili un capo e l'altro si compila da sé. Se la cavità di arrivo punta già altrove il conflitto viene
 segnalato e non si sovrascrive nulla: perdere un collegamento in silenzio è peggio che non crearlo.
+
+### Reti
+
+Una rete è un insieme di pin che sono un solo punto elettrico: `24V`, `GND`, `CAN_H`. L'elenco appartiene al
+disegno, con i nomi e i colori che gli dai tu.
+
+1. Premi `N` o **Reti** nella barra, scrivi un nome e premi **Aggiungi**. Clic sul campione per scegliere il
+   colore. La prima rete aggiunge anche una colonna **Rete** a ogni tabella cavità.
+2. Doppio clic su una cella della colonna **Rete** e scegli la rete. Il filo ne prende il colore, e con lui
+   tutto ciò a cui il pin è già collegato, attraverso giunzioni e connettori accoppiati.
+3. Scegli come unire i pin e premi **Collega**. Vengono aggiunti solo i fili che mancano.
+
+| Uniti con         | Che cosa fa Collega                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Giunzione**     | Un filo solo per due pin. Da tre in su, una giunzione nel nodo migliore, con ogni filo tagliato lì                              |
+| **Fili separati** | Un filo per ogni pin dal connettore che scegli, per esempio una scatola fusibili. Prima il pin scelto, poi gli altri suoi       |
+| **In cascata**    | Ogni connettore collegato al successivo, nell'ordine che dai. È il modo giusto per il CAN, che non va giuntato in un punto solo |
+
+- **Evidenziare una rete**: clic sul suo nome in una tabella cavità, su un suo filo nello schema, o su
+  **Evidenzia** nel pannello. Il resto si attenua. Una linea tratteggiata è un filo che manca ancora. `Esc` o
+  un clic nel vuoto la spegne. L'evidenziazione non finisce mai in esportazioni e stampe.
+- **Cambiare il colore di un solo filo**: scegli un altro colore come sempre. Un angolo piegato dice che è
+  diverso dalla rete, e la verifica lo elenca. _Usa il colore della rete_ nel menù del tasto destro lo rimette.
+- **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità.
+- **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. Un colore cambiato a mano resta al suo pin, a meno che il pin non perda un secondo filo. Se un filo andrebbe perso, o un pin ne ha uno che va altrove, non cambia nulla e il messaggio dice quali pin.
+- **Un disegno che ha già una colonna Rete** resta com'è finché non lo chiedi: apri **Reti** e premi _Usa queste
+  reti_. Importare un CSV con una colonna Rete lo fa da sé.
+- **La verifica** segnala reti collegate fra loro, reti non del tutto collegate e colori diversi.
+- **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
+  diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
+  mostra è `0 mm`, perché la giunzione sta dentro il fascio.
 
 ## Plugin
 

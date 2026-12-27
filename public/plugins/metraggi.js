@@ -132,6 +132,17 @@ function coveringOf(doc, segment, t) {
     .join(" + ");
 }
 
+/**
+ * The branch of a splice written as having no length: the splice sits in the
+ * bundle and is only drawn beside it, so there is nothing there to measure.
+ */
+function isSpliceStub(doc, segment) {
+  if (!/^0+(?:[.,]0+)?\s*[a-z"']*$/i.test(String(segment.len).trim())) return false;
+  return doc.nodes.some(
+    (n) => (n.id === segment.a || n.id === segment.b) && n.style === "splice" && n.name.trim() !== "",
+  );
+}
+
 /** Readable label of a branch, for the check messages. */
 function branchLabel(doc, segment) {
   const name = (id) => {
@@ -153,6 +164,7 @@ function summarize(doc, t) {
   let unmeasured = 0;
 
   for (const segment of doc.segments) {
+    if (isSpliceStub(doc, segment)) continue;
     const mm = parseLengthMm(segment.len);
     if (mm === null) {
       unmeasured++;
@@ -267,7 +279,7 @@ export default {
       run(ctx) {
         const issues = [];
         for (const segment of ctx.doc.segments) {
-          if (parseLengthMm(segment.len) !== null) continue;
+          if (parseLengthMm(segment.len) !== null || isSpliceStub(ctx.doc, segment)) continue;
           issues.push({
             rule: "metraggi.missing-length",
             severity: "warning",

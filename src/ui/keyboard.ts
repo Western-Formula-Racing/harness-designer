@@ -30,6 +30,11 @@ export function attachKeyboard(app: AppContext): () => void {
       }
       // while a branch is being drawn, leaving is up to the sheet interaction
       if (app.store.tool === "branch") return;
+      if (app.focusedNet) {
+        app.focusNet(null);
+        ev.preventDefault();
+        return;
+      }
       if (app.store.selection) {
         app.store.select(null);
         ev.preventDefault();

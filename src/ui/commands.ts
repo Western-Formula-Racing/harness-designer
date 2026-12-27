@@ -30,13 +30,14 @@ import { sampleDoc } from "@/core/sample";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { wireRowsWithLength } from "@/core/routing";
-import { wireListRows } from "@/core/wirelist";
+import { namesNets, wireListRows } from "@/core/wirelist";
 import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, printDrawing } from "@/io/exporters";
 import { deleteCatalogFlow, insertCatalog, startingCatalogs } from "@/ui/catalog";
 import { insertTable, viewCenter } from "@/ui/insert";
 import { openFind } from "@/ui/find";
 import { openDefaults } from "@/ui/defaults";
+import { addNetColumns, openNets } from "@/ui/nets";
 import { openCommandPalette } from "@/ui/palette";
 import { separateOverlaps, widenTables } from "@/ui/separate";
 import { cycleViewMode, setViewMode, showsBoard, showsSchematic } from "@/ui/viewmode";
@@ -220,7 +221,7 @@ function refreshWireList(app: AppContext): void {
     app.toast.show(t("wirelist.empty"));
     return;
   }
-  const head = wireListHeadings(t, app.doc.wireUnit);
+  const head = wireListHeadings(t, app.doc.wireUnit, namesNets(wires));
   const rows = wireListRows(wires);
   const title = t("table.title.wirelist");
   const existing = app.doc.tables.find((tb) => tb.kind === "table" && tb.title === title);
@@ -605,6 +606,17 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.defaults",
       titleKey: "cmd.defaults",
       run: (a) => openDefaults(a),
+    },
+    {
+      id: "doc.nets",
+      titleKey: "cmd.nets",
+      shortcut: "N",
+      run: (a) => openNets(a),
+    },
+    {
+      id: "insert.netColumn",
+      titleKey: "cmd.insertNetColumn",
+      run: (a) => addNetColumns(a),
     },
     {
       id: "doc.unitMm2",

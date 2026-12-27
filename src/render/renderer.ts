@@ -18,6 +18,9 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
+import { overrideRows } from "@/core/nets";
+import type { NetHighlight } from "@/core/netview";
+import { branchLengthMm } from "@/core/routing";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -63,6 +66,9 @@ const CONTENT_MARGIN = 70;
 /** Box used when the document is empty. */
 const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
+/** How much is left of what is not on the lit net: enough to read where it is, and no more. */
+export const NET_DIM = 0.22;
+
 /** A point `by` along the way from `from` towards `toward`. */
 function stepFrom(from: Point, toward: Point, by: number): Point {
   const len = dist(from, toward);
@@ -94,6 +100,7 @@ export class Renderer implements RendererApi {
   hoverNodeId: string | null = null;
   branchPreviewTo: Point | null = null;
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null = null;
+  net: NetHighlight | null = null;
   /** what Find has turned up in the tables, while the Find panel is open */
   found: FoundMarks | null = null;
 
@@ -208,6 +215,23 @@ export class Renderer implements RendererApi {
     const gConnectors = el("g", {}, world);
     const gOverlay = el("g", { "pointer-events": "none" }, world);
 
+    // With a net lit everything else steps back. What is dimmed is drawn first
+    // in a layer of its own, so nothing faint ever lies over what is lit.
+    const net = exporting ? null : this.net;
+    const faded = new Map<SVGGElement, SVGGElement>();
+    const layer = (g: SVGGElement, lit: boolean): SVGGElement => {
+      if (!net || lit) return g;
+      let dim = faded.get(g);
+      if (!dim) {
+        dim = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        dim.setAttribute("opacity", String(NET_DIM));
+        g.prepend(dim);
+        faded.set(g, dim);
+      }
+      return dim;
+    };
+    const overrides = exporting ? new Map<string, Set<number>>() : overrideRows(doc);
+
     // rows conflicting with the two-ends rule are computed once per draw and
     // apply to every table involved
     const wireErrors = checkWireEnds(doc).rowsByTable;
@@ -217,24 +241,35 @@ export class Renderer implements RendererApi {
         table,
         doc.meta,
         this.t,
-        gTables,
+        layer(gTables, !!net?.rows.has(table.id)),
         wireErrors.get(table.id),
         exporting ? undefined : this.found?.tables.get(table.id),
         current?.startsWith(table.id + "|") ? current.slice(table.id.length + 1) : undefined,
         !exporting && isOrphanTable(doc, table),
+        { overrides: overrides.get(table.id), lit: net?.rows.get(table.id) },
       );
     }
-    for (const seg of doc.segments) this.drawSegment(doc, seg, gSegOuter, gSegInner, gSegLabels);
-    this.drawBends(doc, gSegOuter, gSegInner);
-    if (!exporting) drawWirePreview(doc, this.store.selection, gStrands, this.sight());
-    for (const node of doc.nodes) drawJunctionBoot(doc, node, gBoot);
-    for (const node of doc.nodes) {
-      if (node.kind !== "connector") this.drawJunction(doc, node, gJunctions);
+    const litSegment = (id: string): boolean => !!net?.segments.has(id);
+    /** nodes on the net, and the junctions its branches meet at */
+    const litNode = (id: string): boolean =>
+      !!net && (net.nodes.has(id) || segmentsOf(doc, id).some((s) => net.segments.has(s.id)));
+    for (const seg of doc.segments) {
+      const lit = litSegment(seg.id);
+      this.drawSegment(doc, seg, layer(gSegOuter, lit), layer(gSegInner, lit), layer(gSegLabels, lit));
     }
-    for (const inline of doc.inlines) this.drawInline(doc, inline, gInlines);
-    this.drawJoints(doc, gConnectors);
+    this.drawBends(doc, (id) => {
+      const lit = segmentsOf(doc, id).every((s) => litSegment(s.id));
+      return [layer(gSegOuter, lit), layer(gSegInner, lit)];
+    });
+    if (!exporting) drawWirePreview(doc, net ?? this.store.selection, gStrands, this.sight());
+    for (const node of doc.nodes) drawJunctionBoot(doc, node, layer(gBoot, litNode(node.id)));
     for (const node of doc.nodes) {
-      if (node.kind === "connector") this.drawConnector(doc, node, gConnectors);
+      if (node.kind !== "connector") this.drawJunction(doc, node, layer(gJunctions, litNode(node.id)));
+    }
+    for (const inline of doc.inlines) this.drawInline(doc, inline, layer(gInlines, litSegment(inline.seg)));
+    this.drawJoints(doc, layer(gConnectors, false));
+    for (const node of doc.nodes) {
+      if (node.kind === "connector") this.drawConnector(doc, node, layer(gConnectors, litNode(node.id)));
     }
 
     // the four ways to point a connector, offered only on the one selected and
@@ -298,7 +333,7 @@ export class Renderer implements RendererApi {
    * bends on one radius with its own wires on another reads as a mistake before
    * you can say why.
    */
-  private drawBends(doc: HarnessDoc, outer: SVGGElement, inner: SVGGElement): void {
+  private drawBends(doc: HarnessDoc, layersFor: (nodeId: string) => [SVGGElement, SVGGElement]): void {
     for (const node of doc.nodes) {
       const attached = segmentsOf(doc, node.id);
       if (attached.length !== 2) continue;
@@ -316,6 +351,7 @@ export class Renderer implements RendererApi {
       }
       if (arms.length !== 2) continue;
 
+      const [outer, inner] = layersFor(node.id);
       const d = `M${arms[0]!.x},${arms[0]!.y} ${fillet(arms[0]!, node, arms[1]!)}`;
       const shape = { d, fill: "none", "stroke-linecap": "round", "pointer-events": "none" };
       el("path", { ...shape, stroke: palette().bundleOuter, "stroke-width": W_OUTER }, outer);
@@ -404,7 +440,9 @@ export class Renderer implements RendererApi {
       });
     }
 
-    const label = [seg.len, seg.refs].filter(Boolean).join(" ");
+    // the stub that shows a splice has no length to give, and says nothing
+    const len = branchLengthMm(doc, seg) === 0 ? "" : seg.len;
+    const label = [len, seg.refs].filter(Boolean).join(" ");
     if (!label) return;
 
     // halfway along the run it actually takes, not halfway between its ends
@@ -439,14 +477,14 @@ export class Renderer implements RendererApi {
     );
 
     // only the length is underlined, which sets it apart from note references
-    if (seg.len) {
+    if (len) {
       const start = lx - textWidth(label, 12) / 2;
       el(
         "line",
         {
           x1: start,
           y1: ly + 2.5,
-          x2: start + textWidth(seg.len, 12),
+          x2: start + textWidth(len, 12),
           y2: ly + 2.5,
           stroke: palette().text,
           "stroke-width": 1,
@@ -782,8 +820,31 @@ export class Renderer implements RendererApi {
     }
   }
 
+  /** The lit net on the sheet: a ring on each connector it reaches, broken where a pin still has no wire. */
+  private drawNet(doc: HarnessDoc, net: NetHighlight, parent: SVGGElement): void {
+    for (const id of net.nodes) {
+      const node = findNode(doc, id);
+      if (!node) continue;
+      const open = net.openNodes.has(id);
+      el(
+        "circle",
+        {
+          cx: node.x,
+          cy: node.y,
+          r: 15,
+          fill: "none",
+          stroke: open ? palette().foundEdge : palette().selection,
+          "stroke-width": open ? 2.6 : 2,
+          ...(open ? { "stroke-dasharray": "5 4" } : {}),
+        },
+        parent,
+      );
+    }
+  }
+
   private drawOverlays(doc: HarnessDoc, parent: SVGGElement): void {
-    this.drawHighlight(doc, parent);
+    if (this.net) this.drawNet(doc, this.net, parent);
+    else this.drawHighlight(doc, parent);
     const hover = this.hoverNodeId ? findNode(doc, this.hoverNodeId) : undefined;
     if (hover) {
       el(

@@ -85,6 +85,12 @@ export function attachInteraction(opts: {
   onContextMenu: (target: Selection | null, world: Point, ev: MouseEvent) => void;
   /** double click on the sheet: opens in-place editing for the element hit */
   onEdit?: (ev: MouseEvent) => void;
+  /**
+   * Something was clicked, or the empty sheet was: `null`. Only for a press that
+   * did not turn into a drag, with the event of the press, which still knows the
+   * very element that was under the pointer.
+   */
+  onPick?: (target: Selection | null, ev: PointerEvent) => void;
   /** a short message for the person: a drop that could not be nudged clear */
   notify?: (message: string) => void;
 }): () => void {
@@ -97,6 +103,8 @@ export function attachInteraction(opts: {
   let drag: DragState | null = null;
   let pan: PanState | null = null;
   let pinch: PinchState | null = null;
+  /** a press that is a click until the pointer moves */
+  let click: { target: Selection | null; ev: PointerEvent } | null = null;
 
   /** Node the branch being drawn carries on from. */
   let branchPrev: string | null = null;
@@ -208,6 +216,7 @@ export function attachInteraction(opts: {
   /* ---------------- gesti ---------------- */
 
   const cancelGestures = (): void => {
+    click = null;
     if (drag) {
       if (drag.live) store.cancelLive();
       releaseCapture(drag.pointerId);
@@ -232,8 +241,9 @@ export function attachInteraction(opts: {
 
   /** A second finger cancels the gesture in progress and switches to zoom plus pan. */
   const beginPinch = (): void => {
+    click = null;
     if (drag) {
-      if (drag.live) store.endLive("move");
+      if (drag.live) store.endLive("moved");
       releaseCapture(drag.pointerId);
       drag = null;
     }
@@ -348,6 +358,7 @@ export function attachInteraction(opts: {
     const target = selectionFromTarget(ev.target);
     if (!target) {
       store.select(null);
+      click = { target: null, ev };
       pan = { pointerId: ev.pointerId, sx: ev.clientX, sy: ev.clientY, vx: store.view.x, vy: store.view.y };
       svg.setPointerCapture(ev.pointerId);
       return;
@@ -362,6 +373,7 @@ export function attachInteraction(opts: {
     }
 
     store.select(target);
+    click = { target, ev };
     const base = { pointerId: ev.pointerId, id: target.id, sx: ev.clientX, sy: ev.clientY, live: false };
     if (target.type === "node") {
       const n = findNode(store.doc, target.id);
@@ -462,6 +474,13 @@ export function attachInteraction(opts: {
   };
 
   const endPointer = (ev: PointerEvent, aborted: boolean): void => {
+    const held = click?.ev.pointerId === ev.pointerId ? click : null;
+    if (held) click = null;
+    const still =
+      !!held &&
+      Math.abs(ev.clientX - held.ev.clientX) < DRAG_THRESHOLD_PX &&
+      Math.abs(ev.clientY - held.ev.clientY) < DRAG_THRESHOLD_PX;
+    if (held && still && !aborted && !pinch) opts.onPick?.(held.target, held.ev);
     pointers.delete(ev.pointerId);
     if (pointers.size < 2) pinch = null;
     if (pan && pan.pointerId === ev.pointerId) pan = null;
@@ -475,7 +494,7 @@ export function attachInteraction(opts: {
             settleSheetDrop({ store, renderer }, drag.kind, drag.id) === "far"
           )
             opts.notify?.(t("toast.dropFar"));
-          store.endLive("move");
+          store.endLive("moved");
         }
       }
       drag = null;

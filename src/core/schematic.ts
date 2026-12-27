@@ -21,6 +21,8 @@
 
 import { cavityTables, cell, isOrphanTable, nodeForTable, DEST_RE } from "./doc";
 import { colorsOf } from "./colors";
+import { rowNet } from "./netgraph";
+import { findNet, isOverride } from "./nets";
 import { endpointConnector, routeWires } from "./routing";
 import type { RoutedWire } from "./routing";
 import type { HarnessDoc, Point, Rect, Selection } from "./types";
@@ -91,6 +93,10 @@ export interface SchemPin {
   /** colour cell, as written */
   color: string;
   section: string;
+  /** net the cavity is on, or empty */
+  net: string;
+  /** the colour is not the one its net has */
+  override: boolean;
   /** row of the cavity table this pin came from */
   row: number;
 }
@@ -136,6 +142,8 @@ export interface SchemWire {
   toLabel: string;
   func: string;
   section: string;
+  /** net the wire is on, or empty */
+  net: string;
   /** colour cell as written, and its bands once resolved */
   color: string;
   bands: string[] | null;
@@ -234,13 +242,17 @@ function buildBoxes(doc: HarnessDoc): SchemBox[] {
     const pins: SchemPin[] = [];
     table.rows.forEach((row, index) => {
       const cavity = cell(row, cols.cavity);
-      if (!cavity) return;
+      // a cavity with two wires in it has two rows and is still one cavity
+      if (!cavity || pins.some((p) => p.cavity === cavity)) return;
+      const net = doc.nets ? rowNet(row, cols.net) : "";
       const func = cell(row, cols.func);
       pins.push({
         cavity,
-        label: func || cell(row, cols.dest),
+        label: func || net || cell(row, cols.dest),
         color: cell(row, cols.color),
         section: cell(row, cols.section),
+        net,
+        override: isOverride(findNet(doc, net), cell(row, cols.color)),
         row: index,
       });
     });
@@ -914,6 +926,7 @@ export function buildSchematic(doc: HarnessDoc): Schematic {
       toLabel: route.wire.to,
       func: route.wire.func,
       section: route.wire.section,
+      net: route.wire.net ?? "",
       color: route.wire.color,
       bands: colorsOf(route.wire.color),
       points: [],

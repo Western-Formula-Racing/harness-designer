@@ -15,6 +15,8 @@ import { cloneDoc } from "@/core/doc";
 import { snapTo } from "@/core/geometry";
 import { connectEnds, connectViaSplice, detailsConflict, disconnectWire, moveWireEnd } from "@/core/rewire";
 import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";
+import { findNet, netsAt } from "@/core/nets";
+import { netOfPin } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { Point, Selection } from "@/core/types";
 import { portOffset, targetAt, targetLabel } from "@/core/schematic";
@@ -73,7 +75,14 @@ interface PanState {
 export type SchematicMenuTarget =
   | { kind: "background" }
   /** `hasTable`: the name has a cavity table, which a splice does not */
-  | { kind: "box"; name: string; nodeId?: string; hasTable?: boolean };
+  | {
+      kind: "box";
+      name: string;
+      nodeId?: string;
+      hasTable?: boolean;
+      /** net of the cavity that was hit, if it is on one */
+      net?: string;
+    };
 
 export interface SchematicInteractionOptions {
   store: Store;
@@ -100,6 +109,8 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   let wireDrag: WireDrag | null = null;
   let pan: PanState | null = null;
   let lastClick = { time: 0, x: 0, y: 0 };
+  /** a press that puts out the lit net if it turns out to be a click */
+  let putsOut: { pointerId: number; x: number; y: number } | null = null;
 
   const attrOf = (target: EventTarget | null, kind: string): string | null => {
     const el = target instanceof Element ? target.closest(`[data-sch="${kind}"]`) : null;
@@ -116,10 +127,20 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const focusWire = (id: string | null): void => {
-    if (schematic.focusedWire === id) return;
+    // putting nothing in hand also puts out a net that was lit from elsewhere
+    if (schematic.focusedWire === id && !(id === null && schematic.net)) return;
     schematic.focusedWire = id;
     schematic.requestRedraw();
     opts.onFocusChange();
+  };
+
+  /** Lets go of the wire in hand; a lit net only goes out on a click, so it can be panned along. */
+  const letGo = (ev: PointerEvent): void => {
+    if (!schematic.net) {
+      focusWire(null);
+      return;
+    }
+    putsOut = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY };
   };
 
   const releaseCapture = (pointerId: number): void => {
@@ -277,6 +298,11 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
         (w) => (w.fromLabel === kept && w.toLabel === to) || (w.fromLabel === to && w.toLabel === kept),
       );
     focusWire(made?.id ?? null);
+    const joined = netsAt(store.doc, kept);
+    if (joined.length > 1) {
+      opts.notify?.(t("toast.netsJoined", { list: joined.join(" + ") }), "error");
+      return;
+    }
     opts.notify?.(
       t(op.kind === "move" ? "toast.rewire.moved" : "toast.rewire.made", { from: kept, to }),
       "info",
@@ -303,7 +329,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     if (box && ev.button === 0) {
       const selection = selectionForBox(box);
       store.select(selection);
-      focusWire(null);
+      letGo(ev);
       if (second) {
         lastClick.time = 0;
         if (selection) opts.onReveal?.(selection);
@@ -333,7 +359,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
 
     if (ev.button === 0) {
       store.select(null);
-      focusWire(null);
+      letGo(ev);
     }
     pan = { pointerId: ev.pointerId, sx: ev.clientX, sy: ev.clientY, ...startPan(schematic) };
     svg.setPointerCapture(ev.pointerId);
@@ -372,6 +398,14 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const endPointer = (ev: PointerEvent, aborted: boolean): void => {
+    if (putsOut?.pointerId === ev.pointerId) {
+      const from = putsOut;
+      putsOut = null;
+      const still =
+        Math.abs(ev.clientX - from.x) < DRAG_THRESHOLD_PX &&
+        Math.abs(ev.clientY - from.y) < DRAG_THRESHOLD_PX;
+      if (still && !aborted) focusWire(null);
+    }
     if (wireDrag && wireDrag.pointerId === ev.pointerId) {
       const held = wireDrag;
       wireDrag = null;
@@ -425,6 +459,9 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   const otherMenu = (ev: MouseEvent): void => {
     const boxId = boxIdOf(ev.target);
     const box = boxId ? schematic.model().byName.get(boxId) : undefined;
+    const pinEl = ev.target instanceof Element ? ev.target.closest('[data-sch="pin"]') : null;
+    const pinNet =
+      box && pinEl ? netOfPin(schematic.model(), box.id, Number(pinEl.getAttribute("data-pin"))) : "";
     const items = opts.menuFor?.(
       box
         ? {
@@ -432,6 +469,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
             name: box.id,
             ...(box.nodeId ? { nodeId: box.nodeId } : {}),
             ...(box.tableId ? { hasTable: true } : {}),
+            ...(pinNet ? { net: pinNet } : {}),
           }
         : { kind: "background" },
     );
@@ -455,13 +493,19 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     // the wire the menu is about stays lit, so it is clear which one it is
     store.select(null);
     focusWire(wire.id);
+    const netColor = findNet(store.doc, wire.net)?.color ?? "";
     openMenu(ev.clientX, ev.clientY, [
       { header: `${wire.fromLabel} → ${wire.toLabel}` },
       {
         label: t("menu.wireColor"),
         run: () => openColorPicker({ value: wire.color, onPick: (value) => setColor(wire, value) }),
       },
-      { label: t("menu.wireColorClear"), disabled: wire.color.trim() === "", run: () => setColor(wire, "") },
+      // on a net, a wire with no colour of its own has the net's
+      {
+        label: netColor ? t("menu.netColor", { color: netColor }) : t("menu.wireColorClear"),
+        disabled: netColor ? wire.color === netColor : wire.color.trim() === "",
+        run: () => setColor(wire, ""),
+      },
       { separator: true },
       { label: t("menu.wireDelete"), shortcut: "Del", danger: true, run: () => deleteWire(wire) },
     ]);
@@ -478,6 +522,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const cancelGestures = (): void => {
+    putsOut = null;
     if (drag?.live) store.cancelLive();
     drag = null;
     pan = null;
