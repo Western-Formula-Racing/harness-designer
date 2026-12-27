@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Connector types.** The Type line of a cavity table says which connector it is, and gives the table its pins with
+  the names the maker uses: TE Superseal 1.0, Molex Ultra-Fit and CMC, Deutsch DTM and HDP20, M12, DB9 and Anderson
+  Powerpole. If changing it would take away pins in use, it asks first.
+- **Connector picture.** An arrow on the Type line shows the connector in its table, from the wire side, each pin in
+  the colour of its wire. Clicking a pin finds its row and lights its net; clicking a row finds its pin.
+- The check reports pins a connector does not have, and mated halves that do not plug together, keys included.
 - **Nets.** A drawing keeps a list of nets, each with a name and a colour of its own choosing (`N`, or Nets in
   the bar). A pin is put on one from the Net column of its cavity table, and its wire takes the net's colour,
   along with everything it is wired to. Changing a net's name or colour changes it everywhere.
@@ -32,7 +38,8 @@ All notable changes to this project are documented here. The format follows
 
 - **Mated connectors are dragged together**, with the scale on or off. Hold Shift to drag only one of them.
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
-- New cavity tables have a Net column.
+- New cavity tables have a Net column and a Type line, and making a connector asks for its type instead of its housing.
+- The search in the lists to pick from finds words in any order.
 - The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.
 - Print fits a tall drawing on one page as it did a wide one, and long connector names are no longer cut off at the
   edge of a print or an export.

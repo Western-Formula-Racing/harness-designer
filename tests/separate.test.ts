@@ -3,7 +3,7 @@ import { Store } from "@/core/store";
 import { findNode, findTable, normalizeDoc } from "@/core/doc";
 import type { AppContext, RendererApi } from "@/app/context";
 import type { Rect } from "@/core/types";
-import { MAX_NUDGE, separateOverlaps, settleSheetDrop } from "@/ui/separate";
+import { MAX_NUDGE, separateOverlaps, settleSheetDrop, widenTables } from "@/ui/separate";
 import { placeTable } from "@/ui/insert";
 import { setViewMode } from "@/ui/viewmode";
 
@@ -172,5 +172,43 @@ describe("dropping a mated pair", () => {
   it("nudges only the one dragged alone", () => {
     const { gap, moved } = drop(true);
     expect([moved, gap[0] === 30 && gap[1] === 0]).toEqual([true, false]);
+  });
+});
+
+describe("widenTables, for a table that gets taller", () => {
+  it("pushes down what is under it and leaves what is beside or above it", () => {
+    const store = new Store();
+    store.load(
+      normalizeDoc({
+        tables: [
+          { id: "t", x: 0, y: 200, title: "C1", rows: [["1"]] },
+          { id: "under", x: 0, y: 320, title: "C2", rows: [["1"]] },
+          { id: "beside", x: 300, y: 320, title: "C3", rows: [["1"]] },
+          { id: "above", x: 0, y: 0, title: "C4", rows: [["1"]] },
+        ],
+      }),
+    );
+    let tall = false;
+    const renderer = {
+      entityBBox: ({ id }: { id: string }) => {
+        const table = findTable(store.doc, id)!;
+        return { x: table.x, y: table.y, w: 200, h: id === "t" && tall ? 300 : 100 };
+      },
+    } as unknown as RendererApi;
+    const result = widenTables(
+      store.doc,
+      renderer,
+      true,
+      () => {
+        tall = true;
+        return ["t"];
+      },
+      "y",
+    );
+    const y = (id: string): number => findTable(store.doc, id)!.y;
+    expect(result).toMatchObject({ moved: 1, stuck: [] });
+    expect(y("under")).toBe(520);
+    expect([y("t"), y("beside"), y("above")]).toEqual([200, 320, 0]);
+    expect(findTable(store.doc, "under")!.x).toBe(0);
   });
 });

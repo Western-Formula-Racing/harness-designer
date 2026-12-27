@@ -52,6 +52,7 @@ import {
   pickFreeTable,
 } from "./catalog";
 import { pickFreeColor } from "./colorpicker";
+import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
@@ -288,6 +289,7 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
     if (what === "connector") {
       const linked = tableForNode(app.doc, id);
       if (linked) {
+        items.push(...connectorTypeItems(app, linked));
         items.push({ label: t("menu.housing"), run: () => void assignHousing(app, linked.id) });
         items.push({
           label: t("menu.selectLinkedTable"),
@@ -421,8 +423,8 @@ async function makeSplice(app: AppContext, id: string): Promise<void> {
  * A connector is what its cavity table says it is: the table gives it its name
  * and, through the housing and terminations it names, the way it is drawn. So
  * making one means picking the table it is to have, from those that belong to
- * nothing yet, or starting a new one. A new one asks for its housing straight
- * away, because that is the next thing it needs.
+ * nothing yet, or starting a new one. A new one asks for its type straight
+ * away, because that is what gives it its pins.
  */
 async function makeConnector(app: AppContext, id: string): Promise<void> {
   const node = findNode(app.doc, id);
@@ -478,7 +480,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
   if (!changed || !created) return;
   app.store.select({ type: "table", id: created });
   if (far) tellPlacedFar(app, created);
-  await assignHousing(app, created);
+  await assignConnectorType(app, created);
 }
 
 async function renameFlow(app: AppContext, id: string): Promise<void> {
@@ -831,6 +833,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
       items.push({ separator: true });
     }
 
+    if (isCavityTable(table)) items.push(...connectorTypeItems(app, table));
     // what a connector is made of is picked from the catalogues, not typed
     if (isCavityTable(table)) {
       items.push({

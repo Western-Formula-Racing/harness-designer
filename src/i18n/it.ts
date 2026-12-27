@@ -918,4 +918,40 @@ export const it = {
   "validate.shieldTo": "Cavo {name}: lo schermo è a massa su {end}, ma non si dice dove",
   "guide.cables":
     "<b>Cavi</b> nella barra raccoglie i fili tagliati in un pezzo solo, come un doppino schermato, e dice dove lo schermo va a massa. Clic destro su un filo nello schema per metterlo in uno.",
+
+  /* ---------------- tipi di connettore ---------------- */
+  "connector.type": "Tipo",
+  "connector.choose": "scegli…",
+  "connector.typeTip": "Doppio clic per scegliere il connettore",
+  "connector.show": "Mostra il connettore",
+  "connector.hide": "Nascondi il connettore",
+  "connector.pick": "Che connettore è {name}?",
+  "connector.pins": "{n} pin",
+  "connector.keyed": "{name}, chiave {key}",
+  "connector.half.plug": "spina, femmine",
+  "connector.half.receptacle": "presa, maschi",
+  "connector.half.female": "femmina",
+  "connector.half.male": "maschio",
+  "connector.half.sockets": "contatti femmina",
+  "connector.half.pins": "contatti maschio",
+  "connector.wireSide": "Lato fili",
+  "connector.note.cmc": "I contatti grandi sono le colonne L e M",
+  "connector.note.powerpole": "Conta il colore: i due corpi si uniscono in un verso o nell’altro",
+  "connector.note.hdp2491": "Senza P064, le cavità 4 e 5 della spina sono unite all’interno",
+  "menu.connectorType": "Tipo di connettore…",
+  "menu.connectorTypeIs": "Tipo: {name}…",
+  "dialog.connectorType.title": "{name} diventa {type}?",
+  "dialog.connectorType.body":
+    "{type} non ha questi pin, che sono in uso: {pins}. Saranno tolti e i loro fili scollegati.",
+  "dialog.connectorType.ok": "Toglili",
+  "toast.connectorType": "{name}: {type}, {n} pin",
+  "toast.connectorStuck":
+    "Nessun posto libero abbastanza vicino: {names} è ancora sopra qualcosa. Trascinala altrove.",
+  "validate.typeUnknown": "{name}: il tipo di connettore {type} non è noto a questa versione",
+  "validate.typeExtra": "{name} ha pin che {type} non ha: {pins}",
+  "validate.typeMissing": "{name} non ha una riga per questi pin di {type}: {pins}",
+  "validate.typeKeys": "{a} e {b} non si innestano: uno ha chiave {keyA}, l’altro chiave {keyB}",
+  "validate.typeMates": "{a} e {b} non si innestano: {partA} con {partB}",
+  "guide.connectorType":
+    "Doppio clic sulla riga <b>Tipo</b> di una tabella cavità per scegliere il connettore e averne i pin. La freccia accanto mostra il connettore dal lato fili: un clic su un pin ne trova la riga e la rete.",
 } as const;

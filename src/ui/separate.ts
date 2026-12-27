@@ -260,31 +260,36 @@ export function separateTables(
  * the bundle is not something the search can see. Those are returned in `stuck`
  * so the person can be told which tables still lie on something. Returns the
  * tables that were widened, how many moved, and the ones left on something.
+ *
+ * With `axis` as `y` it is the same for tables that get taller, and the ones
+ * under them are pushed down.
  */
 export function widenTables(
   doc: HarnessDoc,
   renderer: RendererApi,
   snap: boolean,
   widen: () => string[],
+  axis: "x" | "y" = "x",
 ): { widened: string[]; moved: number; stuck: string[] } {
   const widened = widen();
   const rects = new Map<string, Rect>();
   for (const i of sheetItems(doc, renderer, snap)) if (i.kind === "table") rects.set(i.ref, { ...i.rect });
 
+  const size = axis === "x" ? "w" : "h";
   const pushed = new Set<string>();
   const pending = widened.filter((id) => rects.has(id));
   while (pending.length) {
-    pending.sort((p, q) => rects.get(p)!.x - rects.get(q)!.x);
+    pending.sort((p, q) => rects.get(p)![axis] - rects.get(q)![axis]);
     const id = pending.shift()!;
     const wide = rects.get(id)!;
     for (const [other, rect] of rects) {
-      if (other === id || rect.x < wide.x || !overlaps(wide, rect)) continue;
-      let by = wide.x + wide.w + OVERLAP_GAP - rect.x;
+      if (other === id || rect[axis] < wide[axis] || !overlaps(wide, rect)) continue;
+      let by = wide[axis] + wide[size] + OVERLAP_GAP - rect[axis];
       if (snap) by = Math.ceil(by / GRID) * GRID;
       const table = findTable(doc, other);
       if (!table) continue;
-      table.x += by;
-      rect.x += by;
+      table[axis] += by;
+      rect[axis] += by;
       pushed.add(other);
       if (!pending.includes(other)) pending.push(other);
     }

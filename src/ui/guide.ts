@@ -11,6 +11,7 @@ const LINES = [
   "guide.branch",
   "guide.drag",
   "guide.rewire",
+  "guide.connectorType",
   "guide.nets",
   "guide.cables",
   "guide.scale",

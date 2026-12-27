@@ -1,5 +1,7 @@
 import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
+import { pinsAgainst } from "./connectorpins";
+import { connectorType } from "./connectortypes";
 import {
   cavityTables,
   cell,
@@ -8,6 +10,7 @@ import {
   nodeForTable,
   resolveDest,
   rowTowards,
+  tableForNode,
   titleMatchesName,
   NOT_CONNECTED_RE,
 } from "./doc";
@@ -680,6 +683,50 @@ const housings: ValidationRule = {
   },
 };
 
+/**
+ * What a cavity table says against the connector type it has: pins the
+ * connector does not have, pins that are missing, and two mated halves that do
+ * not go into each other, the way they are keyed included.
+ */
+const connectorTypes: ValidationRule = {
+  id: "connector-type",
+  run({ doc, t, tables }) {
+    const issues: Issue[] = [];
+    const add = (severity: Issue["severity"], message: string, target: Issue["target"]): void =>
+      void issues.push({ rule: "connector-type", severity, message, ...(target ? { target } : {}) });
+
+    for (const { table, owner } of tables) {
+      const target = { type: "table", id: table.id } as const;
+      const id = table.connector?.type;
+      const type = connectorType(id);
+      if (!type) {
+        if (id) add("warning", t("validate.typeUnknown", { name: owner, type: id }), target);
+        continue;
+      }
+      const { extra, missing } = pinsAgainst(table, type);
+      const params = { name: owner, type: type.name };
+      if (extra.length) add("error", t("validate.typeExtra", { ...params, pins: extra.join(", ") }), target);
+      if (missing.length)
+        add("warning", t("validate.typeMissing", { ...params, pins: missing.join(", ") }), target);
+    }
+
+    for (const node of doc.nodes) {
+      const other = node.mate ? findNode(doc, node.mate) : undefined;
+      // each pair once
+      if (!other || node.id > other.id) continue;
+      const a = connectorType(tableForNode(doc, node.id)?.connector?.type);
+      const b = connectorType(tableForNode(doc, other.id)?.connector?.type);
+      if (!a || !b || a.mates === b.id) continue;
+      const names = { a: node.name, b: other.name };
+      const target = { type: "node", id: node.id } as const;
+      if (a.key && b.key && a.name === b.name && a.half !== b.half) {
+        add("error", t("validate.typeKeys", { ...names, keyA: a.key, keyB: b.key }), target);
+      } else add("error", t("validate.typeMates", { ...names, partA: a.part, partB: b.part }), target);
+    }
+    return issues;
+  },
+};
+
 export const builtinRules: ValidationRule[] = [
   noteReferences,
   duplicateTables,
@@ -692,6 +739,7 @@ export const builtinRules: ValidationRule[] = [
   scaleLoops,
   jointCavities,
   housings,
+  connectorTypes,
   drawingHygiene,
 ];
 

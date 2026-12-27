@@ -32,6 +32,8 @@ import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
+import { pinAt, toggleFace } from "./ui/connectortype";
+import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
 import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
@@ -121,6 +123,7 @@ const app: AppContext = {
   },
   focusNet(name: string | null): void {
     schematic.focusedWire = null;
+    renderer.pin = null;
     lightNet(name);
     syncHighlight();
     schematic.requestRedraw();
@@ -333,6 +336,7 @@ store.on("load", ({ reason }) => {
   schematic.focusedWire = null;
   schematic.net = null;
   renderer.net = null;
+  renderer.pin = null;
   renderer.highlight = null;
   // a reload is the same drawing, a little different: the view stays where it is
   if (reason !== "reload") {
@@ -387,20 +391,43 @@ attachInteraction({
   hint,
   t,
   notify: (message: string) => toast.show(message),
-  // clicking the name of a net in a pin-out lights that net; anywhere else puts it out
+  // clicking the name of a net in a pin-out lights that net, and so does a pin in
+  // the picture of a connector; anywhere else puts it out
   onPick: (target, ev) => {
     const hit = target?.type === "table" ? editTargetFrom(ev.target as Element | null) : null;
     const table = hit ? findTable(store.doc, hit.selection.id) : undefined;
+    if (hit?.toggle && table) {
+      toggleFace(app, table.id);
+      return;
+    }
     const row = hit?.row !== undefined && hit.row >= 0 ? table?.rows[hit.row] : undefined;
     const col = table ? tableColumns(table).net : undefined;
-    const net = row && col !== undefined && hit?.col === col ? rowNet(row, col) : "";
+    const pin = table && hit ? pinAt(table, hit) : undefined;
+    const net =
+      hit?.pin !== undefined && pin
+        ? pin.net
+        : row && col !== undefined && hit?.col === col
+          ? rowNet(row, col)
+          : "";
     // the net is what was picked and not its table, which Delete would act on
     if (net && findNet(store.doc, net)) store.select(null);
     app.focusNet(net || null);
+    // the row and its pin in the picture answer each other
+    if (table && pin) {
+      renderer.pin = { table: table.id, cavity: pin.cavity };
+      renderer.requestRedraw();
+    }
   },
   onContextMenu: (target: Selection | null, world_: Point, ev: MouseEvent) => {
     const hit = editTargetFrom(ev.target as Element | null);
-    const cell = hit?.row !== undefined && hit.col !== undefined ? { row: hit.row, col: hit.col } : undefined;
+    const table = hit?.pin !== undefined ? findTable(store.doc, hit.selection.id) : undefined;
+    const pin = table && hit ? pinAt(table, hit) : undefined;
+    // a pin in the picture stands for its row; the Type line is not a cell
+    const cell = pin
+      ? { row: pin.row, col: pin.col }
+      : hit?.row !== undefined && hit.row !== TYPE_ROW && hit.col !== undefined
+        ? { row: hit.row, col: hit.col }
+        : undefined;
     openMenu(ev.clientX, ev.clientY, contextMenuItems(app, target, world_, cell));
   },
   onEdit: (ev: MouseEvent) => {

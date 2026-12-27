@@ -430,6 +430,26 @@ export function connectionCount(doc: HarnessDoc, name: string): number {
   return wires.size;
 }
 
+/** The cavities of other connectors that send a wire to this one. */
+export function cavitiesPointingAt(doc: HarnessDoc, end: End): string[] {
+  const label = endLabel(end);
+  return cavityTables(doc).flatMap((ct) =>
+    ct.table.rows
+      .filter((row) => destLabel(row, ct.cols) === label)
+      .map((row) => `${ct.owner}.${cell(row, ct.cols.cavity)}`),
+  );
+}
+
+/** Makes every cavity that sends a wire to this one let go of it. What they say about their wire stays. */
+export function releaseCavity(doc: HarnessDoc, end: End): void {
+  const label = endLabel(end);
+  for (const ct of cavityTables(doc)) {
+    ct.table.rows.forEach((row, index) => {
+      if (destLabel(row, ct.cols) === label) clearEnd({ ct, index, row }, true);
+    });
+  }
+}
+
 /**
  * Takes a connector, or a splice, out of the drawing: every other cavity that
  * went to it lets go of its wire, its own cavity table goes, and the node goes

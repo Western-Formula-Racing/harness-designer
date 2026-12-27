@@ -63,7 +63,7 @@ export function startingCatalogs(app: AppContext): Table[] {
 
 export type Choice = { type: "pick"; key: string } | { type: "new" } | { type: "none" };
 
-interface Pickable {
+export interface Pickable {
   key: string;
   name: string;
   detail: string;
@@ -76,11 +76,12 @@ interface PickOptions {
   current?: string;
   /** offers "None", for taking the choice back */
   clearable: boolean;
-  newLabel: string;
+  /** offers to make one that is not on the list */
+  newLabel?: string;
 }
 
 /** A list to filter and pick from, with "+ New" beside it. */
-function pickFrom(app: AppContext, options: PickOptions): Promise<Choice | null> {
+export function pickFrom(app: AppContext, options: PickOptions): Promise<Choice | null> {
   const t = app.t;
   let chosen: Choice | null = null;
   let shown = [...options.items];
@@ -138,8 +139,12 @@ function pickFrom(app: AppContext, options: PickOptions): Promise<Choice | null>
       };
 
       search.addEventListener("input", () => {
-        const q = search.value.trim().toLowerCase();
-        shown = options.items.filter((item) => `${item.name} ${item.detail}`.toLowerCase().includes(q));
+        // every word has to be there, in any order: "dtm 4 plug" is "DTM 4 · plug, sockets"
+        const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        shown = options.items.filter((item) => {
+          const text = `${item.name} ${item.detail}`.toLowerCase();
+          return words.every((word) => text.includes(word));
+        });
         active = 0;
         draw();
       });
@@ -164,7 +169,7 @@ function pickFrom(app: AppContext, options: PickOptions): Promise<Choice | null>
         });
         more.append(button);
       };
-      add(options.newLabel, { type: "new" });
+      if (options.newLabel) add(options.newLabel, { type: "new" });
       if (options.clearable) add(t("catalog.none"), { type: "none" });
 
       draw();

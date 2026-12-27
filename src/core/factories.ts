@@ -33,6 +33,8 @@ export function cavityTable(t: Translate, x: number, y: number, title?: string, 
       ["1", "", "", "", "", "", "", "", ""],
       ["2", "", "", "", "", "", "", "", ""],
     ],
+    // the Type line is there from the start, waiting to be told
+    connector: { type: "" },
   };
 }
 

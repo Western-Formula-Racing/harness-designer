@@ -168,6 +168,7 @@ export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: 
       rows: table.rows.map((row) => [...row]),
     };
     if (table.head) copy.head = [...table.head];
+    if (table.connector) copy.connector = { ...table.connector };
     // a cable is cut once, between the two ends it already has
     const { cable } = tableColumns(copy);
     if (doc.cables && cable !== undefined) for (const row of copy.rows) if (row[cable]) row[cable] = "";

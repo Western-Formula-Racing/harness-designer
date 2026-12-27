@@ -22,12 +22,13 @@ import {
 import type { TitleProblem } from "@/core/doc";
 import { lerpPoint } from "@/core/geometry";
 import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
-import { HEAD_ROW, ROW_H, TITLE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
+import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
 import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
 import { netKey, netsAt, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { openCableMenu } from "./cables";
+import { assignConnectorType } from "./connectortype";
 import { assignNetTo, assignNewNet } from "./nets";
 import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
@@ -47,9 +48,13 @@ import type { MenuItem } from "./menu";
 /** Target of an in-place edit. */
 export interface EditTarget {
   selection: Selection;
-  /** table row: an index, or TITLE_ROW / HEAD_ROW */
+  /** table row: an index, or TITLE_ROW / TYPE_ROW / HEAD_ROW */
   row?: number;
   col?: number;
+  /** a pin in the picture of a connector, by its label */
+  pin?: string;
+  /** the arrow that opens that picture */
+  toggle?: boolean;
   /** the document point that was hit, used to work out the cell when the DOM is not enough */
   world?: Point;
 }
@@ -67,6 +72,8 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
   const col = owner.dataset["col"];
   if (row !== undefined) target.row = Number.parseInt(row, 10);
   if (col !== undefined) target.col = Number.parseInt(col, 10);
+  if (owner.dataset["pin"] !== undefined) target.pin = owner.dataset["pin"];
+  if (owner.dataset["toggle"] !== undefined) target.toggle = true;
   return target;
 }
 
@@ -117,6 +124,11 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
   if (!table) return false;
   if (table.kind === "title") return editTitleBlock(app, table, col ?? 0);
   if (row === undefined || col === undefined) return false;
+
+  if (row === TYPE_ROW) {
+    void assignConnectorType(app, id);
+    return true;
+  }
 
   const rect = cellRect(table, row, col);
   if (!rect) return false;

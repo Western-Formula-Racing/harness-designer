@@ -30,7 +30,7 @@ export function attachKeyboard(app: AppContext): () => void {
       }
       // while a branch is being drawn, leaving is up to the sheet interaction
       if (app.store.tool === "branch") return;
-      if (app.focusedNet) {
+      if (app.focusedNet || app.renderer.pin) {
         app.focusNet(null);
         ev.preventDefault();
         return;
