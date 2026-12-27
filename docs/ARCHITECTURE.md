@@ -55,6 +55,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `picksearch.ts`     | La ricerca negli elenchi da cui si sceglie: parole in ogni ordine, numeri interi, prima chi ha la parola nel nome                                                                                                                                       |
 | `hdp20.ts`          | Le disposizioni dei Deutsch HDP20, lette dai disegni del catalogo                                                                                                                                                                                       |
 | `connectorpins.ts`  | Una tabella cavità e il suo tipo: darle i pin, dire quali andrebbero persi, che cosa mostra ogni pin                                                                                                                                                    |
+| `collapse.ts`       | Una tabella cavità ridotta a etichetta: tiene solo dove sta rispetto al connettore, e `syncCollapsed` la fa andare con lui                                                                                                                              |
 | `settle.ts`         | `syncDerived`: ciò che si ricalcola dopo ogni modifica, in un posto solo e in un ordine solo                                                                                                                                                            |
 | `store.ts`          | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
 | `validate.ts`       | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
@@ -71,6 +72,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `connectors.ts`    | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                |
 | `tables.ts`        | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                       |
 | `connectorface.ts` | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                      |
+| `tabletag.ts`      | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                            |
 | `boot.ts`          | Il simbolo della giunzione (il «boot» del fascio)                                                                                                      |
 | `renderer.ts`      | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa |
 | `schematic.ts`     | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente          |
@@ -95,6 +97,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `toast.ts`         | Messaggi temporanei in basso                                                                                                                       |
 | `nets.ts`          | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                              |
 | `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                         |
+| `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                         |
 | `scale.ts`         | Interruttore e pannello della scala                                                                                                                |
 | `cables.ts`        | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                            |
 | `controls.ts`      | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                         |
@@ -183,7 +186,7 @@ doc = {
   nodes:    [{ id, x, y, kind: "junction"|"connector", name, style, refs }],
   segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
-  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open? } }],
+  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open? }, collapsed?: { x, y } }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],

@@ -40,6 +40,7 @@ import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
 import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, printDrawing } from "@/io/exporters";
 import { deleteCatalogFlow, insertCatalog, startingCatalogs } from "@/ui/catalog";
+import { anyTable, setAllCollapsed } from "@/ui/collapse";
 import { insertTable, viewCenter } from "@/ui/insert";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
@@ -388,6 +389,18 @@ export function registerBuiltinCommands(app: AppContext): void {
       titleKey: "cmd.reload",
       enabled: (a) => a.file.attached,
       run: (a) => a.file.reload(),
+    },
+    {
+      id: "tables.collapse",
+      titleKey: "collapse.all",
+      enabled: (a) => anyTable(a, false),
+      run: (a) => setAllCollapsed(a, true),
+    },
+    {
+      id: "tables.expand",
+      titleKey: "collapse.none",
+      enabled: (a) => anyTable(a, true),
+      run: (a) => setAllCollapsed(a, false),
     },
     {
       id: "arrange.separate",

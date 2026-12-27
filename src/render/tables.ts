@@ -1,4 +1,4 @@
-import { tableColumns } from "@/core/doc";
+import { isCavityTable, tableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
 import { hasTypeLine } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
@@ -154,6 +154,8 @@ export function drawTable(
   const H = at.end;
   const colorCol = colorColumn(table);
   const cavityCol = tableColumns(table).cavity;
+  /** put on last, over the hit area of the title */
+  let foldAway: SVGGElement | null = null;
   let y = 0;
 
   /** Marks one cell Find matched; behind the text, so the text stays readable. */
@@ -215,7 +217,11 @@ export function drawTable(
         // a connector's housing is read off its table, where the pin-out is
         table.housing ? `${table.title}  ·  ${table.housing}` : table.title,
         FONT + 1,
-        W - 10 - (isolated ? 16 : 0) - (orphan ? 16 : 0),
+        W -
+          10 -
+          (isolated ? 16 : 0) -
+          (orphan ? 16 : 0) -
+          (isCavityTable(table) && !nets.exporting ? TOGGLE_W * 2 : 0),
         true,
       ),
       {
@@ -232,9 +238,12 @@ export function drawTable(
         t("table.noConnector"),
       );
     }
+    // the control at the end, on a table that folds and only on screen
+    const folds = isCavityTable(table) && !nets.exporting;
+    if (folds) foldAway = drawFold(W, table, t);
     if (isolated) {
       text(
-        W - 6,
+        W - 6 - (folds ? TOGGLE_W : 0),
         ROW_H - 5,
         "⊘",
         {
@@ -427,6 +436,31 @@ export function drawTable(
       g,
     );
   }
+  if (foldAway) g.append(foldAway);
+}
+
+/** The control that folds the table into the tag of its connector. */
+function drawFold(W: number, table: Table, t: Translate): SVGGElement {
+  const g = el("g", {
+    "data-ent": "table",
+    "data-id": table.id,
+    "data-toggle": "table",
+    "data-tip": t("collapse.close"),
+    style: "cursor:pointer",
+  });
+  el("rect", { x: W - TOGGLE_W, y: 0, width: TOGGLE_W, height: ROW_H, fill: "transparent" }, g);
+  const [x, y] = [W - TOGGLE_W / 2, ROW_H / 2];
+  el(
+    "path",
+    {
+      d: `M${x - 4.5},${y}H${x + 4.5}`,
+      stroke: palette().text,
+      "stroke-width": 1.8,
+      "stroke-linecap": "round",
+    },
+    g,
+  );
+  return g;
 }
 
 /**

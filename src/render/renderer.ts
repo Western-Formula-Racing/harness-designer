@@ -23,11 +23,24 @@ import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
 import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
-import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
+import type {
+  HarnessDoc,
+  HNode,
+  Inline,
+  Point,
+  Rect,
+  Segment,
+  Selection,
+  Table,
+  Viewport,
+} from "@/core/types";
 import type { Translate } from "@/i18n";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawTable, tableSize } from "./tables";
+import { drawTag, tagBox } from "./tabletag";
+import type { TagPlace } from "./tabletag";
+import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
 import { checkWireEnds } from "@/core/wireends";
 import { el, text, textWidth } from "./svg";
@@ -248,6 +261,7 @@ export class Renderer implements RendererApi {
     // apply to every table involved
     const wireErrors = checkWireEnds(doc).rowsByTable;
     for (const table of doc.tables) {
+      if (isCollapsed(table)) continue;
       const current = this.found?.current;
       drawTable(
         table,
@@ -287,6 +301,19 @@ export class Renderer implements RendererApi {
     this.drawJoints(doc, layer(gConnectors, false));
     for (const node of doc.nodes) {
       if (node.kind === "connector") this.drawConnector(doc, node, layer(gConnectors, litNode(node.id)));
+    }
+
+    // folded tables, on top of the connectors they are the tags of
+    for (const table of doc.tables) {
+      if (!isCollapsed(table)) continue;
+      const place = this.tagPlace(doc, table);
+      const rowsLit = !!net?.rows.has(table.id);
+      drawTag(table, place, this.t, layer(gConnectors, rowsLit || (!!place && litNode(place.node.id))), {
+        lit: rowsLit,
+        found: !exporting && !!this.found?.tables.has(table.id),
+        error: !!wireErrors.get(table.id)?.size || (!exporting && isOrphanTable(doc, table)),
+        exporting,
+      });
     }
 
     // the four ways to point a connector, offered only on the one selected and
@@ -585,6 +612,21 @@ export class Renderer implements RendererApi {
    * it has, which is right almost always and is what a drawing that has never
    * been asked the question gets.
    */
+  /** Where the tag of a folded table goes: its connector, or nowhere but its own place when it has none. */
+  private tagPlace(doc: HarnessDoc, table: Table): TagPlace | null {
+    const node = nodeForTable(doc, table);
+    if (!node) return null;
+    const angle = this.attachAngle(doc, node);
+    const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
+    return { node, cable: { x: Math.cos(angle), y: Math.sin(angle) }, tip };
+  }
+
+  /** The room a table takes on the sheet: its tag's, while it is folded. */
+  private tableRect(doc: HarnessDoc, table: Table): Rect {
+    if (isCollapsed(table)) return tagBox(table, this.tagPlace(doc, table));
+    return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t) };
+  }
+
   private attachAngle(doc: HarnessDoc, node: HNode): number {
     if (node.facing) {
       const away = facingVector(node.facing);
@@ -752,7 +794,9 @@ export class Renderer implements RendererApi {
     symbol?.draw(rotated);
 
     const label = [node.name, node.refs].filter(Boolean).join(" ");
-    if (!label) return;
+    // folded, its table is a tag that says the name
+    const table = tableForNode(doc, node.id);
+    if (!label || (table && isCollapsed(table))) return;
 
     // The label follows the connector axis past the nose, where it overlaps no
     // corner, except when something else needs that axis: the arrow of a joint
@@ -1037,8 +1081,8 @@ export class Renderer implements RendererApi {
   private tableBox(doc: HarnessDoc, id: string): Rect | null {
     const table = findTable(doc, id);
     if (!table) return null;
-    const { w, h } = tableSize(table, doc.meta, this.t);
-    return { x: table.x - 4, y: table.y - 4, w: w + 8, h: h + 8 };
+    const { x, y, w, h } = this.tableRect(doc, table);
+    return { x: x - 4, y: y - 4, w: w + 8, h: h + 8 };
   }
 
   /* ---------------- riquadri ---------------- */
@@ -1047,7 +1091,20 @@ export class Renderer implements RendererApi {
     const doc = this.store.doc;
     if (selection.type === "node") {
       const node = findNode(doc, selection.id);
-      return node ? nodeBox(node) : null;
+      if (!node) return null;
+      const box = nodeBox(node);
+      const table = tableForNode(doc, node.id);
+      if (!table || !isCollapsed(table)) return box;
+      // the tag goes wherever the connector does, and is part of it
+      const tag = this.tableRect(doc, table);
+      const x = Math.min(box.x, tag.x);
+      const y = Math.min(box.y, tag.y);
+      return {
+        x,
+        y,
+        w: Math.max(box.x + box.w, tag.x + tag.w) - x,
+        h: Math.max(box.y + box.h, tag.y + tag.h) - y,
+      };
     }
     if (selection.type === "segment") {
       const seg = findSegment(doc, selection.id);
@@ -1102,9 +1159,9 @@ export class Renderer implements RendererApi {
     // a branch can bend well outside the box its two ends make
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {
-      const { w, h } = tableSize(table, doc.meta, this.t);
-      add(table.x, table.y);
-      add(table.x + w, table.y + h);
+      const { x, y, w, h } = this.tableRect(doc, table);
+      add(x, y);
+      add(x + w, y + h);
     }
     if (x1 > x2) return { ...EMPTY_BOX };
     return {

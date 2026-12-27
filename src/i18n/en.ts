@@ -936,4 +936,12 @@ export const en = {
   "validate.typeMates": "{a} and {b} do not plug together: {partA} with {partB}",
   "guide.connectorType":
     "Double-click the <b>Type</b> line of a cavity table to choose its connector and get its pins. The arrow beside it shows the connector from the wire side: click a pin to find its row and its net.",
+
+  /* ---------------- collapsed tables ---------------- */
+  "collapse.open": "Open the table",
+  "collapse.close": "Collapse the table",
+  "collapse.all": "Collapse every pin table",
+  "collapse.none": "Open every pin table",
+  "guide.collapse":
+    "The line at the end of a pin table’s title <b>collapses</b> it into a name tag under its connector. Click the tag to open it. Right-click empty space to collapse or open them all.",
 } as const;

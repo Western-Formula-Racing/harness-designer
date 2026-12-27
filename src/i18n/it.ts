@@ -947,4 +947,12 @@ export const it = {
   "validate.typeMates": "{a} e {b} non si innestano: {partA} con {partB}",
   "guide.connectorType":
     "Doppio clic sulla riga <b>Tipo</b> di una tabella cavità per scegliere il connettore e averne i pin. La freccia accanto mostra il connettore dal lato fili: un clic su un pin ne trova la riga e la rete.",
+
+  /* ---------------- collapsed tables ---------------- */
+  "collapse.open": "Apri la tabella",
+  "collapse.close": "Riduci la tabella",
+  "collapse.all": "Riduci tutte le tabelle dei pin",
+  "collapse.none": "Apri tutte le tabelle dei pin",
+  "guide.collapse":
+    "Il trattino in fondo al titolo di una tabella dei pin la <b>riduce</b> a un’etichetta col nome sotto il suo connettore. Un clic sull’etichetta la riapre. Clic destro sul vuoto per ridurle o aprirle tutte.",
 } as const;
