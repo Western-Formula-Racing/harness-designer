@@ -34,6 +34,7 @@ import {
   spliceNode,
   isBlankCell,
 } from "@/core/doc";
+import { isCollapsed } from "@/core/collapse";
 import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
 import { adoptCables } from "@/core/cables";
 import { adoptNets } from "@/core/nets";
@@ -52,6 +53,7 @@ import {
   pickFreeTable,
 } from "./catalog";
 import { pickFreeColor } from "./colorpicker";
+import { anyTable, collapse, expand } from "./collapse";
 import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
@@ -62,7 +64,7 @@ import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
 import type { AppContext } from "@/app/context";
-import type { EntityType, HarnessDoc, Point, Selection } from "@/core/types";
+import type { EntityType, HarnessDoc, Point, Selection, Table } from "@/core/types";
 
 /** The cell the right click landed on, when the target is a table. */
 export interface MenuCell {
@@ -292,10 +294,13 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
       if (linked) {
         items.push(...connectorTypeItems(app, linked));
         items.push({ label: t("menu.housing"), run: () => void assignHousing(app, linked.id) });
-        items.push({
-          label: t("menu.selectLinkedTable"),
-          run: () => app.store.select({ type: "table", id: linked.id }),
-        });
+        items.push(collapseItem(app, linked));
+        if (!isCollapsed(linked)) {
+          items.push({
+            label: t("menu.selectLinkedTable"),
+            run: () => app.store.select({ type: "table", id: linked.id }),
+          });
+        }
       } else {
         items.push({ label: t("menu.createCavityTable"), run: () => createCavityTable(app, id) });
       }
@@ -838,7 +843,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
       items.push({ separator: true });
     }
 
-    if (isCavityTable(table)) items.push(...connectorTypeItems(app, table));
+    if (isCavityTable(table)) items.push(collapseItem(app, table), ...connectorTypeItems(app, table));
     // what a connector is made of is picked from the catalogues, not typed
     if (isCavityTable(table)) {
       items.push({
@@ -1052,8 +1057,25 @@ function backgroundItems(app: AppContext, world: Point): MenuItem[] {
     { label: t("cmd.separate"), run: () => app.commands.run("arrange.separate") },
     { label: t("cmd.guide"), shortcut: "F1", run: () => app.showGuide() },
     { label: t("menu.addCavityTable"), run: () => addCavityTableAt(app, world) },
+    { separator: true },
+    {
+      label: t("collapse.all"),
+      disabled: !anyTable(app, false),
+      run: () => app.commands.run("tables.collapse"),
+    },
+    {
+      label: t("collapse.none"),
+      disabled: !anyTable(app, true),
+      run: () => app.commands.run("tables.expand"),
+    },
   ];
 }
+
+/** Folding a cavity table into the tag of its connector, or opening it. */
+const collapseItem = (app: AppContext, table: Table): MenuItem =>
+  isCollapsed(table)
+    ? { label: app.t("collapse.open"), run: () => expand(app, table.id) }
+    : { label: app.t("collapse.close"), run: () => collapse(app, table.id) };
 
 /**
  * Branch drawing starts from the selected node: selection and tool are the only

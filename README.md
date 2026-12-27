@@ -135,6 +135,18 @@ the maker uses.
 
 Types are data in `src/core/connectortypes.ts`: another connector is another entry there.
 
+### Collapsing pin tables
+
+Press the **–** at the end of a pin table's title and it folds into a name tag under its connector. Click the tag to
+open it again.
+
+- The tag moves with the connector, and the table opens in the same place beside it. If something is there by then, it
+  opens at the nearest free place.
+- Right-click empty space to **collapse or open every pin table** at once.
+- A collapsed table is still in the schematic, the wire list and the check. A red edge on its tag means one of its rows
+  has an error.
+- Prints and exports show what is on screen: open the tables whose pins should be on paper.
+
 ### Nets
 
 A net is a set of pins that are one electrical point: `24V`, `GND`, `CAN_H`. The list belongs to the drawing,

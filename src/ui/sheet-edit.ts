@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context";
+import { isCollapsed } from "@/core/collapse";
 import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "@/core/autolink";
 import { isCatalog, isDerivedColumn, nameIsFree, renameEntry } from "@/core/catalog";
 import {
@@ -52,8 +53,8 @@ export interface EditTarget {
   col?: number;
   /** a pin in the picture of a connector, by its label */
   pin?: string;
-  /** the arrow that opens that picture */
-  toggle?: boolean;
+  /** a control was hit: the arrow that opens that picture, or the one that folds the table */
+  toggle?: "face" | "table";
   /** the document point that was hit, used to work out the cell when the DOM is not enough */
   world?: Point;
 }
@@ -72,7 +73,8 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
   if (row !== undefined) target.row = Number.parseInt(row, 10);
   if (col !== undefined) target.col = Number.parseInt(col, 10);
   if (owner.dataset["pin"] !== undefined) target.pin = owner.dataset["pin"];
-  if (owner.dataset["toggle"] !== undefined) target.toggle = true;
+  const toggle = owner.dataset["toggle"];
+  if (toggle === "face" || toggle === "table") target.toggle = toggle;
   return target;
 }
 
@@ -85,6 +87,9 @@ export function editOnSheet(app: AppContext, target: EditTarget): boolean {
     case "table": {
       const table = findTable(app.store.doc, selection.id);
       if (!table) return false;
+
+      // folded, it has no cells to edit: it is opened first
+      if (isCollapsed(table)) return false;
 
       // the title block has no cells: the field is chosen from where the click landed
       if (table.kind === "title") {

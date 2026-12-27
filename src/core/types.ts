@@ -134,6 +134,11 @@ export interface Table {
    * there were types, the table has no Type line.
    */
   connector?: TableConnector;
+  /**
+   * Folded into a tag with its name, and where the table is from its connector
+   * for when it is opened. Absent, the table is drawn.
+   */
+  collapsed?: Point;
 }
 
 export interface TableConnector {

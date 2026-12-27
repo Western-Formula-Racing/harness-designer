@@ -134,6 +134,18 @@ il costruttore.
 
 I tipi sono dati in `src/core/connectortypes.ts`: un altro connettore è un’altra voce lì.
 
+### Ridurre le tabelle dei pin
+
+Premi il **–** in fondo al titolo di una tabella dei pin e si riduce a un'etichetta col nome sotto il suo connettore. Un
+clic sull'etichetta la riapre.
+
+- L'etichetta si muove col connettore, e la tabella si riapre nello stesso posto accanto a lui. Se intanto lì c'è
+  qualcosa, si apre nel posto libero più vicino.
+- Clic destro sul vuoto per **ridurle o aprirle tutte** insieme.
+- Una tabella ridotta è sempre nello schema, nella distinta fili e nella verifica. Un bordo rosso sull'etichetta vuol
+  dire che una sua riga ha un errore.
+- Stampe ed esportazioni mostrano quello che c'è a schermo: apri le tabelle i cui pin servono su carta.
+
 ### Reti
 
 Una rete è un insieme di pin che sono un solo punto elettrico: `24V`, `GND`, `CAN_H`. L'elenco appartiene al

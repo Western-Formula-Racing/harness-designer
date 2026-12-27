@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - **Connector types.** The Type line of a cavity table says which connector it is, and gives the table its pins with
   the names the maker uses: TE Superseal 1.0, Molex Ultra-Fit and CMC, Deutsch DTM and HDP20, M12, DB9 and Anderson
   Powerpole. If changing it would take away pins in use, it asks first.
+- **Collapse a pin table** into a name tag under its connector, with the line at the end of its title. Clicking the
+  tag opens it beside the connector, wherever that has moved to. All of them at once from the right-click menu.
 - **Connector picture.** An arrow on the Type line shows the connector in its table, from the wire side, each pin in
   the colour of its wire. Clicking a pin finds its row and lights its net; clicking a row finds its pin.
 - Find looks in the Type lines too.

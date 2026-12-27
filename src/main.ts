@@ -32,6 +32,7 @@ import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
+import { collapse, expand } from "./ui/collapse";
 import { pinAt, toggleFace } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
@@ -387,7 +388,7 @@ onThemeChange(() => {
 registerBuiltinCommands(app);
 
 /**
- * When the picture of a connector was last opened or closed. That may move the
+ * When a table or the picture in it was last opened or closed. That may move the
  * table, so the second press of a double click on the arrow can land on
  * something else, which nobody asked to edit.
  */
@@ -405,11 +406,19 @@ attachInteraction({
   // clicking the name of a net in a pin-out lights that net, and so does a pin in
   // the picture of a connector; anywhere else puts it out
   onPick: (target, ev) => {
+    // the tag of a folded table opens it
+    const tag = (ev.target as Element | null)?.closest<SVGElement>("[data-tag]")?.dataset["tag"];
+    if (tag) {
+      toggledAt = ev.timeStamp;
+      expand(app, tag);
+      return;
+    }
     const hit = target?.type === "table" ? editTargetFrom(ev.target as Element | null) : null;
     const table = hit ? findTable(store.doc, hit.selection.id) : undefined;
     if (hit?.toggle && table) {
       toggledAt = ev.timeStamp;
-      toggleFace(app, table.id);
+      if (hit.toggle === "face") toggleFace(app, table.id);
+      else collapse(app, table.id);
       return;
     }
     const row = hit?.row !== undefined && hit.row >= 0 ? table?.rows[hit.row] : undefined;

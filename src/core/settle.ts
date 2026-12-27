@@ -5,6 +5,7 @@
  */
 import { syncCables } from "./cables";
 import { syncCatalogs } from "./catalog";
+import { syncCollapsed } from "./collapse";
 import { syncNets } from "./nets";
 import { applyScale } from "./scale";
 import type { HarnessDoc } from "./types";
@@ -14,5 +15,6 @@ export function syncDerived(doc: HarnessDoc): void {
   syncNets(doc);
   syncCables(doc);
   applyScale(doc);
+  syncCollapsed(doc);
   syncCatalogs(doc);
 }

@@ -11,7 +11,8 @@
  * can lie on top of something else in the way a table lying on a connector is.
  */
 import type { AppContext, RendererApi } from "@/app/context";
-import { findNode, findTable, mateOf, moveNode, segmentPath } from "@/core/doc";
+import { isCollapsed } from "@/core/collapse";
+import { findNode, findTable, mateOf, moveNode, nodeForTable, segmentPath } from "@/core/doc";
 import { GRID } from "@/core/geometry";
 import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
@@ -77,6 +78,8 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): Shee
       add("node", node.id, node, renderer.entityBBox({ type: "node", id: node.id }));
   }
   for (const table of doc.tables) {
+    // the tag of a folded table is part of its connector
+    if (isCollapsed(table) && nodeForTable(doc, table)) continue;
     add("table", table.id, table, renderer.entityBBox({ type: "table", id: table.id }));
   }
   return items;
