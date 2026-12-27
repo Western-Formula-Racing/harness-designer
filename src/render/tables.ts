@@ -413,12 +413,13 @@ export function drawTable(
       }
       const beyond = bands ? "" : beyondText(table, rowIndex, c, cols);
       if (beyond) {
-        const from = value ? textWidth(value, FONT) : 0;
+        // a space at the start of a text is dropped, so the gap is measured instead
+        const from = value ? textWidth(`${value} `, FONT) : 0;
         text(
           x + 5 + from,
           y + ROW_H - 5,
-          ellipsize(beyond, FONT, w - 9 - from),
-          { "font-size": FONT, fill: palette().textDim, "xml:space": "preserve" },
+          ellipsize(beyond.trimStart(), FONT, w - 9 - from),
+          { "font-size": FONT, fill: palette().textDim },
           g,
         );
       }
