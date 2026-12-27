@@ -49,6 +49,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `netgraph.ts`   | Che cosa è un solo punto elettrico: pin uniti da fili, giunzioni, capocorda e connettori accoppiati                                                                                                                                                     |
 | `netconnect.ts` | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
 | `netview.ts`    | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
+| `scale.ts`      | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
 | `settle.ts`     | `syncDerived`: ciò che si ricalcola dopo ogni modifica, in un posto solo e in un ordine solo                                                                                                                                                            |
 | `store.ts`      | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
 | `validate.ts`   | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
@@ -87,6 +88,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `dialogs.ts`      | Conferme, richieste di testo e avvisi dell'applicazione (mai `alert`/`confirm`/`prompt` nativi)                                                    |
 | `toast.ts`        | Messaggi temporanei in basso                                                                                                                       |
 | `nets.ts`         | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                              |
+| `scale.ts`        | Interruttore e pannello della scala                                                                                                                |
 | `controls.ts`     | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                         |
 | `panel.ts`        | Pannelli flottanti. `followDocument` li ridisegna quando cambia il disegno senza perdere fuoco, clic e testo                                       |
 | `pluginsPanel.ts` | Elenco dei plugin installati con installazione, attivazione e rimozione                                                                            |
@@ -140,7 +142,7 @@ store.edit(doc => { … })            ← unica porta d'ingresso alle modifiche
       │  1. fotografa il documento (JSON)
       │  2. applica la mutazione
       │  3. normalizeConnectors(doc) ripristina le invarianti
-      │     syncDerived(doc) allinea ciò che ne dipende: reti, cataloghi
+      │     syncDerived(doc) allinea ciò che ne dipende: reti, scala, cataloghi
       │  4. se nulla è cambiato, si ferma qui e restituisce false
       │  5. impila lo stato precedente per l'annullamento
       │  6. persister → salvataggio automatico in localStorage
@@ -175,6 +177,7 @@ doc = {
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node? }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
+  scale?:   { on, mmPerSquare },
 }
 ```
 

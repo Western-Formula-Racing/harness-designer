@@ -512,6 +512,18 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
   square.append(squareTrack, squareLabel);
   square.addEventListener("click", run(app, "doc.square"));
 
+  const toScale = document.createElement("button");
+  toScale.type = "button";
+  toScale.className = "switch";
+  setTip(toScale, `${t("topbar.scale")} · ${t("topbar.scale.tip")}`);
+  const scaleTrack = document.createElement("span");
+  scaleTrack.className = "switch__track";
+  const scaleLabel = document.createElement("span");
+  scaleLabel.className = "btn__label--optional";
+  scaleLabel.textContent = t("topbar.scale");
+  toScale.append(scaleTrack, scaleLabel);
+  toScale.addEventListener("click", run(app, "doc.scaleToggle"));
+
   /**
    * The three ways to look at the harness. It sits at the head of the view
    * group because it decides what the rest of that group acts on, and it says
@@ -544,6 +556,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
       button({ iconName: "zoomIn", tip: `${t("cmd.zoomIn")} (+)`, onClick: run(app, "view.zoomIn") }),
       snap,
       square,
+      toScale,
     ),
   );
 
@@ -611,6 +624,10 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     square.classList.toggle("is-on", store.doc.square === true);
     square.setAttribute("aria-pressed", String(store.doc.square === true));
   };
+  const syncScale = (): void => {
+    toScale.classList.toggle("is-on", store.doc.scale?.on === true);
+    toScale.setAttribute("aria-pressed", String(store.doc.scale?.on === true));
+  };
   /** The problem counter is the drawing's health light. */
   const syncCheck = (): void => {
     const issues = validateDoc(store.doc, t);
@@ -660,6 +677,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
 
   syncEdit();
   syncSnap();
+  syncScale();
   syncCheck();
   syncUnit();
   syncFile();
@@ -672,6 +690,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     store.on("doc", () => {
       syncEdit();
       syncUnit();
+      syncScale();
       window.clearTimeout(pending);
       pending = window.setTimeout(syncCheck, 400);
     }),

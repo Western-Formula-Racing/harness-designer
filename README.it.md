@@ -26,6 +26,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Disegno formboard**       | Fascio a doppia linea, calze di giunzione, simboli di terminale, etichette inline per fusibili, corrugato e nastro                                                                                                                           |
 | **Squadrato o libero**      | Rami tenuti in orizzontale e verticale con l'angolo che si forma da sé, oppure liberi, con punti di piega dove serve                                                                                                                         |
+| **In scala**                | Lo attivi e ogni ramo è lungo quanto dice la sua misura. Cambi una lunghezza e il disegno la segue                                                                                                                                           |
 | **I fili dentro il fascio** | Selezioni un ramo o un connettore e i fili che ci passano vengono disegnati dalle tabelle cavità, ognuno sulla sua corsia e col suo colore                                                                                                   |
 | **Colori dei fili**         | I fili multicolore sono resi come sono davvero: il primo colore è il fondo, gli altri sono bande che lo attraversano, inclinate come se ci fossero avvolte                                                                                   |
 | **Vista schema**            | Lo stesso cablaggio letto come circuiti: un riquadro per connettore, un filo per collegamento. Da sola, o accanto al foglio, dove quello che scegli in una vista si accende anche nell'altra                                                 |
@@ -126,6 +127,21 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
+
+### Disegno in scala
+
+**In scala** nella barra disegna ogni ramo lungo quanto dice la sua misura. La prima volta sceglie una scala che
+lascia il disegno più o meno della sua grandezza. Nel pannello Scala imposti quanti millimetri vale un quadretto.
+
+- **Scrivi una lunghezza** e il ramo si adegua. Mantiene la direzione, e ciò che sta oltre si sposta con lui,
+  tabelle comprese.
+- **Trascina un nodo** e il ramo ruota senza allungarsi. La parte più grande del disegno resta ferma.
+- **(n.i.s.)**, non in scala, segna un ramo senza lunghezza, uno troppo corto da vedere, o uno in un anello che le
+  misure non chiudono. Anche la verifica segnala gli anelli.
+- Una **barra di scala** compare sul foglio, nelle esportazioni e nelle stampe. La stampa adatta comunque il
+  disegno a una pagina: misura con la barra, non in 1:1.
+- La scala non cambia mai le lunghezze né le misure di taglio. Se una tabella finisce sul fascio, spostala.
+  _Separa gli oggetti sovrapposti_ nel menù del tasto destro allontana solo le tabelle fra loro.
 
 ## Plugin
 

@@ -5,6 +5,7 @@ import { normalizeDefaults } from "./defaults";
 import { normalizeExemptColors } from "./exempt";
 import { normalizeNets } from "./nets";
 import { syncDerived } from "./settle";
+import { normalizeScale } from "./scale";
 import { seedIds, uid } from "./ids";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
@@ -80,6 +81,8 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   if (exemptColors) doc.exemptColors = exemptColors;
   const nets = normalizeNets(raw.nets);
   if (nets) doc.nets = nets;
+  const scale = normalizeScale(raw.scale);
+  if (scale) doc.scale = scale;
 
   const meta = (typeof raw.meta === "object" && raw.meta !== null ? raw.meta : {}) as Partial<DocMeta>;
   doc.meta = {

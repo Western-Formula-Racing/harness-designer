@@ -181,7 +181,7 @@ function printDocument(svg: string, title: string, locale: string, landscape: bo
 <style>
 @page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 12mm; }
 html, body { margin: 0; padding: 0; background: #fff; }
-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+svg { display: block; width: 100%; height: auto; max-width: 100%; max-height: 99vh; }
 </style></head><body>${svg}</body></html>`;
 }
 

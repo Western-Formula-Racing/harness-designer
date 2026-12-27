@@ -183,6 +183,15 @@ export interface HarnessDoc {
   exemptColors?: string[];
   /** The nets this drawing uses. Absent when there are none. */
   nets?: Net[];
+  /** How long a branch is drawn for what it measures. Absent when never set. */
+  scale?: DrawingScale;
+}
+
+export interface DrawingScale {
+  /** off, the value is kept and the branches are drawn as they were placed */
+  on: boolean;
+  /** millimetres that one square of the grid stands for */
+  mmPerSquare: number;
 }
 
 /** How the pins of a net are wired together: at one splice, each from one pin, or one after the other. */

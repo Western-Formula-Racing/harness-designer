@@ -38,6 +38,7 @@ import { insertTable, viewCenter } from "@/ui/insert";
 import { openFind } from "@/ui/find";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
+import { openScale, toggleScale } from "@/ui/scale";
 import { openCommandPalette } from "@/ui/palette";
 import { separateOverlaps, widenTables } from "@/ui/separate";
 import { cycleViewMode, setViewMode, showsBoard, showsSchematic } from "@/ui/viewmode";
@@ -606,6 +607,16 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.defaults",
       titleKey: "cmd.defaults",
       run: (a) => openDefaults(a),
+    },
+    {
+      id: "doc.scale",
+      titleKey: "cmd.scale",
+      run: (a) => openScale(a),
+    },
+    {
+      id: "doc.scaleToggle",
+      titleKey: "cmd.scaleToggle",
+      run: (a) => toggleScale(a),
     },
     {
       id: "doc.nets",

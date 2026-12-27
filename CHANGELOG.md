@@ -20,12 +20,17 @@ All notable changes to this project are documented here. The format follows
   cross-reference, and moving, colouring or deleting one leaves the other alone.
 - The check reports nets wired together, nets not fully wired, and colours that are not the net's.
 - The wire list and its CSV have a Net column at the end when any wire is on a net.
+- **To scale.** Branches are drawn as long as their lengths say, at a scale kept with the drawing. Typing a length
+  resizes the branch, dragging a node swings it, and a scale bar goes with exports and prints. Branches that
+  cannot be drawn to scale are marked (NTS), and the check reports loops whose lengths do not close.
 
 ### Changed
 
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
 - New cavity tables have a Net column.
 - The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.
+- Print fits a tall drawing on one page as it did a wide one, and long connector names are no longer cut off at the
+  edge of a print or an export.
 
 ## [1.4.0]
 

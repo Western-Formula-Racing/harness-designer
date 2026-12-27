@@ -21,6 +21,7 @@ import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
+import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -63,6 +64,8 @@ const MAX_ZOOM = 4;
 const FIT_ZOOM = 2;
 /** Margin around the content, in document units. */
 const CONTENT_MARGIN = 70;
+/** Space between the nose of a connector and its name. */
+const LABEL_GAP = 6;
 /** Box used when the document is empty. */
 const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
@@ -86,6 +89,14 @@ export interface RendererOptions {
   svg: SVGSVGElement;
   world: SVGGElement;
   zoomLabel?: HTMLElement | null;
+}
+
+/** How far from a connector its name ends, along the axis it is written on. */
+function labelReach(node: HNode): number {
+  const label = [node.name, node.refs].filter(Boolean).join(" ");
+  if (!label) return 0;
+  const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
+  return tip + LABEL_GAP + textWidth(label, 12.5, true);
 }
 
 /**
@@ -280,6 +291,7 @@ export class Renderer implements RendererApi {
       if (node?.kind === "connector") this.drawFacingPicker(node, gConnectors);
     }
 
+    this.drawScaleBar(doc, gSegLabels);
     if (!exporting) this.drawOverlays(doc, gOverlay);
 
     if (this.zoomLabel) {
@@ -442,7 +454,10 @@ export class Renderer implements RendererApi {
 
     // the stub that shows a splice has no length to give, and says nothing
     const len = branchLengthMm(doc, seg) === 0 ? "" : seg.len;
-    const label = [len, seg.refs].filter(Boolean).join(" ");
+    // with the scale on, a branch that could not be drawn to it has to say so,
+    // on paper too: a formboard is measured with a ruler
+    const offScale = doc.scale?.on && scaleState(doc, seg) !== "true" ? this.t("scale.nts") : "";
+    const label = [len, seg.refs, offScale].filter(Boolean).join(" ");
     if (!label) return;
 
     // halfway along the run it actually takes, not halfway between its ends
@@ -494,6 +509,29 @@ export class Renderer implements RendererApi {
         labels,
       );
     }
+  }
+
+  /**
+   * The scale, as a bar with a length on it. A bar and not a ratio, because the
+   * drawing is shrunk to fit a page when it is printed, and the bar with it.
+   */
+  private drawScaleBar(doc: HarnessDoc, parent: SVGGElement): void {
+    const { scale } = doc;
+    if (!scale?.on || !doc.segments.length) return;
+    const mm = niceNumber(scale.mmPerSquare * 5);
+    const width = (mm / scale.mmPerSquare) * SQUARE;
+    const box = this.contentBBox();
+    const x = box.x + 24;
+    const y = box.y + box.h - 22;
+    const stroke = { stroke: palette().text, "stroke-width": 1.4, fill: "none", "pointer-events": "none" };
+    el("path", { ...stroke, d: `M${x},${y - 6} V${y} H${x + width} V${y - 6}` }, parent);
+    text(
+      x + width / 2,
+      y - 5,
+      this.t("scale.bar", { mm }),
+      { "font-size": 11, fill: palette().text, "text-anchor": "middle", "pointer-events": "none" },
+      parent,
+    );
   }
 
   /* ---------------- nodes ---------------- */
@@ -721,7 +759,7 @@ export class Renderer implements RendererApi {
     const at = busy
       ? { x: node.x - Math.cos(angle) * tip * 0.4, y: node.y - Math.sin(angle) * tip * 0.4 - LABEL_LIFT }
       : (() => {
-          const d = tip + 6 + textWidth(label, 12.5, true) / 2;
+          const d = tip + LABEL_GAP + textWidth(label, 12.5, true) / 2;
           return { x: node.x - Math.cos(angle) * d, y: node.y - Math.sin(angle) * d };
         })();
 
@@ -1047,7 +1085,14 @@ export class Renderer implements RendererApi {
       y2 = Math.max(y2, y);
     };
 
-    for (const node of doc.nodes) add(node.x, node.y);
+    for (const node of doc.nodes) {
+      add(node.x, node.y);
+      if (node.kind !== "connector") continue;
+      // a name longer than the margin runs off the end of the page otherwise
+      const angle = this.attachAngle(doc, node);
+      const past = labelReach(node) + 8 - CONTENT_MARGIN;
+      if (past > 0) add(node.x - Math.cos(angle) * past, node.y - Math.sin(angle) * past);
+    }
     // a branch can bend well outside the box its two ends make
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {
