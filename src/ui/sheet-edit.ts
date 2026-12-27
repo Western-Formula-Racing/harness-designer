@@ -14,6 +14,7 @@ import {
   segmentEnds,
   tableColumns,
   titleProblem,
+  isBlankCell,
 } from "@/core/doc";
 import type { TitleProblem } from "@/core/doc";
 import { lerpPoint } from "@/core/geometry";
@@ -139,8 +140,10 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     openSizeMenu(app, table, row, col, rect);
     return true;
   }
-  // the net is picked from the drawing's own list
-  if (row >= 0 && col === columns.net && isCavityTable(table)) {
+  // the net is picked from the drawing's own list; with no list, what is written
+  // in a column called that is text like any other
+  const ownNet = !app.doc.nets && !isBlankCell(readCell(table, row, col));
+  if (row >= 0 && col === columns.net && isCavityTable(table) && !ownNet) {
     openNetMenu(app, table, row, col, rect);
     return true;
   }
