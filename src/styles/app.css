@@ -20,6 +20,7 @@
  *   palette   .palette .palette__input .palette__list .palette__item .palette__hint
  *   colours   .swatch .colorcell .picker .picker__*
  *   check     .issue (--warning) .ok .exempt .exempt__chip
+ *   nets      .netcard .netcard__* (the cards of the nets and cables panels)
  *   plugin    .plugin .plugin__head .plugin__name .plugin__meta .plugin__actions
  *   guide     .guide .doc .doc__section .doc__code .doc__copy
  */
@@ -806,6 +807,10 @@ body {
 }
 .netcard__line > input {
   flex: 1 1 90px;
+}
+.netcard__note {
+  margin: 7px 0 0;
+  color: var(--txt);
 }
 .netcard__open {
   color: var(--red);

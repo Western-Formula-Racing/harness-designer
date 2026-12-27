@@ -18,9 +18,9 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
-import { buildNetGraph } from "@/core/netgraph";
-import { findNet, isOverride, rowNet } from "@/core/nets";
+import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
+import { branchLengthMm } from "@/core/routing";
 import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
@@ -64,27 +64,13 @@ const MAX_ZOOM = 4;
 const FIT_ZOOM = 2;
 /** Margin around the content, in document units. */
 const CONTENT_MARGIN = 70;
+/** Space between the nose of a connector and its name. */
+const LABEL_GAP = 6;
 /** Box used when the document is empty. */
 const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
 /** How much is left of what is not on the lit net: enough to read where it is, and no more. */
 export const NET_DIM = 0.22;
-
-/** Rows of each table whose colour is not the one of their net. */
-function overrideRows(doc: HarnessDoc): Map<string, Set<number>> {
-  const out = new Map<string, Set<number>>();
-  if (!doc.nets?.length) return out;
-  for (const pin of buildNetGraph(doc).pins.values()) {
-    const { table, cols } = pin.ct;
-    for (const row of pin.rows) {
-      if (!isOverride(findNet(doc, rowNet(row, cols.net)), row[cols.color ?? -1] ?? "")) continue;
-      const rows = out.get(table.id) ?? new Set<number>();
-      rows.add(table.rows.indexOf(row));
-      out.set(table.id, rows);
-    }
-  }
-  return out;
-}
 
 /** A point `by` along the way from `from` towards `toward`. */
 function stepFrom(from: Point, toward: Point, by: number): Point {
@@ -103,6 +89,14 @@ export interface RendererOptions {
   svg: SVGSVGElement;
   world: SVGGElement;
   zoomLabel?: HTMLElement | null;
+}
+
+/** How far from a connector its name ends, along the axis it is written on. */
+function labelReach(node: HNode): number {
+  const label = [node.name, node.refs].filter(Boolean).join(" ");
+  if (!label) return 0;
+  const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
+  return tip + LABEL_GAP + textWidth(label, 12.5, true);
 }
 
 /**
@@ -458,10 +452,12 @@ export class Renderer implements RendererApi {
       });
     }
 
+    // the stub that shows a splice has no length to give, and says nothing
+    const len = branchLengthMm(doc, seg) === 0 ? "" : seg.len;
     // with the scale on, a branch that could not be drawn to it has to say so,
     // on paper too: a formboard is measured with a ruler
     const offScale = doc.scale?.on && scaleState(doc, seg) !== "true" ? this.t("scale.nts") : "";
-    const label = [seg.len, seg.refs, offScale].filter(Boolean).join(" ");
+    const label = [len, seg.refs, offScale].filter(Boolean).join(" ");
     if (!label) return;
 
     // halfway along the run it actually takes, not halfway between its ends
@@ -496,14 +492,14 @@ export class Renderer implements RendererApi {
     );
 
     // only the length is underlined, which sets it apart from note references
-    if (seg.len) {
+    if (len) {
       const start = lx - textWidth(label, 12) / 2;
       el(
         "line",
         {
           x1: start,
           y1: ly + 2.5,
-          x2: start + textWidth(seg.len, 12),
+          x2: start + textWidth(len, 12),
           y2: ly + 2.5,
           stroke: palette().text,
           "stroke-width": 1,
@@ -763,7 +759,7 @@ export class Renderer implements RendererApi {
     const at = busy
       ? { x: node.x - Math.cos(angle) * tip * 0.4, y: node.y - Math.sin(angle) * tip * 0.4 - LABEL_LIFT }
       : (() => {
-          const d = tip + 6 + textWidth(label, 12.5, true) / 2;
+          const d = tip + LABEL_GAP + textWidth(label, 12.5, true) / 2;
           return { x: node.x - Math.cos(angle) * d, y: node.y - Math.sin(angle) * d };
         })();
 
@@ -1089,7 +1085,14 @@ export class Renderer implements RendererApi {
       y2 = Math.max(y2, y);
     };
 
-    for (const node of doc.nodes) add(node.x, node.y);
+    for (const node of doc.nodes) {
+      add(node.x, node.y);
+      if (node.kind !== "connector") continue;
+      // a name longer than the margin runs off the end of the page otherwise
+      const angle = this.attachAngle(doc, node);
+      const past = labelReach(node) + 8 - CONTENT_MARGIN;
+      if (past > 0) add(node.x - Math.cos(angle) * past, node.y - Math.sin(angle) * past);
+    }
     // a branch can bend well outside the box its two ends make
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {

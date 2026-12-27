@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addCable,
   addCableColumn,
+  adoptCables,
   cableMismatches,
   cableStates,
   deleteCable,
@@ -9,7 +10,9 @@ import {
   renameCable,
   setGround,
   setWireCable,
+  unusedCableNames,
 } from "@/core/cables";
+import { copySelection, pasteClipping } from "@/core/clipboard";
 import { findNode, normalizeDoc, renameNode } from "@/core/doc";
 import { cableLines, wireListHeadings } from "@/core/factories";
 import { connectNet } from "@/core/netconnect";
@@ -19,7 +22,7 @@ import { sampleDoc } from "@/core/sample";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
-import { namesCables, namesNets, wireListCsv, wireListRows } from "@/core/wirelist";
+import { buildWireList, namesCables, namesNets, wireListCsv, wireListRows } from "@/core/wirelist";
 import { at, star } from "./nethelpers";
 
 const t = (key: string, p?: Record<string, string | number>): string =>
@@ -114,6 +117,12 @@ describe("putting wires in a cable", () => {
       const table = doc.tables.find((x) => x.title === "A")!;
       table.rows[0]![table.head!.indexOf("Cable")] = "NEW";
     });
+    // until the drawing uses cables, a column called that is only text
+    expect(at(store.doc, "B", 0, "Cable")).toBe("");
+    expect(store.doc.cables).toBeUndefined();
+    expect(buildWireList(store.doc).some((w) => w.cable)).toBe(false);
+    expect(unusedCableNames(store.doc)).toEqual(["NEW"]);
+    store.edit(adoptCables);
     expect(at(store.doc, "B", 0, "Cable")).toBe("NEW");
     expect(findCable(store.doc, "new")).toEqual({ name: "NEW", twisted: false, shielded: false, cores: 0 });
   });
@@ -208,8 +217,7 @@ describe("the check", () => {
 });
 
 describe("the wire list with cables", () => {
-  const list = (doc: HarnessDoc): string[][] =>
-    wireListRows(wireRowsWithLength(doc), cableLines(t, doc));
+  const list = (doc: HarnessDoc): string[][] => wireListRows(wireRowsWithLength(doc), cableLines(t, doc));
 
   it("has the cable as one line with one length, and its wires under it", () => {
     const doc = bus();
@@ -244,5 +252,34 @@ describe("the wire list with cables", () => {
     setWireCable(doc, ["A.1", "B.1"], "X");
     doc.segments[0]!.len = "";
     expect(list(doc)[0]![6]).toBe("");
+  });
+});
+
+describe("what the reviews of cables turned up", () => {
+  it("leaves the cable behind when a connector is copied", () => {
+    const doc = bus();
+    setWireCable(doc, ["A.1", "B.1"], "CAN1");
+    const clip = copySelection(doc, [
+      { type: "node", id: "nA" },
+      { type: "table", id: "tA" },
+    ]);
+    pasteClipping(doc, clip, { x: 900, y: 900 }, false);
+    const copy = doc.tables[doc.tables.length - 1]!;
+    expect(copy.rows[0]![copy.head!.indexOf("Cable")]).toBe("");
+    expect(at(doc, "A", 0, "Cable")).toBe("CAN1");
+  });
+
+  it("says in the wire list what to do with the shield at each end", () => {
+    const doc = bus();
+    addCable(doc, "CAN1", "twistedShielded");
+    setWireCable(doc, ["A.1", "B.1"], "CAN1");
+    setWireCable(doc, ["A.2", "B.2"], "CAN1");
+    const words = (key: string, p?: Record<string, string | number>): string =>
+      [key, p?.["to"], p?.["end"]].filter(Boolean).join(" ");
+    const kind = (): string => cableLines(words, doc)[0]!.kind;
+    expect(kind()).toBe("cables.kind.twistedShielded, wirelist.shieldOpen A, wirelist.shieldOpen B");
+    setGround(doc, "CAN1", "A", "shell");
+    setGround(doc, "CAN1", "B", "");
+    expect(kind()).toBe("cables.kind.twistedShielded, wirelist.shieldTo shell A, wirelist.shieldGround B");
   });
 });

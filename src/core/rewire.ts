@@ -2,20 +2,22 @@ import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
 import {
   DEST_RE,
-  NOT_CONNECTED_RE,
   cavityTables,
   cell,
   connectNodes,
   deleteEntity,
+  destLabel,
   findNode,
   findSegment,
-  nextName,
+  isBlankCell,
+  nextSpliceName,
   resolveDest,
   splitSegment,
   writeDest,
 } from "./doc";
 import type { CavityTable } from "./doc";
 import { uid } from "./ids";
+import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
 import { columnUnit, sameSize, sizeAcross, sizeForCell, wireUnitOf } from "./wiresize";
@@ -68,7 +70,7 @@ const PROPS = ["color", "section", "type", "cable"] as const;
 type Prop = (typeof PROPS)[number];
 
 /** Nothing written, or a dash standing for it: a cell that has no value to keep. */
-const isBlank = (value: string): boolean => value === "" || NOT_CONNECTED_RE.test(value);
+const isBlank = isBlankCell;
 
 interface Found {
   ct: CavityTable;
@@ -117,12 +119,7 @@ const hasTable = (tables: readonly CavityTable[], end: End): boolean =>
   !!end.cavity && tables.some((c) => c.owner === end.connector);
 
 /** Where a row sends its wire, as written: `C3.2`, a bare `S1`, or nothing. */
-function destText(f: Found): string {
-  const dest = resolveDest(f.row, f.ct.cols);
-  if (dest) return `${dest.connector}.${dest.cavity}`;
-  const raw = cell(f.row, f.ct.cols.dest);
-  return NOT_CONNECTED_RE.test(raw) ? "" : raw;
-}
+const destText = (f: Found): string => destLabel(f.row, f.ct.cols);
 
 function writeEnd(f: Found, to: End): void {
   const { cols } = f.ct;
@@ -355,6 +352,8 @@ export function connectEnds(doc: HarnessDoc, from: string, to: string, prefer?: 
   if (!row) return { ok: false, reason: "no-table" };
   writeEnd(row, far);
   autoLinkRow(doc, row.ct.table.id, row.index);
+  // on a net the wire has the net's colour, which comes before the drawing's own
+  syncNets(doc);
   // a wire made here is a new wire: it starts from the defaults, at both ends
   applyBirthDefaults(doc, row.ct.table.id, row.index);
   if (prefer) settle(doc, a, b, prefer);
@@ -472,6 +471,16 @@ export function moveWireEnd(
   if (busy) return { ok: false, reason: "occupied", other: busy };
 
   const fk = rowOf(tables, kept, old);
+  // the two cavities already have a wire between them: moved there this one
+  // would lie on top of it and be lost
+  const between = rowOf(tables, target, kept);
+  if (
+    between &&
+    destText(between) === endLabel(kept) &&
+    destText(rowOf(tables, kept, target) ?? between) === endLabel(target)
+  ) {
+    return { ok: false, reason: "occupied", other: endLabel(kept) };
+  }
   // with no row on the end that stays, the wire has to be kept on the new end
   if (!fk && !hasTable(tables, target)) return { ok: false, reason: "no-table" };
 
@@ -538,6 +547,7 @@ export function connectViaSplice(
   if (fo) clearEnd(fo);
   writeEnd(fk, { connector: splice });
   writeEnd(ft, { connector: splice });
+  syncNets(doc);
   // the wire to the cavity dropped on is new, and so is the other one unless it
   // is a wire being moved, which keeps the cells it has as any moved wire does
   applyBirthDefaults(doc, ft.ct.table.id, ft.index);
@@ -571,7 +581,7 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: st
     }
   }
   const at = anchor ?? a;
-  const name = nextName(doc, "S");
+  const name = nextSpliceName(doc);
   const node: HNode = {
     id: uid("n"),
     x: (at?.x ?? 0) + (anchor ? 0 : 80),

@@ -3,15 +3,14 @@
  * long as they say, and how much a square of the grid stands for.
  */
 import type { AppContext } from "@/app/context";
-import { applyScale, scaleState, suggestScale } from "@/core/scale";
+import { MAX_MM, MIN_MM, applyScale, scaleState, suggestScale } from "@/core/scale";
 import type { ScaleState } from "@/core/scale";
-import { isPanelOpen, openPanel, refreshPanels } from "./panel";
+import { followDocument, openPanel } from "./panel";
 import { separateTables } from "./separate";
 
 const PANEL_ID = "scale";
 /** The values offered; any other can be typed. */
 const USUAL = [10, 20, 25, 50, 100, 200, 250, 500];
-let watching = false;
 
 /** Turns the scale on or off, or changes it, as one undo step, and brings the drawing back into view. */
 function setScale(app: AppContext, on: boolean, mmPerSquare: number): void {
@@ -32,11 +31,15 @@ function setScale(app: AppContext, on: boolean, mmPerSquare: number): void {
   if (changed && on) app.renderer.fitView();
 }
 
-/** The switch in the bar: the first time, it picks a scale that keeps the drawing about its size. */
+/**
+ * The switch in the bar: the first time, it picks a scale that keeps the drawing
+ * about its size. Turning it on shows what it did; turning it off needs no saying.
+ */
 export function toggleScale(app: AppContext): void {
   const { scale } = app.doc;
-  setScale(app, !scale?.on, scale?.mmPerSquare ?? suggestScale(app.doc));
-  openScale(app);
+  const on = !scale?.on;
+  setScale(app, on, scale?.mmPerSquare ?? suggestScale(app.doc));
+  if (on) openScale(app);
 }
 
 function render(app: AppContext, body: HTMLElement): void {
@@ -78,7 +81,7 @@ function render(app: AppContext, body: HTMLElement): void {
         .replace(/\s*mm$/i, "")
         .replace(",", "."),
     );
-    if (!Number.isFinite(mm) || mm <= 0) {
+    if (!Number.isFinite(mm) || mm < MIN_MM || mm > MAX_MM) {
       app.toast.error(t("toast.scaleInvalid"));
       input.value = String(value);
       return;
@@ -107,16 +110,11 @@ export function openScale(app: AppContext): void {
   openPanel({
     id: PANEL_ID,
     title: app.t("scale.title"),
+    titleKey: "scale.title",
+    side: true,
     width: 320,
     dock: "top-right",
     render: (body) => render(app, body),
   });
-  if (!watching) {
-    watching = true;
-    app.store.on("doc", ({ reason }) => {
-      if (!isPanelOpen(PANEL_ID)) return;
-      if (reason === "view" || reason === "selection" || reason === "tool" || reason === "move") return;
-      refreshPanels();
-    });
-  }
+  followDocument(app, PANEL_ID);
 }

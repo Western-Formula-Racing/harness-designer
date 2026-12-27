@@ -4,7 +4,16 @@ import { polylineLength } from "@/core/geometry";
 import { connectNet } from "@/core/netconnect";
 import { wireRowsWithLength } from "@/core/routing";
 import { sampleDoc } from "@/core/sample";
-import { MIN_DRAWN, applyScale, niceNumber, scaleState, suggestScale, swingNode } from "@/core/scale";
+import {
+  MAX_SHORT,
+  MIN_DRAWN,
+  applyScale,
+  niceNumber,
+  normalizeScale,
+  scaleState,
+  suggestScale,
+  swingNode,
+} from "@/core/scale";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
@@ -126,14 +135,44 @@ describe("branches that cannot be", () => {
     expect(drawn(doc, "bc")).toBe(200);
   });
 
-  it("draws one too short at the least that can be seen", () => {
-    const doc = normalizeDoc({
-      nodes: [node("a", 0, 0), node("b", 500, 0)],
-      segments: [seg("a", "b", "20 mm")],
-      ...on,
-    });
-    expect(drawn(doc, "ab")).toBe(MIN_DRAWN);
-    expect(scaleState(doc, findSegment(doc, "ab")!)).toBe("short");
+  it("draws one too short long enough to be seen, and as it was where it already is", () => {
+    for (const [was, now] of [
+      [500, MAX_SHORT],
+      [90, 90],
+      [10, MIN_DRAWN],
+    ]) {
+      const doc = normalizeDoc({
+        nodes: [node("a", 0, 0), node("b", was!, 0)],
+        segments: [seg("a", "b", "20 mm")],
+        ...on,
+      });
+      expect(drawn(doc, "ab")).toBe(now);
+      expect(scaleState(doc, findSegment(doc, "ab")!)).toBe("short");
+    }
+  });
+
+  it("keeps the splices of two nets at one junction apart", () => {
+    const pins = [
+      { cav: "1", net: "24V" },
+      { cav: "2", net: "GND" },
+    ];
+    const doc = star({ A: pins, B: pins, C: pins }, { nets: [{ name: "24V" }, { name: "GND" }], ...on });
+    connectNet(doc, "24V");
+    connectNet(doc, "GND");
+    applyScale(doc);
+    const [a, b] = doc.nodes.filter((n) => n.style === "splice");
+    expect(Math.hypot(a!.x - b!.x, a!.y - b!.y)).toBeGreaterThan(MIN_DRAWN);
+  });
+
+  it("holds a scale to what can be drawn", () => {
+    const read = (mmPerSquare: number) => normalizeScale({ on: true, mmPerSquare })?.mmPerSquare;
+    expect([read(0.00001), read(1e12), read(0), read(-5), read(25)]).toEqual([
+      0.1,
+      100_000,
+      undefined,
+      undefined,
+      25,
+    ]);
   });
 
   it("reports a loop that does not close, and leaves alone one that does", () => {
@@ -280,5 +319,21 @@ describe("choosing a scale", () => {
     });
     expect(suggestScale(doc)).toBe(100);
     expect(suggestScale(normalizeDoc({}))).toBe(50);
+  });
+});
+
+describe("a drawing with branches squared off", () => {
+  it("does not creep when something else is edited", () => {
+    const store = new Store();
+    store.load(sampleDoc(t));
+    store.edit((doc) => {
+      doc.square = true;
+      doc.scale = { on: true, mmPerSquare: 25 };
+    });
+    // one edit to let the corners settle on whole units, and then nothing may move
+    store.edit((doc) => (doc.meta.title = "first"));
+    const spots = JSON.stringify([store.doc.nodes, store.doc.segments, store.doc.tables]);
+    for (let i = 0; i < 20; i++) store.edit((doc) => (doc.meta.title = `edit ${i}`));
+    expect(JSON.stringify([store.doc.nodes, store.doc.segments, store.doc.tables])).toBe(spots);
   });
 });

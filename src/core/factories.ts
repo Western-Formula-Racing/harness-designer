@@ -2,7 +2,7 @@ import { cableKind, cableStates } from "./cables";
 import { addEntry } from "./catalog";
 import type { CatalogKind } from "./catalog";
 import { uid } from "./ids";
-import type { HarnessDoc, HNode, Table, WireUnit } from "./types";
+import type { Cable, HarnessDoc, HNode, Table, WireUnit } from "./types";
 import type { CableLine } from "./wirelist";
 import { sectionHeading } from "./wiresize";
 import type { Translate } from "@/i18n";
@@ -87,6 +87,18 @@ export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false, ca
   ...(cables ? [t("table.head.cable")] : []),
 ];
 
+/** What to do with the shield at each end: whoever makes the cable works from the wire list alone. */
+const shieldEnds = (t: Translate, cable: Cable, ends: readonly [string, string]): string[] =>
+  !cable.shielded
+    ? []
+    : [...new Set(ends)].map((end) => {
+        const ground = cable.grounds?.find((g) => g.end === end);
+        if (!ground) return t("wirelist.shieldOpen", { end });
+        return ground.to
+          ? t("wirelist.shieldTo", { end, to: ground.to })
+          : t("wirelist.shieldGround", { end });
+      });
+
 /** The cables of the drawing as lines of the wire list, leaving out those that cannot be made as they are. */
 export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
   cableStates(doc).flatMap(({ cable, wires, ends, lengthMm }) =>
@@ -95,7 +107,7 @@ export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
           {
             wires: new Set(wires.map((w) => w.wire.index)),
             name: cable.name,
-            kind: t(`cables.kind.${cableKind(cable)}`),
+            kind: [t(`cables.kind.${cableKind(cable)}`), ...shieldEnds(t, cable, ends)].join(", "),
             from: ends[0],
             to: ends[1],
             lengthMm,

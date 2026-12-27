@@ -121,7 +121,10 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Cambiare il colore di un solo filo**: scegli un altro colore come sempre. Un angolo piegato dice che è
   diverso dalla rete, e la verifica lo elenca. _Usa il colore della rete_ nel menù del tasto destro lo rimette.
 - **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità.
-- **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli.
+- **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. I colori
+  cambiati a mano restano. Se un pin non si può collegare non cambia nulla, e il messaggio dice quale.
+- **Un disegno che ha già una colonna Rete** resta com'è finché non lo chiedi: apri **Reti** e premi _Usa queste
+  reti_. Importare un CSV con una colonna Rete lo fa da sé.
 - **La verifica** segnala reti collegate fra loro, reti non del tutto collegate e colori diversi.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
@@ -142,7 +145,8 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
 - Lo **schema** segna i due capi di un cavo: un anello pieno è uno schermo, uno tratteggiato no, e una croce è
   l'intreccio. TP è un doppino, TSP un doppino schermato, SCH schermato, MP multipolare.
 - La **distinta fili** mostra il cavo come una sola riga numerata con una sola misura di taglio, e sotto i suoi fili
-  (`5a`, `5b`) senza misura, così nessuno li taglia come fili sciolti.
+  (`5a`, `5b`) senza misura, così nessuno li taglia come fili sciolti. Per un cavo schermato la riga dice anche che cosa
+  fare dello schermo a ogni capo.
 - **La verifica** segnala fili che vanno in posti diversi, un numero di fili sbagliato, e schermi a massa a nessun capo
   o a entrambi.
 - La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
@@ -159,8 +163,8 @@ lascia il disegno più o meno della sua grandezza. Nel pannello Scala imposti qu
   misure non chiudono. Anche la verifica segnala gli anelli.
 - Una **barra di scala** compare sul foglio, nelle esportazioni e nelle stampe. La stampa adatta comunque il
   disegno a una pagina: misura con la barra, non in 1:1.
-- La scala non cambia mai le lunghezze né le misure di taglio. Se delle tabelle finiscono sul fascio, trascinale o
-  usa _Separa gli oggetti sovrapposti_ nel menù del tasto destro.
+- La scala non cambia mai le lunghezze né le misure di taglio. Se una tabella finisce sul fascio, spostala.
+  _Separa gli oggetti sovrapposti_ nel menù del tasto destro allontana solo le tabelle fra loro.
 
 ## Plugin
 

@@ -69,7 +69,8 @@ function suppressed(): boolean {
 
 function show(target: HTMLElement): void {
   const value = target.dataset["tip"];
-  if (!value || suppressed()) return;
+  // what it was about may have been redrawn away while it waited
+  if (!value || !target.isConnected || suppressed()) return;
 
   const box = ensure();
   fill(box, value);
@@ -103,6 +104,8 @@ export function initTooltips(): void {
   document.addEventListener(
     "pointerover",
     (ev) => {
+      // an element taken out of the page never says the pointer has left it
+      if (anchor && !anchor.isConnected) hide();
       const target = targetOf(ev);
       if (!target || target === anchor) return;
       window.clearTimeout(timer);

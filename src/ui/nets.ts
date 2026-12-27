@@ -8,13 +8,15 @@
 import type { AppContext } from "@/app/context";
 import { wireColorKey } from "@/core/colors";
 import { cloneDoc, findTable, tableColumns } from "@/core/doc";
-import { chainOrder, connectNet, isWired } from "@/core/netconnect";
+import { chainOrder, connectNet } from "@/core/netconnect";
 import type { ConnectResult } from "@/core/netconnect";
-import { buildNetGraph } from "@/core/netgraph";
+import { buildNetGraph, isWired } from "@/core/netgraph";
+import type { NetGraph } from "@/core/netgraph";
 import {
   NET_JOINS,
   addNet,
   addNetColumn,
+  adoptNets,
   assignNet,
   deleteNet,
   farRow,
@@ -24,18 +26,19 @@ import {
   renameNet,
   resetOverrides,
   setNetColor,
+  unusedNetNames,
+  wiredOtherwise,
 } from "@/core/nets";
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
 import type { HarnessDoc, NetJoin } from "@/core/types";
 import { openColorPicker, swatch } from "./colorpicker";
 import { iconButton, line, nameField, select, smallButton } from "./controls";
 import type { MenuItem } from "./menu";
-import { isPanelOpen, openPanel, refreshPanels } from "./panel";
+import { followDocument, isPanelOpen, openPanel, refreshPanel } from "./panel";
 import { widenTables } from "./separate";
 import { setTip } from "./tooltip";
 
 const PANEL_ID = "nets";
-let watching = false;
 
 /* ---------------- pins ---------------- */
 
@@ -137,8 +140,10 @@ function report(app: AppContext, name: string, result: ConnectResult): void {
   const parts = [t("toast.netWired", { net: name, n: result.added })];
   if (result.splices.length) parts.push(t("toast.netSplice", { list: result.splices.join(", ") }));
   if (result.split.length) parts.push(t("toast.netSplit", { list: result.split.join(", ") }));
-  if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));
-  app.toast.show(parts.join(" "), result.split.length || result.left > 1 ? { duration: 9000 } : {});
+  if (result.differ.length) parts.push(t("toast.netDiffer", { list: result.differ.join(", ") }));
+  if (result.unwritable.length) parts.push(t("toast.netUnwritable", { list: result.unwritable.join(", ") }));
+  else if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));
+  app.toast.show(parts.join(" "), parts.length > 2 || result.left > 1 ? { duration: 9000 } : {});
 }
 
 /**
@@ -154,14 +159,20 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
     app.toast.show(
       few
         ? t("toast.netFewPins", { net: name })
-        : trial.left > 1
-          ? t("toast.netLeft", { n: trial.left })
-          : t("toast.netDone", { net: name }),
+        : trial.unwritable.length
+          ? t("toast.netUnwritable", { list: trial.unwritable.join(", ") })
+          : trial.left > 1
+            ? t("toast.netLeft", { n: trial.left })
+            : t("toast.netDone", { net: name }),
     );
     return;
   }
   if (afresh || trial.blocked) {
     const again = connectNet(cloneDoc(app.doc), name, true);
+    if (again.blocked) {
+      app.toast.error(t("toast.netStuck", { net: name, list: again.stuck.join(", ") }));
+      return;
+    }
     const ok = await app.dialogs.confirm({
       title: t("dialog.rewireNet.title", { net: name }),
       body: t(trial.blocked ? "dialog.rewireNet.blocked" : "dialog.rewireNet.body", {
@@ -238,7 +249,7 @@ function renderOrder(app: AppContext, state: NetState): HTMLElement {
   return list;
 }
 
-function renderNet(app: AppContext, state: NetState): HTMLElement {
+function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLElement {
   const { t } = app;
   const { net, pins, islands, overrides } = state;
   const lit = app.focusedNet !== null && netKey(app.focusedNet) === netKey(net.name);
@@ -308,6 +319,13 @@ function renderNet(app: AppContext, state: NetState): HTMLElement {
       status,
     ),
   );
+
+  if (wiredOtherwise(graph, state)) {
+    const note = document.createElement("p");
+    note.className = "small netcard__note";
+    note.textContent = t("nets.otherwise");
+    card.append(note);
+  }
 
   if (net.join === "separate" && pins.length > 1) {
     card.append(
@@ -379,6 +397,8 @@ function render(app: AppContext, body: HTMLElement): void {
       return;
     }
     const first = !app.doc.nets?.length;
+    // taken before the edit, which draws the panel again and keeps what is typed
+    input.value = "";
     app.store.edit((doc) => {
       addNet(doc, name);
       // with no Net column there would be nowhere to put a pin on the net just made
@@ -386,14 +406,27 @@ function render(app: AppContext, body: HTMLElement): void {
         widenTables(doc, app.renderer, app.store.snapEnabled, () => addNetColumn(doc, t("table.head.net")));
       }
     }, "net-add");
-    document.querySelector<HTMLInputElement>("#nets-new")?.focus();
+    document.getElementById("nets-new")?.focus();
+    document
+      .querySelector(`.netcard[aria-label="${CSS.escape(name)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
   };
   input.id = "nets-new";
+  input.dataset["keep"] = "";
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") create();
   });
   body.append(line(input, smallButton(t("nets.add"), create)));
 
+  const unused = unusedNetNames(app.doc);
+  if (unused.length) {
+    body.append(
+      line(
+        t("nets.found", { list: unused.slice(0, 5).join(", ") + (unused.length > 5 ? ", …" : "") }),
+        smallButton(t("nets.adopt"), () => app.store.edit(adoptNets, "net-adopt")),
+      ),
+    );
+  }
   const without = tablesWithoutNet(app.doc);
   if (without && app.doc.nets?.length) {
     body.append(
@@ -407,7 +440,7 @@ function render(app: AppContext, body: HTMLElement): void {
   const graph = buildNetGraph(app.doc);
   for (const net of app.doc.nets ?? []) {
     const state = netState(app.doc, net.name, graph);
-    if (state) body.append(renderNet(app, state));
+    if (state) body.append(renderNet(app, state, graph));
   }
 }
 
@@ -415,24 +448,23 @@ export function openNets(app: AppContext): void {
   openPanel({
     id: PANEL_ID,
     title: app.t("nets.title"),
+    titleKey: "nets.title",
     width: 360,
     dock: "top-right",
+    side: true,
     render: (body) => {
       body.classList.add("nets");
       render(app, body);
     },
   });
-  if (!watching) {
-    watching = true;
-    app.store.on("doc", ({ reason }) => {
-      if (!isPanelOpen(PANEL_ID)) return;
-      if (reason === "view" || reason === "selection" || reason === "tool" || reason === "move") return;
-      refreshPanels();
-    });
-  }
+  followDocument(app, PANEL_ID);
+  // opened to name a net: left on the page, the first letters would be shortcuts
+  document.getElementById("nets-new")?.focus();
 }
 
-/** The panel shows which net is lit, so it is drawn again when that changes. */
+/** The panel shows which net is lit, so it is drawn again when that changes, with that net in view. */
 export function refreshNets(): void {
-  if (isPanelOpen(PANEL_ID)) refreshPanels();
+  if (!isPanelOpen(PANEL_ID)) return;
+  refreshPanel(PANEL_ID);
+  document.querySelector(".nets .netcard.is-lit")?.scrollIntoView({ block: "nearest" });
 }

@@ -246,7 +246,7 @@ function buildBoxes(doc: HarnessDoc): SchemBox[] {
       const cavity = cell(row, cols.cavity);
       // a cavity with two wires in it has two rows and is still one cavity
       if (!cavity || pins.some((p) => p.cavity === cavity)) return;
-      const net = rowNet(row, cols.net);
+      const net = doc.nets ? rowNet(row, cols.net) : "";
       const func = cell(row, cols.func);
       pins.push({
         cavity,

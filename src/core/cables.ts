@@ -9,7 +9,16 @@
  * A cable runs between two places and is cut once. On a bus that goes from
  * device to device, every leg is therefore a cable of its own.
  */
-import { NOT_CONNECTED_RE, cavityTables, cell, isAutoLinkEnabled, tableColumns } from "./doc";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  insertColumn,
+  isAutoLinkEnabled,
+  isBlankCell,
+  setCell,
+  tableColumns,
+} from "./doc";
 import type { CavityTable } from "./doc";
 import { buildNetGraph } from "./netgraph";
 import { farRow } from "./nets";
@@ -18,7 +27,6 @@ import type { RoutedWire } from "./routing";
 import type { Cable, CableGround, HarnessDoc } from "./types";
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-const isBlank = (value: string): boolean => !value || NOT_CONNECTED_RE.test(value);
 export const cableKey = (name: string): string => name.trim().toLowerCase();
 
 /** The ready-made kinds. Anything else is one of these with another number of cores. */
@@ -42,7 +50,7 @@ export function normalizeCables(raw: unknown): Cable[] | undefined {
     if (typeof value !== "object" || value === null) continue;
     const src = value as Record<string, unknown>;
     const name = text(src["name"]);
-    if (isBlank(name) || seen.has(cableKey(name))) continue;
+    if (isBlankCell(name) || seen.has(cableKey(name))) continue;
     seen.add(cableKey(name));
     const cores = src["cores"];
     const cable: Cable = {
@@ -86,22 +94,19 @@ function* cableRows(doc: HarnessDoc): Generator<{ ct: CavityTable; row: string[]
   }
 }
 
-function put(row: string[], col: number, value: string): void {
-  while (row.length <= col) row.push("");
-  row[col] = value;
-}
-
 /**
  * Brings the two ends of every wire in step about the cable it is in, filling
  * only what is empty. A name the list does not have is added to it as a cable
- * nothing is known about yet.
+ * nothing is known about yet. A drawing with no list at all has not asked for
+ * cables, and a column of its own called that is left as it is.
  */
 export function syncCables(doc: HarnessDoc): void {
+  if (!doc.cables) return;
   const rows = [...cableRows(doc)];
   let named = false;
   for (const { row, col } of rows) {
     const written = cell(row, col);
-    if (isBlank(written)) continue;
+    if (isBlankCell(written)) continue;
     named = true;
     let cable = findCable(doc, written);
     if (!cable) {
@@ -116,12 +121,30 @@ export function syncCables(doc: HarnessDoc): void {
     if (pin.ct.cols.cable === undefined) continue;
     for (const row of pin.rows) {
       const name = cell(row, pin.ct.cols.cable);
-      if (isBlank(name)) continue;
+      if (isBlankCell(name)) continue;
       const far = farRow(graph, pin, row);
       const col = far?.pin.ct.cols.cable;
-      if (far && col !== undefined && isBlank(cell(far.row, col))) put(far.row, col, name);
+      if (far && col !== undefined && isBlankCell(cell(far.row, col))) setCell(far.row, col, name);
     }
   }
+}
+
+/** Names written in the Cable columns of a drawing that has no cables yet. */
+export function unusedCableNames(doc: HarnessDoc): string[] {
+  if (doc.cables) return [];
+  const names = new Map<string, string>();
+  for (const { row, col } of cableRows(doc)) {
+    const name = cell(row, col);
+    if (!isBlankCell(name) && !names.has(cableKey(name))) names.set(cableKey(name), name);
+  }
+  return [...names.values()];
+}
+
+/** Takes the names written in the Cable columns as the cables of the drawing. */
+export function adoptCables(doc: HarnessDoc): void {
+  if (!unusedCableNames(doc).length) return;
+  doc.cables = [];
+  syncCables(doc);
 }
 
 /** The Cable column on every cavity table that lacks one, before the notes and after everything about the wire. */
@@ -131,12 +154,7 @@ export function addCableColumn(doc: HarnessDoc, heading: string): string[] {
     if (table.kind !== "table" || !table.head) continue;
     const cols = tableColumns(table);
     if (cols.cavity === undefined || cols.dest === undefined || cols.cable !== undefined) continue;
-    const at = Math.max(cols.dest, cols.destPin ?? 0) + 1;
-    table.head.splice(at, 0, heading);
-    for (const row of table.rows) {
-      while (row.length < at) row.push("");
-      row.splice(at, 0, "");
-    }
+    insertColumn(table, Math.max(cols.dest, cols.destPin ?? 0) + 1, heading);
     added.push(table.id);
   }
   return added;
@@ -148,26 +166,19 @@ export function addCableColumn(doc: HarnessDoc, heading: string): string[] {
  * were written: none means neither end has a Cable column to write in.
  */
 export function setWireCable(doc: HarnessDoc, ends: readonly [string, string], name: string): number {
-  const cable = isBlank(name.trim()) ? undefined : addCable(doc, name, "multi");
+  const cable = isBlankCell(name.trim()) ? undefined : addCable(doc, name, "multi");
   const graph = buildNetGraph(doc);
   let written = 0;
   for (const [mine, other] of [ends, [ends[1], ends[0]]] as const) {
     const pin = graph.pins.get(mine);
     const col = pin?.ct.cols.cable;
     if (!pin || col === undefined) continue;
-    const row = pin.rows.find((r) => goesTo(r, pin.ct, other));
+    const row = pin.rows.find((r) => destLabel(r, pin.ct.cols) === other);
     if (!row) continue;
-    put(row, col, cable?.name ?? "");
+    setCell(row, col, cable?.name ?? "");
     written++;
   }
   return written;
-}
-
-/** Whether a row sends its wire to this endpoint, whichever way the table writes destinations. */
-function goesTo(row: string[], ct: CavityTable, endpoint: string): boolean {
-  const { dest, destPin } = ct.cols;
-  const pin = cell(row, destPin);
-  return (pin ? `${cell(row, dest)}.${pin}` : cell(row, dest)) === endpoint;
 }
 
 export type CableNameProblem = "empty" | "taken";
@@ -175,7 +186,7 @@ export type CableNameProblem = "empty" | "taken";
 export function renameCable(doc: HarnessDoc, name: string, next: string): CableNameProblem | null {
   const cable = findCable(doc, name);
   if (!cable) return null;
-  if (isBlank(next.trim())) return "empty";
+  if (isBlankCell(next.trim())) return "empty";
   const other = findCable(doc, next);
   if (other && other !== cable) return "taken";
   const key = cableKey(cable.name);
@@ -251,7 +262,7 @@ export function cableMismatches(doc: HarnessDoc): { from: string; to: string; a:
       if (!far || far.pin.id < pin.id) continue;
       const a = cell(row, pin.ct.cols.cable);
       const b = cell(far.row, far.pin.ct.cols.cable);
-      if (isBlank(a) || isBlank(b) || cableKey(a) === cableKey(b)) continue;
+      if (isBlankCell(a) || isBlankCell(b) || cableKey(a) === cableKey(b)) continue;
       out.push({ from: pin.id, to: far.pin.id, a, b });
     }
   }

@@ -58,7 +58,11 @@ const WIRE_W = 2;
 const WIRE_HIT = 12;
 /** How far out of its connector a cable is marked: on the straight bit, before the wires turn. */
 const CABLE_OFF = 9;
-const CABLE_STEP = 13;
+/** Room between one cable's mark, writing included, and the next one's. */
+const CABLE_GAP = 12;
+/** How far a mark goes above the first of its wires and below the last. */
+const CABLE_ABOVE = 18;
+const CABLE_BELOW = 20;
 /** Radius of the handle on the end of a wire: small, because it sits on the edge of a box that is also dragged. */
 const END_GRAB = 5;
 /** Colour of a wire whose cell names nothing that can be recognized. */
@@ -764,8 +768,9 @@ export class SchematicRenderer {
    * the layout and nothing about the cable.
    */
   private drawCables(model: Schematic, parent: SVGGElement, lit: ReadonlySet<string> | null): void {
-    // cables leaving one side of a connector are marked one further out than the other
-    const taken = new Map<string, number>();
+    // two cables leaving one side of a connector are marked under each other, and
+    // side by side where they would lie on top of each other
+    const taken = new Map<string, { top: number; bottom: number; reach: number }[]>();
     for (const cable of this.store.doc.cables ?? []) {
       const wires = model.wires.filter((w) => cableKey(w.cable) === cableKey(cable.name));
       const sides = new Map<string, { box: SchemBox; x: number; dir: 1 | -1; ys: number[] }>();
@@ -780,18 +785,42 @@ export class SchematicRenderer {
           const key = `${box.id}:${dir}`;
           let side = sides.get(key);
           if (!side) {
-            const place = taken.get(key) ?? 0;
-            taken.set(key, place + 1);
-            side = { box, x: at.x + dir * (CABLE_OFF + place * CABLE_STEP), dir, ys: [] };
+            side = { box, x: at.x, dir, ys: [] };
             sides.set(key, side);
           }
           side.ys.push(at.y);
         }
       }
+      for (const [key, side] of sides) {
+        const marks = taken.get(key) ?? [];
+        const top = Math.min(...side.ys) - CABLE_ABOVE;
+        const bottom = Math.max(...side.ys) + CABLE_BELOW;
+        const off = marks
+          .filter((m) => m.top < bottom && m.bottom > top)
+          .reduce((far, m) => Math.max(far, m.reach + CABLE_GAP), CABLE_OFF);
+        side.x += side.dir * off;
+        const wide = Math.max(
+          textWidth(this.cableTitle(cable), 9.5, true),
+          textWidth(this.shieldNote(cable, side.box), 9.5),
+        );
+        taken.set(key, [...marks, { top, bottom, reach: off + 8 + wide }]);
+      }
       const faded = lit !== null && !wires.some((w) => lit.has(w.id));
       const g = el("g", { opacity: faded ? 0.2 : 1 }, parent);
       for (const side of sides.values()) this.drawCableEnd(cable, side, g);
     }
+  }
+
+  /** What is written over a cable: its name and what kind it is. */
+  private cableTitle(cable: Cable): string {
+    return `${cable.name} (${this.t(`cables.short.${cableKind(cable)}`)})`;
+  }
+
+  /** What is written under one end of a shield: where it is grounded there, or that it is not. */
+  private shieldNote(cable: Cable, box: SchemBox): string {
+    if (!cable.shielded) return "";
+    const ground = cable.grounds?.find((g) => g.end === box.id);
+    return ground ? ground.to || this.t("cables.drainMissing") : this.t("cables.open");
   }
 
   private drawCableEnd(
@@ -851,8 +880,7 @@ export class SchematicRenderer {
         parent,
       );
     };
-    const short = this.t(`cables.short.${cableKind(cable)}`);
-    write(`${cable.name} (${short})`, x + dir * 7, top - 3, true);
+    write(this.cableTitle(cable), x + dir * 7, top - 3, true);
     if (!cable.shielded) return;
 
     const ground = cable.grounds?.find((g) => g.end === box.id);
@@ -868,7 +896,7 @@ export class SchematicRenderer {
         parent,
       );
     }
-    write(ground ? ground.to || this.t("cables.drainMissing") : this.t("cables.open"), x + dir * 8, foot + 4);
+    write(this.shieldNote(cable, box), x + dir * 8, foot + 4);
   }
 
   /* ---------------- view ---------------- */

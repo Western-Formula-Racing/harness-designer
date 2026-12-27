@@ -7,6 +7,7 @@ import {
   CABLE_KINDS,
   addCable,
   addCableColumn,
+  adoptCables,
   cableKind,
   cableStates,
   deleteCable,
@@ -14,6 +15,7 @@ import {
   renameCable,
   setGround,
   setWireCable,
+  unusedCableNames,
 } from "@/core/cables";
 import type { CableKind, CableNameProblem, CableState } from "@/core/cables";
 import { cavityTables, cell, tableColumns } from "@/core/doc";
@@ -23,11 +25,10 @@ import type { HarnessDoc, WireRow } from "@/core/types";
 import { iconButton, line, nameField, select, smallButton } from "./controls";
 import { openMenu } from "./menu";
 import type { MenuItem } from "./menu";
-import { isPanelOpen, openPanel, refreshPanels } from "./panel";
+import { followDocument, openPanel } from "./panel";
 import { widenTables } from "./separate";
 
 const PANEL_ID = "cables";
-let watching = false;
 
 const lacksColumn = (doc: HarnessDoc): boolean =>
   doc.tables.some((table) => {
@@ -265,6 +266,7 @@ function render(app: AppContext, body: HTMLElement): void {
   const input = document.createElement("input");
   input.type = "text";
   input.id = "cables-new";
+  input.dataset["keep"] = "";
   input.placeholder = t("cables.newName");
   input.setAttribute("aria-label", t("cables.newName"));
   const kind = select(
@@ -284,12 +286,25 @@ function render(app: AppContext, body: HTMLElement): void {
       addCable(doc, name, kind.value as CableKind);
       ensureColumn(app, doc);
     }, "cable-add");
-    document.querySelector<HTMLInputElement>("#cables-new")?.focus();
+    const field = document.querySelector<HTMLInputElement>("#cables-new");
+    if (!field) return;
+    field.value = "";
+    field.focus();
   };
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") create();
   });
   body.append(intro, line(input, kind, smallButton(t("nets.add"), create)));
+
+  const unused = unusedCableNames(app.doc);
+  if (unused.length) {
+    body.append(
+      line(
+        t("cables.found", { list: unused.slice(0, 5).join(", ") + (unused.length > 5 ? ", …" : "") }),
+        smallButton(t("cables.adopt"), () => app.store.edit(adoptCables, "cable-adopt")),
+      ),
+    );
+  }
 
   const routes = routeWires(app.doc);
   const loose = routes.map((r) => r.wire).filter((w) => !w.cable);
@@ -300,6 +315,8 @@ export function openCables(app: AppContext): void {
   openPanel({
     id: PANEL_ID,
     title: app.t("cables.title"),
+    titleKey: "cables.title",
+    side: true,
     width: 380,
     dock: "top-right",
     render: (body) => {
@@ -307,12 +324,6 @@ export function openCables(app: AppContext): void {
       render(app, body);
     },
   });
-  if (!watching) {
-    watching = true;
-    app.store.on("doc", ({ reason }) => {
-      if (!isPanelOpen(PANEL_ID)) return;
-      if (reason === "view" || reason === "selection" || reason === "tool" || reason === "move") return;
-      refreshPanels();
-    });
-  }
+  followDocument(app, PANEL_ID);
+  document.getElementById("cables-new")?.focus();
 }

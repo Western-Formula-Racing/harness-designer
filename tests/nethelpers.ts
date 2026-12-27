@@ -1,4 +1,5 @@
 import { normalizeDoc } from "@/core/doc";
+import { adoptNets } from "@/core/nets";
 import type { HarnessDoc } from "@/core/types";
 
 export type PinRow = { cav: string; net?: string; color?: string; to?: string; pin?: string };
@@ -10,7 +11,7 @@ export function star(
   lengths: Record<string, string> = {},
 ): HarnessDoc {
   const names = Object.keys(connectors);
-  return normalizeDoc({
+  const doc = normalizeDoc({
     nodes: [
       { id: "J", x: 0, y: 0, kind: "junction" },
       ...names.map((name, i) => ({
@@ -31,6 +32,9 @@ export function star(
     tables: names.map((name) => table(name, connectors[name]!)),
     ...extra,
   });
+  // names in a Net column are only nets once the drawing is told to use them
+  adoptNets(doc);
+  return doc;
 }
 
 export const table = (name: string, rows: PinRow[]): Record<string, unknown> => ({

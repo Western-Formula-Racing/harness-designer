@@ -4,6 +4,7 @@ import { cloneDoc, findNode, normalizeDoc, renameNode } from "@/core/doc";
 import {
   addNet,
   addNetColumn,
+  adoptNets,
   assignNet,
   deleteNet,
   findNet,
@@ -13,7 +14,11 @@ import {
   resetOverrides,
   setNetColor,
   syncNets,
+  unusedNetNames,
+  wiredOtherwise,
 } from "@/core/nets";
+import { connectNet } from "@/core/netconnect";
+import { buildNetGraph } from "@/core/netgraph";
 import { connectEnds, moveWireEnd } from "@/core/rewire";
 import { sampleDoc } from "@/core/sample";
 import { Store } from "@/core/store";
@@ -373,5 +378,118 @@ describe("what the check says about nets", () => {
   it("copes with a net that has no pins", () => {
     expect(issues(star({ A: [{ cav: "1" }] }, { nets: [RED] }), "nets")).toEqual([]);
     expect(netState(cloneDoc(star({ A: [] }, { nets: [RED] })), "24V")?.islands).toEqual([]);
+  });
+});
+
+describe("a drawing that has not asked for nets", () => {
+  const old = () =>
+    normalizeDoc({
+      nodes: [{ id: "nA", x: 0, y: 0, kind: "connector", name: "A" }],
+      tables: [
+        table("A", [
+          { cav: "1", net: "whatever", color: "red" },
+          { cav: "2", net: "Whatever" },
+        ]),
+      ],
+    });
+
+  it("keeps a column called Net as the text it is", () => {
+    const store = new Store();
+    store.load(old());
+    store.edit((doc) => (doc.meta.title = "x"));
+    expect(store.doc.nets).toBeUndefined();
+    expect(at(store.doc, "A", 1, "Net")).toBe("Whatever");
+    expect(buildWireList(store.doc).every((w) => w.net === undefined)).toBe(true);
+  });
+
+  it("takes the names up when it does", () => {
+    const doc = old();
+    expect(unusedNetNames(doc)).toEqual(["whatever"]);
+    adoptNets(doc);
+    expect(doc.nets).toEqual([{ name: "whatever", color: "", join: "splice" }]);
+    expect(at(doc, "A", 1, "Net")).toBe("whatever");
+    expect(unusedNetNames(doc)).toEqual([]);
+  });
+});
+
+describe("destinations in every spelling", () => {
+  it("finds the other end of a wire however the two tables write it", () => {
+    for (const [to, pinCell] of [
+      ["B.1", ""],
+      ["B", "1"],
+      ["B.1", "-"],
+      ["B.1", "1"],
+    ]) {
+      const doc = star(
+        {
+          A: [{ cav: "1", net: "24V", to: to!, pin: pinCell! }],
+          B: [{ cav: "1", color: "blue", to: "A", pin: "1" }],
+        },
+        { nets: [RED] },
+      );
+      expect([to, pinCell, at(doc, "A", 0, "Colour")]).toEqual([to, pinCell, "blue"]);
+    }
+  });
+
+  it("renames a splice and a ring in the wires that go to them", () => {
+    const doc = star({
+      A: [{ cav: "1", to: "S1" }],
+      B: [{ cav: "1", to: "S1 → W1" }],
+      C: [{ cav: "1", to: "S11" }],
+    });
+    doc.nodes.push({ id: "s", x: 1, y: 1, kind: "connector", name: "S1", style: "splice", refs: "" });
+    expect(renameNode(doc, findNode(doc, "s")!, "SPL")).toBe(2);
+    expect(["A", "B", "C"].map((c) => at(doc, c, 0, "To"))).toEqual(["SPL", "SPL → W1", "S11"]);
+  });
+});
+
+describe("dragging wires on nets", () => {
+  it("prefers the net's colour to the drawing's default one", () => {
+    const doc = star(
+      { A: [{ cav: "1", net: "24V", to: "S1" }], B: [{ cav: "1" }] },
+      { nets: [RED], defaults: { color: "black", size: "", type: "" } },
+    );
+    doc.nodes.push({ id: "s", x: 1, y: 1, kind: "connector", name: "S1", style: "splice", refs: "" });
+    connectEnds(doc, "B.1", "S1");
+    expect(at(doc, "B", 0, "Colour")).toBe("red");
+  });
+
+  it("does not lay a wire on top of the one already between two pins", () => {
+    const doc = star({
+      A: [
+        { cav: "1", to: "B", pin: "1" },
+        { cav: "1", to: "C", pin: "1" },
+      ],
+      B: [{ cav: "1", to: "A", pin: "1" }],
+      C: [{ cav: "1", to: "A", pin: "1" }],
+    });
+    const before = JSON.stringify(doc);
+    expect(moveWireEnd(doc, ["A.1", "C.1"], 1, "B.1")).toMatchObject({ ok: false, reason: "occupied" });
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+});
+
+describe("telling the person", () => {
+  it("reports a row on a net that has no cavity", () => {
+    const doc = star({ A: [{ cav: "", net: "24V" }], B: [{ cav: "1", net: "24V" }] }, { nets: [RED] });
+    expect(issues(doc, "nets")).toEqual(['validate.netNoCavity {"net":"24V","owner":"A"}']);
+  });
+
+  it("knows a net wired some other way than it is set to be", () => {
+    const pins = {
+      A: [{ cav: "1", net: "24V" }],
+      B: [{ cav: "1", net: "24V" }],
+      C: [{ cav: "1", net: "24V" }],
+    };
+    const doc = star(pins, { nets: [RED] });
+    connectNet(doc, "24V");
+    const otherwise = (): boolean => wiredOtherwise(buildNetGraph(doc), netState(doc, "24V")!);
+    expect(otherwise()).toBe(false);
+    doc.nets![0]!.join = "daisy";
+    expect(otherwise()).toBe(true);
+    connectNet(doc, "24V", true);
+    expect(otherwise()).toBe(false);
+    doc.nets![0]!.join = "splice";
+    expect(otherwise()).toBe(true);
   });
 });

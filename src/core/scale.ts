@@ -20,8 +20,15 @@ import type { DrawingScale, HarnessDoc, HNode, Point, Segment } from "./types";
 export const SQUARE = 20;
 /** The shortest a branch is ever drawn: any less and its two ends lie on each other. */
 export const MIN_DRAWN = 40;
+/** The longest a branch too short to show may be drawn, which is as far as it can be dragged. */
+export const MAX_SHORT = 160;
+/** Limits of the scale: past these every branch is either off the sheet or too short to show. */
+export const MIN_MM = 0.1;
+export const MAX_MM = 100_000;
 /** Differences smaller than this are rounding, and moving for them would never settle. */
 const SLACK = 0.05;
+/** The same with branches squared off, where corners are kept to whole units. */
+const SQUARE_SLACK = 0.6;
 
 export type ScaleState =
   /** drawn as long as it says */
@@ -38,16 +45,22 @@ export function normalizeScale(raw: unknown): DrawingScale | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const { on, mmPerSquare } = raw as Record<string, unknown>;
   if (typeof mmPerSquare !== "number" || !Number.isFinite(mmPerSquare) || mmPerSquare <= 0) return undefined;
-  return { on: on === true, mmPerSquare };
+  return { on: on === true, mmPerSquare: Math.min(MAX_MM, Math.max(MIN_MM, mmPerSquare)) };
 }
 
-/** How long a branch is to be drawn, or null when nothing says. */
+/**
+ * How long a branch is to be drawn, or null when nothing says. One too short to
+ * show is not to scale however long it is drawn, so within reason it keeps the
+ * length it has: that is what lets two splices at one junction stand apart.
+ */
 export function drawnTarget(doc: HarnessDoc, seg: Segment): { length: number; short: boolean } | null {
   if (!doc.scale) return null;
   const mm = branchLengthMm(doc, seg);
   if (mm === null) return null;
   const length = (mm / doc.scale.mmPerSquare) * SQUARE;
-  return length < MIN_DRAWN ? { length: MIN_DRAWN, short: true } : { length, short: false };
+  if (length >= MIN_DRAWN) return { length, short: false };
+  const now = polylineLength(segmentPath(doc, seg) ?? []);
+  return { length: Math.min(MAX_SHORT, Math.max(MIN_DRAWN, now)), short: true };
 }
 
 /** Whether a branch is drawn to scale, and why not when it is not. */
@@ -218,7 +231,7 @@ export function applyScale(doc: HarnessDoc): void {
 function stretch(doc: HarnessDoc, seg: Segment): number {
   const target = drawnTarget(doc, seg);
   const now = polylineLength(segmentPath(doc, seg) ?? []);
-  if (!target || now < SLACK || Math.abs(now - target.length) < SLACK) return 1;
+  if (!target || now < SLACK || Math.abs(now - target.length) < (doc.square ? SQUARE_SLACK : SLACK)) return 1;
   return target.length / now;
 }
 
@@ -318,5 +331,5 @@ export function suggestScale(doc: HarnessDoc): number {
   }
   ratios.sort((a, b) => a - b);
   const middle = ratios[Math.floor(ratios.length / 2)];
-  return middle === undefined ? 50 : niceNumber(middle);
+  return middle === undefined ? 50 : Math.min(MAX_MM, Math.max(MIN_MM, niceNumber(middle)));
 }

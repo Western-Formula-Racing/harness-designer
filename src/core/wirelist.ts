@@ -51,8 +51,8 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
         color: cell(row, cols.color),
         section: sizeForCell(cell(row, cols.section), fromUnit, listHeading),
       };
-      const net = cell(row, cols.net);
-      const cable = cell(row, cols.cable);
+      const net = doc.nets ? cell(row, cols.net) : "";
+      const cable = doc.cables ? cell(row, cols.cable) : "";
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)

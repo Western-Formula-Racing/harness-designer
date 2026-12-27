@@ -14,7 +14,7 @@ import {
 import type { CavityTable } from "./doc";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
-import { findNet, groupPins, isOverride, netState, netsOf } from "./nets";
+import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
 import { endpointConnector, routeWires } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
@@ -432,6 +432,15 @@ const nets: ValidationRule = {
         severity: "error",
         message: t("validate.netShort", { nets: parts.join(" + ") }),
         ...at(pins.find((p) => netsOf([p]).length > 0)),
+      });
+    }
+
+    for (const { tableId, owner, net } of rowsWithoutCavity(doc)) {
+      issues.push({
+        rule: "nets",
+        severity: "warning",
+        message: t("validate.netNoCavity", { net, owner }),
+        target: { type: "table", id: tableId },
       });
     }
 

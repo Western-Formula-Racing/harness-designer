@@ -6,8 +6,7 @@
  * they meet at and the branches they run through. Pins not joined to the rest
  * come with a line to the nearest pin that is, which is the wire still missing.
  */
-import { netKey } from "./netgraph";
-import { isWired } from "./netconnect";
+import { isWired, netKey } from "./netgraph";
 import { netState } from "./nets";
 import { namedNodes } from "./routing";
 import { HEAD_H, PIN_H, portOffset } from "./schematic";

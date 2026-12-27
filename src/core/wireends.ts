@@ -111,7 +111,7 @@ export function checkWireEnds(doc: HarnessDoc): WireEndsReport {
       const value = cell(row, colorCol);
       if (!value || isGroundColor(value)) return;
       // a wire on a net is checked by its net, which may go to any number of connectors
-      if (rowNet(row, netCol)) return;
+      if (doc.nets && rowNet(row, netCol)) return;
       const key = wireColorKey(value);
       if (!key) return; // text that is not a colour takes no part in the rule
       if (exempt.has(key)) return;

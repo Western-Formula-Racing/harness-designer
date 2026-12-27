@@ -8,7 +8,16 @@
  * joined are on one net. A colour that is not the net's is an override, and is
  * never stored as one: it is simply a cell that says something else.
  */
-import { NOT_CONNECTED_RE, cavityTables, cell, isAutoLinkEnabled, tableColumns } from "./doc";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  insertColumn,
+  isAutoLinkEnabled,
+  isBlankCell,
+  setCell,
+  tableColumns,
+} from "./doc";
 import { wireColorKey } from "./colors";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
@@ -19,7 +28,6 @@ export { netKey, rowNet } from "./netgraph";
 export const NET_JOINS: readonly NetJoin[] = ["splice", "separate", "daisy"];
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-const isBlank = (value: string): boolean => !value || NOT_CONNECTED_RE.test(value);
 
 /**
  * The list read from a file: one entry per name, the first one winning. A
@@ -35,7 +43,7 @@ export function normalizeNets(raw: unknown): Net[] | undefined {
     const src = value as Record<string, unknown>;
     const name = text(src["name"]);
     const key = netKey(name);
-    if (isBlank(name) || seen.has(key)) continue;
+    if (isBlankCell(name) || seen.has(key)) continue;
     seen.add(key);
     const color = text(src["color"]);
     const net: Net = {
@@ -59,7 +67,7 @@ export function findNet(doc: HarnessDoc, name: string): Net | undefined {
 
 /** A colour cell that says something other than the colour of its net. */
 export function isOverride(net: Net | undefined, color: string): boolean {
-  if (!net?.color || isBlank(color.trim())) return false;
+  if (!net?.color || isBlankCell(color.trim())) return false;
   return wireColorKey(color) !== wireColorKey(net.color);
 }
 
@@ -73,11 +81,6 @@ function* netRows(doc: HarnessDoc): Generator<{ row: string[]; net: number; colo
   }
 }
 
-function put(row: string[], col: number, value: string): void {
-  while (row.length <= col) row.push("");
-  row[col] = value;
-}
-
 /**
  * Brings the Net and Colour cells in step with the wires. Runs after every
  * edit, whatever made it: a cell typed, a wire dragged, a table imported.
@@ -88,10 +91,13 @@ function put(row: string[], col: number, value: string): void {
  * it, which is what makes an imported table bring its nets along.
  */
 export function syncNets(doc: HarnessDoc): void {
+  // a drawing with no nets may still have a column somebody called Net, for
+  // reasons of their own: it is theirs until they ask for nets
+  if (!doc.nets) return;
   const rows = [...netRows(doc)];
   if (!rows.length) return;
 
-  const nets = doc.nets ?? [];
+  const { nets } = doc;
   const byKey = new Map(nets.map((n) => [netKey(n.name), n]));
   let named = false;
   for (const { row, net } of rows) {
@@ -107,7 +113,6 @@ export function syncNets(doc: HarnessDoc): void {
     }
     row[net] = entry.name;
   }
-  if (nets.length) doc.nets = nets;
   if (!named) return;
 
   const graph = buildNetGraph(doc);
@@ -119,6 +124,24 @@ export function syncNets(doc: HarnessDoc): void {
     for (const pin of pins) fillNet(pin, only);
   }
   fillColors(doc, graph);
+}
+
+/** Names written in the Net columns of a drawing that has no nets yet. */
+export function unusedNetNames(doc: HarnessDoc): string[] {
+  if (doc.nets) return [];
+  const names = new Map<string, string>();
+  for (const { row, net } of netRows(doc)) {
+    const name = rowNet(row, net);
+    if (name && !names.has(netKey(name))) names.set(netKey(name), name);
+  }
+  return [...names.values()];
+}
+
+/** Takes the names written in the Net columns as the nets of the drawing. */
+export function adoptNets(doc: HarnessDoc): void {
+  if (!unusedNetNames(doc).length) return;
+  doc.nets = [];
+  syncNets(doc);
 }
 
 /** Every pin by the group it is joined in. */
@@ -148,7 +171,7 @@ export function netsOf(pins: readonly NetPin[]): string[] {
 function fillNet(pin: NetPin, name: string): void {
   const col = pin.ct.cols.net;
   if (col === undefined) return;
-  for (const row of pin.rows) if (!rowNet(row, col)) put(row, col, name);
+  for (const row of pin.rows) if (!rowNet(row, col)) setCell(row, col, name);
 }
 
 /** An empty colour takes what the other end of the wire says, and the net's own when that says nothing. */
@@ -157,13 +180,13 @@ function fillColors(doc: HarnessDoc, graph: NetGraph): void {
     const { net: netCol, color: colorCol } = pin.ct.cols;
     if (netCol === undefined || colorCol === undefined) continue;
     for (const row of pin.rows) {
-      if (!isBlank(cell(row, colorCol))) continue;
+      if (!isBlankCell(cell(row, colorCol))) continue;
       const net = findNet(doc, rowNet(row, netCol));
       if (!net) continue;
       const far = farRow(graph, pin, row);
       const other = far ? cell(far.row, far.pin.ct.cols.color) : "";
-      const color = isBlank(other) ? net.color : other;
-      if (color) put(row, colorCol, color);
+      const color = isBlankCell(other) ? net.color : other;
+      if (color) setCell(row, colorCol, color);
     }
   }
 }
@@ -174,19 +197,9 @@ export function farRow(
   pin: NetPin,
   row: string[],
 ): { pin: NetPin; row: string[] } | undefined {
-  const { dest, destPin } = pin.ct.cols;
-  const id =
-    destPin !== undefined && cell(row, destPin)
-      ? `${cell(row, dest)}.${cell(row, destPin)}`
-      : cell(row, dest);
-  const far = graph.pins.get(id);
-  if (!far) return undefined;
-  const back = far.rows.find((r) => {
-    const { dest: d, destPin: p } = far.ct.cols;
-    const to = p !== undefined && cell(r, p) ? `${cell(r, d)}.${cell(r, p)}` : cell(r, d);
-    return to === pin.id;
-  });
-  return back ? { pin: far, row: back } : undefined;
+  const far = graph.pins.get(destLabel(row, pin.ct.cols));
+  const back = far?.rows.find((r) => destLabel(r, far.ct.cols) === pin.id);
+  return far && back ? { pin: far, row: back } : undefined;
 }
 
 /* ---------------- editing nets ---------------- */
@@ -205,11 +218,12 @@ export interface AssignResult {
  * Joined pins on the net this one was on come along: they are one point, and
  * moving one of them without the rest would only make a fault of it. Pins on
  * some other net are left alone and reported. The wires take the colour of the
- * new net, except one that had been given a colour of its own.
+ * new net, whatever colour they had before they were on any; only a wire already
+ * on a net, in a colour that was not the net's, was given it on purpose and keeps it.
  * Mutates the document, so it must be called from inside a store edit.
  */
 export function assignNet(doc: HarnessDoc, tableId: string, rowIndex: number, name: string): AssignResult {
-  const wanted = isBlank(name.trim()) ? "" : name.trim();
+  const wanted = isBlankCell(name.trim()) ? "" : name.trim();
   const ct = cavityTables(doc).find((c) => c.table.id === tableId);
   const own = ct?.table.rows[rowIndex];
   if (!ct || !own || ct.cols.net === undefined) return { pins: 0, joinedTo: [] };
@@ -221,9 +235,9 @@ export function assignNet(doc: HarnessDoc, tableId: string, rowIndex: number, na
 
   const change = (row: string[], cols: { net?: number; color?: number }): void => {
     if (cols.net === undefined) return;
-    put(row, cols.net, net?.name ?? "");
+    setCell(row, cols.net, net?.name ?? "");
     if (!net?.color || cols.color === undefined) return;
-    if (!isOverride(oldNet, cell(row, cols.color))) put(row, cols.color, net.color);
+    if (!isOverride(oldNet, cell(row, cols.color))) setCell(row, cols.color, net.color);
   };
 
   const graph = buildNetGraph(doc);
@@ -269,7 +283,7 @@ export function renameNet(doc: HarnessDoc, name: string, next: string): RenamePr
   const net = findNet(doc, name);
   const wanted = next.trim();
   if (!net) return null;
-  if (isBlank(wanted)) return "empty";
+  if (isBlankCell(wanted)) return "empty";
   const other = findNet(doc, wanted);
   if (other && other !== net) return "taken";
   const key = netKey(net.name);
@@ -288,7 +302,7 @@ export function setNetColor(doc: HarnessDoc, name: string, color: string): void 
     for (const { row, net: col, color: colorCol } of netRows(doc)) {
       if (colorCol === undefined || netKey(rowNet(row, col)) !== netKey(name)) continue;
       const now = cell(row, colorCol);
-      if (isBlank(now) || (before && !isOverride(net, now))) put(row, colorCol, wanted);
+      if (isBlankCell(now) || (before && !isOverride(net, now))) setCell(row, colorCol, wanted);
     }
   }
   net.color = wanted;
@@ -328,12 +342,7 @@ export function addNetColumn(doc: HarnessDoc, heading: string, tableId?: string)
     if (table.kind !== "table" || !table.head || (tableId && table.id !== tableId)) continue;
     const cols = tableColumns(table);
     if (cols.cavity === undefined || cols.dest === undefined || cols.net !== undefined) continue;
-    const at = cols.cavity + 1;
-    table.head.splice(at, 0, heading);
-    for (const row of table.rows) {
-      while (row.length < at) row.push("");
-      row.splice(at, 0, "");
-    }
+    insertColumn(table, cols.cavity + 1, heading);
     added.push(table.id);
   }
   return added;
@@ -387,4 +396,49 @@ export function netsAt(doc: HarnessDoc, pinId: string): string[] {
   const graph = buildNetGraph(doc);
   const root = graph.rootOf(pinId);
   return netsOf([...graph.pins.values()].filter((p) => graph.rootOf(p.id) === root));
+}
+
+/** Rows of each table whose colour is not the one of their net. */
+export function overrideRows(doc: HarnessDoc): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>();
+  if (!doc.nets) return out;
+  for (const { table, cols } of cavityTables(doc)) {
+    if (cols.net === undefined || !isAutoLinkEnabled(table)) continue;
+    table.rows.forEach((row, index) => {
+      if (!isOverride(findNet(doc, rowNet(row, cols.net)), cell(row, cols.color))) return;
+      const rows = out.get(table.id) ?? new Set<number>();
+      rows.add(index);
+      out.set(table.id, rows);
+    });
+  }
+  return out;
+}
+
+/**
+ * Whether a net is wired some other way than it is set to be, which is what is
+ * left when the setting is changed after the wires were made: they do not move
+ * until the net is wired again.
+ */
+export function wiredOtherwise(graph: NetGraph, { net, pins, islands }: NetState): boolean {
+  if (pins.length < 3 || islands.length > 1) return false;
+  const on = new Set(pins.map((p) => p.id));
+  const wires = graph.wires.filter((w) => on.has(w.a));
+  if (!wires.length) return false;
+  const direct = wires.filter((w) => on.has(w.b)).length;
+  // rings are ends of a net however it is joined, so only wires between pins tell
+  return net.join === "splice" ? direct === wires.length && direct > 1 : direct === 0;
+}
+
+/** Rows that name a net and no cavity: nothing can be wired to them, and no list of pins has them. */
+export function rowsWithoutCavity(doc: HarnessDoc): { tableId: string; owner: string; net: string }[] {
+  if (!doc.nets) return [];
+  const out: { tableId: string; owner: string; net: string }[] = [];
+  for (const { table, cols, owner } of cavityTables(doc)) {
+    if (!isAutoLinkEnabled(table)) continue;
+    for (const row of table.rows) {
+      const net = rowNet(row, cols.net);
+      if (net && !cell(row, cols.cavity)) out.push({ tableId: table.id, owner, net });
+    }
+  }
+  return out;
 }
