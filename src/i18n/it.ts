@@ -824,4 +824,26 @@ export const it = {
   "validate.netColor": "La rete {net} è {color}, ma questi pin hanno un altro colore: {list}",
   "guide.nets":
     "<b>N</b> apre le reti: dai a ognuna un nome e un colore, mettici i pin dalla colonna Rete delle tabelle e premi <b>Collega</b> per fare i fili. Clic sul nome di una rete in una tabella, o su un suo filo nello schema, per evidenziarla tutta; <b>Esc</b> la spegne. Un angolo piegato su un colore dice che non è quello della rete.",
+
+  /* ---------------- scala ---------------- */
+  "topbar.scale": "In scala",
+  "topbar.scale.tip": "Disegna ogni ramo lungo quanto dice la sua misura",
+  "cmd.scale": "Scala del disegno…",
+  "cmd.scaleToggle": "Disegno in scala, sì o no",
+  "scale.title": "Scala",
+  "scale.intro":
+    "Con la scala attiva ogni ramo è lungo quanto dice la sua misura. Scrivi una lunghezza e il ramo si adegua; trascina un nodo e il ramo ruota senza allungarsi.",
+  "scale.on": "Disegna in scala",
+  "scale.square": "Un quadretto della griglia vale (mm)",
+  "scale.count.true": "Rami in scala: {n}",
+  "scale.count.unknown": "Senza lunghezza, lasciati come sono: {n}",
+  "scale.count.short": "Troppo corti da vedere, disegnati più lunghi: {n}",
+  "scale.count.loop": "In un anello che le misure non chiudono: {n}",
+  "scale.nts": "(n.i.s.)",
+  "scale.bar": "{mm} mm",
+  "toast.scaleInvalid": "Scrivi quanti millimetri vale un quadretto, per esempio 50",
+  "validate.scaleLoop":
+    "Il ramo {len} chiude un anello che le altre misure non permettono: non si può disegnare in scala",
+  "guide.scale":
+    "<b>In scala</b> nella barra disegna ogni ramo lungo quanto dice la sua misura. I rami che non si possono sono segnati <b>(n.i.s.)</b>, non in scala.",
 } as const;

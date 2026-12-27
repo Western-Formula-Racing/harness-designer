@@ -21,6 +21,7 @@ import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { buildNetGraph } from "@/core/netgraph";
 import { findNet, isOverride, rowNet } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
+import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -296,6 +297,7 @@ export class Renderer implements RendererApi {
       if (node?.kind === "connector") this.drawFacingPicker(node, gConnectors);
     }
 
+    this.drawScaleBar(doc, gSegLabels);
     if (!exporting) this.drawOverlays(doc, gOverlay);
 
     if (this.zoomLabel) {
@@ -456,7 +458,10 @@ export class Renderer implements RendererApi {
       });
     }
 
-    const label = [seg.len, seg.refs].filter(Boolean).join(" ");
+    // with the scale on, a branch that could not be drawn to it has to say so,
+    // on paper too: a formboard is measured with a ruler
+    const offScale = doc.scale?.on && scaleState(doc, seg) !== "true" ? this.t("scale.nts") : "";
+    const label = [seg.len, seg.refs, offScale].filter(Boolean).join(" ");
     if (!label) return;
 
     // halfway along the run it actually takes, not halfway between its ends
@@ -508,6 +513,29 @@ export class Renderer implements RendererApi {
         labels,
       );
     }
+  }
+
+  /**
+   * The scale, as a bar with a length on it. A bar and not a ratio, because the
+   * drawing is shrunk to fit a page when it is printed, and the bar with it.
+   */
+  private drawScaleBar(doc: HarnessDoc, parent: SVGGElement): void {
+    const { scale } = doc;
+    if (!scale?.on || !doc.segments.length) return;
+    const mm = niceNumber(scale.mmPerSquare * 5);
+    const width = (mm / scale.mmPerSquare) * SQUARE;
+    const box = this.contentBBox();
+    const x = box.x + 24;
+    const y = box.y + box.h - 22;
+    const stroke = { stroke: palette().text, "stroke-width": 1.4, fill: "none", "pointer-events": "none" };
+    el("path", { ...stroke, d: `M${x},${y - 6} V${y} H${x + width} V${y - 6}` }, parent);
+    text(
+      x + width / 2,
+      y - 5,
+      this.t("scale.bar", { mm }),
+      { "font-size": 11, fill: palette().text, "text-anchor": "middle", "pointer-events": "none" },
+      parent,
+    );
   }
 
   /* ---------------- nodes ---------------- */

@@ -1,5 +1,6 @@
 import { syncCatalogs } from "./catalog";
 import { syncNets } from "./nets";
+import { applyScale } from "./scale";
 import { cloneDoc, emptyDoc, normalizeConnectors, normalizeDoc, normalizeMates } from "./doc";
 import type { HarnessDoc, Selection, Viewport } from "./types";
 
@@ -89,6 +90,7 @@ export class Store {
     normalizeConnectors(this.doc);
     normalizeMates(this.doc);
     syncNets(this.doc);
+    applyScale(this.doc);
     syncCatalogs(this.doc);
     const after = JSON.stringify(this.doc);
     if (before === after) return false;
@@ -116,6 +118,7 @@ export class Store {
     normalizeConnectors(this.doc);
     normalizeMates(this.doc);
     syncNets(this.doc);
+    applyScale(this.doc);
     syncCatalogs(this.doc);
     if (before === JSON.stringify(this.doc)) return false;
     this.pushHistory(before);

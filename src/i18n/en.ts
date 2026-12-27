@@ -813,4 +813,26 @@ export const en = {
   "validate.netColor": "Net {net} is {color}, but these pins have another colour: {list}",
   "guide.nets":
     "<b>N</b> opens the nets: give each a name and a colour, put pins on it from the Net column of the tables, and press <b>Connect</b> to make the wires. Click a net's name in a table, or one of its wires in the schematic, to light the whole net; <b>Esc</b> puts it out. A turned corner on a colour means it is not the net's.",
+
+  /* ---------------- scale ---------------- */
+  "topbar.scale": "To scale",
+  "topbar.scale.tip": "Draw every branch as long as its length says",
+  "cmd.scale": "Scale of the drawing…",
+  "cmd.scaleToggle": "Draw to scale, on or off",
+  "scale.title": "Scale",
+  "scale.intro":
+    "With the scale on, every branch is drawn as long as its length says. Type a length and the branch resizes; drag a node and its branch swings without stretching.",
+  "scale.on": "Draw to scale",
+  "scale.square": "One square of the grid is (mm)",
+  "scale.count.true": "Branches to scale: {n}",
+  "scale.count.unknown": "With no length, kept as drawn: {n}",
+  "scale.count.short": "Too short to see, drawn longer: {n}",
+  "scale.count.loop": "In a loop the lengths do not close: {n}",
+  "scale.nts": "(NTS)",
+  "scale.bar": "{mm} mm",
+  "toast.scaleInvalid": "Type how many millimetres one square is, for example 50",
+  "validate.scaleLoop":
+    "Branch {len} closes a loop that the lengths round it do not allow: it cannot be drawn to scale",
+  "guide.scale":
+    "<b>To scale</b> in the bar draws every branch as long as its length says. Branches that cannot be are marked <b>(NTS)</b>, not to scale.",
 } as const;

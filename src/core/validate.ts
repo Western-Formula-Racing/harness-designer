@@ -15,6 +15,7 @@ import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf } from "./nets";
 import { routeWires } from "./routing";
+import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
 import { columnUnit, sameSize, sizeForCell, wireUnitOf } from "./wiresize";
@@ -487,6 +488,22 @@ const wireRouting: ValidationRule = {
   },
 };
 
+/** Branches in a loop whose lengths cannot all be true at once, seen once the drawing is to scale. */
+const scaleLoops: ValidationRule = {
+  id: "scale-loops",
+  run({ doc, t }) {
+    if (!doc.scale?.on) return [];
+    return doc.segments
+      .filter((seg) => scaleState(doc, seg) === "loop")
+      .map((seg) => ({
+        rule: "scale-loops",
+        severity: "warning" as const,
+        message: t("validate.scaleLoop", { len: seg.len }),
+        target: { type: "segment" as const, id: seg.id },
+      }));
+  },
+};
+
 /**
  * A joint whose two sides do not line up.
  *
@@ -611,6 +628,7 @@ export const builtinRules: ValidationRule[] = [
   wireEnds,
   nets,
   wireRouting,
+  scaleLoops,
   jointCavities,
   housings,
   drawingHygiene,

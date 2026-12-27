@@ -22,6 +22,7 @@ import {
   segmentPath,
 } from "@/core/doc";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
+import { swingNode } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { Facing } from "@/core/doc";
 import type { EntityType, Point, Selection } from "@/core/types";
@@ -394,8 +395,13 @@ export function attachInteraction(opts: {
       if (state.kind === "node") {
         const n = findNode(doc, state.id);
         if (!n) return;
-        n.x = snap(world.x - state.ox);
-        n.y = snap(world.y - state.oy);
+        const to = { x: world.x - state.ox, y: world.y - state.oy };
+        // to scale, a branch has the length it says: the node swings and does not stretch it
+        if (doc.scale?.on) swingNode(doc, n.id, to);
+        else {
+          n.x = snap(to.x);
+          n.y = snap(to.y);
+        }
         // In a square drawing the corner follows the hand: drag a connector
         // sideways and its cable comes out of it sideways. Until the movement
         // has a direction worth reading, nothing is aimed at all.
