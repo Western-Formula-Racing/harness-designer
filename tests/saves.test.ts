@@ -96,7 +96,7 @@ function page(typed: string | null = "Front") {
     store,
     toast,
     dialogs,
-    t: ((key: string) => key),
+    t: (key: string) => key,
     openWithoutLink: vi.fn(),
     linkChanged: () => {
       const link = session.link();
