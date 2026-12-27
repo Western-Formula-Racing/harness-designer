@@ -150,7 +150,7 @@ export function branchLengthMm(doc: HarnessDoc, seg: Segment | undefined): numbe
   const mm = parseLengthMm(seg?.len);
   if (mm !== null || !seg || !ZERO_RE.test(seg.len.trim())) return mm;
   const atSplice = doc.nodes.some(
-    (n) => (n.id === seg.a || n.id === seg.b) && n.kind === "connector" && n.style === "splice",
+    (n) => (n.id === seg.a || n.id === seg.b) && n.style === "splice" && !!n.name.trim(),
   );
   return atSplice ? 0 : null;
 }

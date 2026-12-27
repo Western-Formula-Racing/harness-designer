@@ -1,4 +1,4 @@
-import { tableColumns } from "./doc";
+import { insertColumn, tableColumns } from "./doc";
 import type { HarnessDoc } from "./types";
 
 /**
@@ -17,12 +17,7 @@ export function addTypeColumn(doc: HarnessDoc, heading: string): string[] {
     const cols = tableColumns(table);
     if (cols.cavity === undefined || cols.type !== undefined) continue;
 
-    const at = (cols.section ?? cols.color ?? cols.cavity) + 1;
-    table.head.splice(at, 0, heading);
-    for (const row of table.rows) {
-      while (row.length < at) row.push("");
-      row.splice(at, 0, "");
-    }
+    insertColumn(table, (cols.section ?? cols.color ?? cols.cavity) + 1, heading);
     added.push(table.id);
   }
   return added;

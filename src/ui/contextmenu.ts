@@ -34,6 +34,7 @@ import {
   spliceNode,
 } from "@/core/doc";
 import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
+import { adoptNets } from "@/core/nets";
 import { connectionCount, deleteConnector } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
 import { projectT, snapTo } from "@/core/geometry";
@@ -947,6 +948,8 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     table.rows = body.length ? body : [new Array<string>(head.length).fill("")];
     const width = head.length;
     for (const row of table.rows) while (row.length < width) row.push("");
+    // importing a pin-out with nets in it is asking for them
+    adoptNets(doc);
   }, "table.csv");
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
 }
@@ -990,7 +993,14 @@ function addRow(app: AppContext, id: string): void {
       const table = findTable(doc, id);
       if (!table) return;
       const width = Math.max(1, (table.head ?? table.rows[0] ?? [""]).length);
-      table.rows.push(new Array<string>(width).fill(""));
+      const row = new Array<string>(width).fill("");
+      // a pin-out numbered 1, 2, 3 goes on with 4: a row with no cavity is no pin
+      const { cavity } = tableColumns(table);
+      if (isCavityTable(table) && cavity !== undefined) {
+        const numbers = table.rows.map((r) => Number((r[cavity] ?? "").trim() || NaN));
+        if (numbers.every(Number.isInteger)) row[cavity] = String(Math.max(0, ...numbers) + 1);
+      }
+      table.rows.push(row);
     },
     "add-row",
   );

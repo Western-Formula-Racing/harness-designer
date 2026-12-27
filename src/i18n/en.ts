@@ -811,6 +811,15 @@ export const en = {
   "validate.netShort": "Different nets are wired together: {nets}",
   "validate.netOpen": "Net {net} is in {n} separate groups, not wired to each other: {list}",
   "validate.netColor": "Net {net} is {color}, but these pins have another colour: {list}",
+  "nets.found": "The Net columns already name: {list}.",
+  "nets.adopt": "Use these nets",
+  "nets.otherwise": "Still wired the way it was before. Press Rewire to change it.",
+  "toast.netDiffer": "The two ends give a different size or type, check them: {list}.",
+  "toast.netUnwritable":
+    "Left out, because a wire cannot be written to them: {list}. Use only letters, digits, - + and _ in connector names, and letters and digits in cavities.",
+  "toast.netStuck":
+    "{net} was not changed: these pins already have a wire going somewhere else: {list}. Delete those wires first.",
+  "validate.netNoCavity": "{owner}: a row on net {net} has no cavity number, so it is not a pin yet",
   "guide.nets":
     "<b>N</b> opens the nets: give each a name and a colour, put pins on it from the Net column of the tables, and press <b>Connect</b> to make the wires. Click a net's name in a table, or one of its wires in the schematic, to light the whole net; <b>Esc</b> puts it out. A turned corner on a colour means it is not the net's.",
 } as const;

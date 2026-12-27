@@ -18,9 +18,9 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
-import { buildNetGraph } from "@/core/netgraph";
-import { findNet, isOverride, rowNet } from "@/core/nets";
+import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
+import { branchLengthMm } from "@/core/routing";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -68,22 +68,6 @@ const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
 /** How much is left of what is not on the lit net: enough to read where it is, and no more. */
 export const NET_DIM = 0.22;
-
-/** Rows of each table whose colour is not the one of their net. */
-function overrideRows(doc: HarnessDoc): Map<string, Set<number>> {
-  const out = new Map<string, Set<number>>();
-  if (!doc.nets?.length) return out;
-  for (const pin of buildNetGraph(doc).pins.values()) {
-    const { table, cols } = pin.ct;
-    for (const row of pin.rows) {
-      if (!isOverride(findNet(doc, rowNet(row, cols.net)), row[cols.color ?? -1] ?? "")) continue;
-      const rows = out.get(table.id) ?? new Set<number>();
-      rows.add(table.rows.indexOf(row));
-      out.set(table.id, rows);
-    }
-  }
-  return out;
-}
 
 /** A point `by` along the way from `from` towards `toward`. */
 function stepFrom(from: Point, toward: Point, by: number): Point {
@@ -456,7 +440,9 @@ export class Renderer implements RendererApi {
       });
     }
 
-    const label = [seg.len, seg.refs].filter(Boolean).join(" ");
+    // the stub that shows a splice has no length to give, and says nothing
+    const len = branchLengthMm(doc, seg) === 0 ? "" : seg.len;
+    const label = [len, seg.refs].filter(Boolean).join(" ");
     if (!label) return;
 
     // halfway along the run it actually takes, not halfway between its ends
@@ -491,14 +477,14 @@ export class Renderer implements RendererApi {
     );
 
     // only the length is underlined, which sets it apart from note references
-    if (seg.len) {
+    if (len) {
       const start = lx - textWidth(label, 12) / 2;
       el(
         "line",
         {
           x1: start,
           y1: ly + 2.5,
-          x2: start + textWidth(seg.len, 12),
+          x2: start + textWidth(len, 12),
           y2: ly + 2.5,
           stroke: palette().text,
           "stroke-width": 1,

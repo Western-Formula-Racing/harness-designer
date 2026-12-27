@@ -11,11 +11,9 @@ import { colorsOf } from "@/core/colors";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
 import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
-import { isPanelOpen, openPanel, refreshPanels } from "./panel";
+import { followDocument, openPanel } from "./panel";
 
 const PANEL_ID = "defaults";
-
-let watching = false;
 
 function field(label: string, control: HTMLElement): HTMLElement {
   const wrap = document.createElement("div");
@@ -145,12 +143,5 @@ export function openDefaults(app: AppContext): void {
   });
   // the panel follows the drawing: a change of unit converts the size shown,
   // and an undo puts back what was there
-  if (!watching) {
-    watching = true;
-    app.store.on("doc", ({ reason }) => {
-      if (!isPanelOpen(PANEL_ID)) return;
-      if (reason === "view" || reason === "selection" || reason === "tool") return;
-      refreshPanels();
-    });
-  }
+  followDocument(app, PANEL_ID);
 }

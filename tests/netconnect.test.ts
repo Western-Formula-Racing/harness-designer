@@ -26,7 +26,7 @@ describe("joining at a splice", () => {
 
   it("brings three or more to a new splice at the junction, each cut there", () => {
     const doc = star({ A: [pin], B: [pin], C: [pin], D: [pin] }, net("splice"));
-    expect(connectNet(doc, "N")).toEqual({
+    expect(connectNet(doc, "N")).toMatchObject({
       added: 4,
       removed: 0,
       splices: ["S1"],
@@ -203,5 +203,113 @@ describe("half a length", () => {
       "",
       "",
     ]);
+  });
+});
+
+describe("what connecting must never do", () => {
+  const free = (doc: HarnessDoc, name: string, row: number, heading: string, value: string): void => {
+    const table = doc.tables.find((x) => x.title === name)!;
+    table.rows[row]![table.head!.indexOf(heading)] = value;
+  };
+
+  it("take a working net apart when it cannot be put together again", () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin], D: [{ ...pin, to: "X1", pin: "9" }] }, net("splice"));
+    connectNet(doc, "N");
+    const before = JSON.stringify(doc);
+    for (const join of ["splice", "separate"] as const) {
+      doc.nets![0]!.join = join;
+      expect(connectNet(doc, "N", true)).toMatchObject({
+        added: 0,
+        removed: 0,
+        blocked: true,
+        stuck: ["D.1"],
+      });
+    }
+    doc.nets![0]!.join = "splice";
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("reuse the name of a splice that was deleted but is still written in a table", () => {
+    const doc = star(
+      { A: [pin, { cav: "2", to: "S1" }], B: [pin, { cav: "2", to: "S1" }], C: [pin] },
+      net("splice"),
+    );
+    expect(connectNet(doc, "N").splices).toEqual(["S2"]);
+    expect(at(doc, "A", 1, "Net")).toBe("");
+  });
+
+  it("lose what is written in a second row", () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin] }, net("daisy", { order: ["A", "B", "C"] }));
+    connectNet(doc, "N");
+    free(doc, "B", 1, "Wire type", "TXL");
+    doc.nets![0]!.join = "splice";
+    connectNet(doc, "N", true);
+    const table = doc.tables.find((x) => x.title === "B")!;
+    expect(table.rows.some((r) => r.includes("TXL"))).toBe(true);
+  });
+
+  it("write a wire to a name that cannot be read back", () => {
+    const doc = star({ "ECU A": [pin], B: [pin], C: [pin] }, net("splice"));
+    expect(connectNet(doc, "N")).toMatchObject({ added: 1, unwritable: ["ECU A.1"], left: 2 });
+    expect(goes(doc, "ECU A")).toEqual([""]);
+  });
+
+  it("keep quiet about ends of different sizes", () => {
+    const doc = star({ A: [pin], B: [pin] }, net("splice"));
+    free(doc, "A", 0, "Section", "0.5 mm²");
+    free(doc, "B", 0, "Section", "4 mm²");
+    expect(connectNet(doc, "N").differ).toEqual(["A.1 / B.1"]);
+  });
+
+  it("give one wire two colours", () => {
+    const doc = star({ A: [pin], B: [{ ...pin, color: "blue" }] }, net("separate", { from: "A.1" }));
+    connectNet(doc, "N");
+    expect([at(doc, "A", 0, "Colour"), at(doc, "B", 0, "Colour")]).toEqual(["blue", "blue"]);
+  });
+
+  it("put the splices of many nets on top of each other", () => {
+    const cavities = Array.from({ length: 14 }, (_, i) => ({ cav: String(i + 1), net: `N${i}` }));
+    const doc = star({ A: cavities, B: cavities, C: cavities, D: cavities });
+    for (const n of [...doc.nets!]) connectNet(doc, n.name);
+    const splices = doc.nodes.filter((n) => n.style === "splice");
+    expect(splices).toHaveLength(14);
+    for (const a of splices) {
+      for (const b of splices) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe("a splice the bundle runs on from", () => {
+  const through = (): HarnessDoc => {
+    const doc = star({ A: [pin], B: [pin], C: [pin], D: [{ cav: "1" }] }, net("splice"));
+    connectNet(doc, "N");
+    const splice = doc.nodes.find((n) => n.name === "S1")!;
+    // the branch of D now starts at the splice, which makes it a junction to the drawing
+    doc.segments.find((s) => s.id === "sD")!.b = splice.id;
+    splice.kind = "junction";
+    return doc;
+  };
+
+  it("still joins its wires, and still cuts them there", () => {
+    const doc = through();
+    expect(netState(doc, "N")!.islands).toHaveLength(1);
+    expect(lengths(doc)["A.1>S1"]).toBe(100);
+  });
+
+  it("shows a short between two nets that meet there", () => {
+    const doc = through();
+    doc.nets!.push({ name: "GND", color: "black", join: "splice" });
+    const table = doc.tables.find((x) => x.title === "C")!;
+    table.rows[0]![1] = "GND";
+    expect(validateDoc(doc, t).map((i) => i.message)).toContain("validate.netShort");
+  });
+
+  it("becomes a plain junction, with its branches, when its wires are gone", () => {
+    const doc = through();
+    const count = doc.segments.length;
+    doc.nets![0]!.join = "daisy";
+    expect(connectNet(doc, "N", true)).toMatchObject({ removed: 3, added: 2, left: 1 });
+    expect(doc.segments).toHaveLength(count);
+    expect(doc.nodes.some((n) => n.name === "S1" || n.style === "splice")).toBe(false);
   });
 });

@@ -807,6 +807,10 @@ body {
 .netcard__line > input {
   flex: 1 1 90px;
 }
+.netcard__note {
+  margin: 7px 0 0;
+  color: var(--txt);
+}
 .netcard__open {
   color: var(--red);
 }

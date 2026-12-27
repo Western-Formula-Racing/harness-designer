@@ -835,6 +835,8 @@ export function drawWirePreview(
   parent: SVGGElement,
   sight: Sight | null = null,
 ): number {
+  // routing every wire is the dear part, and most draws have nothing picked
+  if (!sel) return 0;
   const routes = routeWires(doc);
   const wanted = wiresFor(doc, sel, routes);
   if (!wanted.length) return 0;
@@ -871,7 +873,10 @@ export function drawWirePreview(
     // joint is that the colour is allowed to change there.
     const pieces = atJoints(run);
     const written = route.jointed
-      ? [declaredColor(doc, route.wire.from), declaredColor(doc, route.wire.to)]
+      ? [
+          declaredColor(doc, route.wire.from, route.wire.to),
+          declaredColor(doc, route.wire.to, route.wire.from),
+        ]
       : [];
     const colorOfPiece = (i: number): string => {
       if (!route.jointed) return route.wire.color;

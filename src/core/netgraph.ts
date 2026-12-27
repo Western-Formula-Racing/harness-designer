@@ -6,7 +6,7 @@
  * Put together, those three make groups of pins that are one point whatever
  * their net cells say, and that is what a net is checked and joined against.
  */
-import { NOT_CONNECTED_RE, cavityTables, cell, isAutoLinkEnabled, resolveDest } from "./doc";
+import { cavityTables, cell, isAutoLinkEnabled, isBlankCell, isFreeRow, resolveDest } from "./doc";
 import type { CavityTable } from "./doc";
 import { endpointConnector, namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
@@ -20,7 +20,7 @@ export const netKey = (name: string): string => name.trim().toLowerCase();
 /** The net a row names, or nothing when the cell is empty or holds a dash. */
 export function rowNet(row: string[] | undefined, col: number | undefined): string {
   const value = cell(row, col);
-  return NOT_CONNECTED_RE.test(value) ? "" : value;
+  return isBlankCell(value) ? "" : value;
 }
 
 /** One cavity. It may have several rows: one for each wire crimped into it. */
@@ -49,7 +49,7 @@ export interface NetGraph {
 }
 
 /** Groups that can be joined, two at a time. */
-export class Groups {
+class Groups {
   private readonly parent = new Map<string, string>();
 
   find(id: string): string {
@@ -76,7 +76,10 @@ function joiningNames(doc: HarnessDoc, tables: readonly CavityTable[]): Set<stri
   const names = new Set<string>();
   for (const node of doc.nodes) {
     const name = node.name.trim();
-    if (name && node.kind === "connector" && JOINING_STYLES.has(node.style) && !withTable.has(name)) {
+    if (!name || withTable.has(name)) continue;
+    // a splice the bundle carries on past is a junction to the drawing, and is
+    // still where its wires meet
+    if (node.style === "splice" || (node.kind === "connector" && JOINING_STYLES.has(node.style))) {
       names.add(name);
     }
   }
@@ -97,7 +100,7 @@ export function rowTarget(
     return known(id) ? id : null;
   }
   const raw = cell(row, ct.cols.dest);
-  if (!raw || NOT_CONNECTED_RE.test(raw)) return null;
+  if (isBlankCell(raw)) return null;
   const name = endpointConnector(raw);
   return hubs.has(name) ? name : null;
 }
@@ -148,6 +151,9 @@ export function buildNetGraph(doc: HarnessDoc): NetGraph {
   }
   return { pins, hubs, wires, rootOf: (point) => groups.find(point) };
 }
+
+/** Whether a pin has any wire at all. */
+export const isWired = (pin: NetPin): boolean => pin.rows.some((r) => !isFreeRow(r, pin.ct.cols));
 
 /** Pins on a net, in the order the tables list them. */
 export function pinsOnNet(graph: NetGraph, name: string): NetPin[] {

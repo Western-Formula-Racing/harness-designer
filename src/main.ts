@@ -4,7 +4,7 @@ import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
 import { Store } from "./core/store";
 import { findTable, normalizeDoc, tableColumns } from "./core/doc";
-import { rowNet } from "./core/nets";
+import { findNet, rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
 import type { HarnessDoc, Issue, Point, Selection } from "./core/types";
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t } from "./i18n";
@@ -308,10 +308,10 @@ const fitViewsIfNeeded = (): void => {
 };
 
 store.on("doc", ({ reason }) => {
-  // A redraw is not a rebuild. Panning, picking or changing tool alters nothing
+  // A redraw is not a rebuild. Panning, picking, changing tool or moving a part of the sheet alters nothing
   // the schematic is made of, and rebuilding it would route every wire in the
   // harness again on a frame that only had to move the view.
-  if (reason !== "view" && reason !== "selection" && reason !== "tool") {
+  if (reason !== "view" && reason !== "selection" && reason !== "tool" && reason !== "move") {
     schematic.invalidate();
     // what is lit is worked out from the drawing, which has just changed
     if (schematic.net) {
@@ -342,9 +342,7 @@ store.on("load", ({ reason }) => {
 // picking something on the sheet is a different question from the wire in hand:
 // two answers lit at once in both views would be two, not one
 store.on("selection", ({ selection }) => {
-  if (!selection) return;
-  if (schematic.net) lightNet(null);
-  if (!schematic.focusedWire) return;
+  if (!selection || !schematic.focusedWire) return;
   schematic.focusedWire = null;
   schematic.requestRedraw();
   syncHighlight();
@@ -392,7 +390,10 @@ attachInteraction({
     const table = hit ? findTable(store.doc, hit.selection.id) : undefined;
     const row = hit?.row !== undefined && hit.row >= 0 ? table?.rows[hit.row] : undefined;
     const col = table ? tableColumns(table).net : undefined;
-    app.focusNet(row && col !== undefined && hit?.col === col ? rowNet(row, col) || null : null);
+    const net = row && col !== undefined && hit?.col === col ? rowNet(row, col) : "";
+    // the net is what was picked and not its table, which Delete would act on
+    if (net && findNet(store.doc, net)) store.select(null);
+    app.focusNet(net || null);
   },
   onContextMenu: (target: Selection | null, world_: Point, ev: MouseEvent) => {
     const hit = editTargetFrom(ev.target as Element | null);

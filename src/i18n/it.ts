@@ -822,6 +822,16 @@ export const it = {
   "validate.netShort": "Reti diverse collegate fra loro: {nets}",
   "validate.netOpen": "La rete {net} è in {n} gruppi separati, non collegati fra loro: {list}",
   "validate.netColor": "La rete {net} è {color}, ma questi pin hanno un altro colore: {list}",
+  "nets.found": "Le colonne Rete nominano già: {list}.",
+  "nets.adopt": "Usa queste reti",
+  "nets.otherwise": "È ancora collegata come prima. Premi Ricollega per cambiarla.",
+  "toast.netDiffer": "I due capi dicono sezione o tipo diversi, controllali: {list}.",
+  "toast.netUnwritable":
+    "Lasciati fuori, perché non si può scrivere un filo verso di loro: {list}. Nei nomi dei connettori usa solo lettere, cifre, - + e _, nelle cavità lettere e cifre.",
+  "toast.netStuck":
+    "{net} non è stata cambiata: questi pin hanno già un filo che va altrove: {list}. Elimina prima quei fili.",
+  "validate.netNoCavity":
+    "{owner}: una riga sulla rete {net} non ha il numero di cavità, quindi non è ancora un pin",
   "guide.nets":
     "<b>N</b> apre le reti: dai a ognuna un nome e un colore, mettici i pin dalla colonna Rete delle tabelle e premi <b>Collega</b> per fare i fili. Clic sul nome di una rete in una tabella, o su un suo filo nello schema, per evidenziarla tutta; <b>Esc</b> la spegne. Un angolo piegato su un colore dice che non è quello della rete.",
 } as const;
