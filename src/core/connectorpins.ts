@@ -19,7 +19,12 @@ export const hasTypeLine = (table: Table): boolean => !!table.connector && isCav
 
 /** The type of a table whose picture is showing, if it is. */
 export const shownType = (table: Table): ConnectorType | undefined =>
-  table.connector?.open && hasTypeLine(table) ? connectorType(table.connector.type) : undefined;
+  (table.connector?.open || table.connector?.only) && hasTypeLine(table)
+    ? connectorType(table.connector.type)
+    : undefined;
+
+/** Whether the table is shown as its connector alone. One whose type is not known here has no picture, and keeps its rows. */
+export const isPictureOnly = (table: Table): boolean => !!table.connector?.only && !!shownType(table);
 
 /** The pins a table has that the type has not, and the other way round. */
 export function pinsAgainst(table: Table, type: ConnectorType): { extra: string[]; missing: string[] } {

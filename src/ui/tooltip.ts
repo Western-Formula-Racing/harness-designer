@@ -11,6 +11,8 @@
  */
 
 const DELAY = 340;
+/** Something with more than one line is there to be read off one thing after another, as the pins of a connector are. */
+const READING_DELAY = 90;
 const GAP = 8;
 
 let tip: HTMLElement | null = null;
@@ -44,6 +46,17 @@ export function labelWithoutShortcut(value: string): string {
  */
 function fill(box: HTMLElement, value: string): void {
   box.replaceChildren();
+  // a second line is what goes with the first: smaller, and never a shortcut
+  const [head = "", ...rest] = value.split("\n");
+  box.classList.toggle("tooltip--lines", rest.length > 0);
+  if (rest.length) {
+    const strong = document.createElement("strong");
+    strong.textContent = head;
+    const detail = document.createElement("span");
+    detail.textContent = rest.join("\n");
+    box.append(strong, detail);
+    return;
+  }
   const match = SHORTCUT_RE.exec(value);
   if (match?.[1] && match[2]) {
     box.appendChild(document.createTextNode(match[1]));
@@ -109,7 +122,8 @@ export function initTooltips(): void {
       const target = targetOf(ev);
       if (!target || target === anchor) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => show(target), DELAY);
+      const reading = target.dataset["tip"]?.includes("\n");
+      timer = window.setTimeout(() => show(target), reading ? READING_DELAY : DELAY);
     },
     true,
   );

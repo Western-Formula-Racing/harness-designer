@@ -10,7 +10,6 @@ import { isLightColor } from "@/core/colors";
 import { pinStates, shownType } from "@/core/connectorpins";
 import type { PinState } from "@/core/connectorpins";
 import type { ConnectorType, FacePin } from "@/core/connectortypes";
-import { cell, destLabel, isBlankCell, tableColumns } from "@/core/doc";
 import type { Table } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { palette } from "./palette";
@@ -53,6 +52,17 @@ const scaleFor = (type: ConnectorType, width: number): number =>
     MAX_HEIGHT / type.face.box.h,
   );
 
+/** How wide a table is that shows the picture alone, with room for its name, the part number and the buttons. */
+export function pictureWidth(table: Table, buttons: number): number {
+  const type = shownType(table);
+  if (!type) return 0;
+  const drawn = type.face.box.w * scaleFor(type, Infinity) + PAD * 2;
+  const name = textWidth(table.title ?? "", 12, true) + 14 + buttons * 2;
+  // the caption is cut short rather than made room for: "Wire side" and a part number, in any language
+  const caption = Math.min(190, textWidth(type.part, CAPTION_FONT) + 62);
+  return Math.ceil(Math.max(drawn, Math.min(name, 260), caption));
+}
+
 /** The room the picture takes in a table this wide: none when it is closed. */
 export function faceHeight(table: Table, width: number): number {
   const type = shownType(table);
@@ -61,7 +71,10 @@ export function faceHeight(table: Table, width: number): number {
   return Math.ceil(PAD * 2 + drawn + LINE_H * (type.note ? 2 : 1));
 }
 
-type FaceMarks = Pick<TableMarks, "lit" | "picked" | "exporting">;
+type FaceMarks = Pick<TableMarks, "lit" | "picked" | "exporting" | "info"> & {
+  /** rows Find matched something in */
+  found?: ReadonlySet<number>;
+};
 
 /** Draws the face at the top of `parent`, `top` down from the table's corner. */
 export function drawFace(
@@ -100,14 +113,19 @@ export function drawFace(
   }
 
   const states = pinStates(table);
-  const cols = tableColumns(table);
-  /** What is on the pin, so that a long table need not be scrolled to: `41 · 24V → ECU.3`. */
+  /** What the pin is for and where it goes, and under it the pin itself. */
   const tipOf = (label: string): string => {
-    const rows = (states.get(label)?.rows ?? []).map((i) => table.rows[i]);
-    const net = rows.map((row) => cell(row, cols.net)).find((v) => !isBlankCell(v));
-    const to = rows.map((row) => destLabel(row, cols)).filter(Boolean);
-    const wired = to.length ? ` → ${to.join(", ")}` : ` · ${t("connector.noWire")}`;
-    return `${label}${net ? ` · ${net}` : ""}${wired}`;
+    const info = marks.info?.(table, label);
+    if (!info) return "";
+    const what = info.what || t("connector.noNet");
+    const known = states.has(label) && (info.what || info.to.length);
+    const first = info.to.length
+      ? `${what} → ${info.to.join(", ")}`
+      : known
+        ? `${what} · ${t("connector.noWire")}`
+        : t("connector.unused");
+    const pin = [t("connector.pin", { pin: label }), info.ends.join(", "), info.size];
+    return `${first}\n${pin.filter(Boolean).join(" · ")}`;
   };
   for (const pin of face.pins) {
     drawPin(
@@ -161,6 +179,10 @@ function drawPin(
       { cx: x, cy: y, r: r + 1 + w / 2, fill: "none", stroke: palette().selection, "stroke-width": w },
       g,
     );
+  }
+
+  if (state?.rows.some((row) => marks.found?.has(row))) {
+    el("circle", { cx: x, cy: y, r: r + 3, fill: "none", stroke: palette().foundEdge, "stroke-width": 3 }, g);
   }
 
   const [first, second] = state?.wires ?? [];

@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
   corner and reported by the check.
 - **Connector picture.** An arrow on the Type line shows the connector in its table, from the wire side, each pin in
   the colour of its wire. Clicking a pin finds its row and lights its net; clicking a row finds its pin.
+- **Show only the connector.** A button in the title of a pin table hides its rows and leaves the picture. Pointing at a
+  pin tells its net and the connector it goes to, through any splice: `24V → ECU`.
 - Find looks in the Type lines too.
 - The check reports pins a connector does not have, and mated halves that do not plug together, keys included.
 - **Nets.** A drawing keeps a list of nets, each with a name and a colour of its own choosing (`N`, or Nets in

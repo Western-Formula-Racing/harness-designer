@@ -53,8 +53,8 @@ export interface EditTarget {
   col?: number;
   /** a pin in the picture of a connector, by its label */
   pin?: string;
-  /** a control was hit: the arrow that opens that picture, or the one that folds the table */
-  toggle?: "face" | "table";
+  /** a control was hit: the arrow that opens that picture, the one that shows the connector alone, or the one that folds the table */
+  toggle?: "face" | "view" | "table";
   /** the document point that was hit, used to work out the cell when the DOM is not enough */
   world?: Point;
 }
@@ -74,7 +74,7 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
   if (col !== undefined) target.col = Number.parseInt(col, 10);
   if (owner.dataset["pin"] !== undefined) target.pin = owner.dataset["pin"];
   const toggle = owner.dataset["toggle"];
-  if (toggle === "face" || toggle === "table") target.toggle = toggle;
+  if (toggle === "face" || toggle === "view" || toggle === "table") target.toggle = toggle;
   return target;
 }
 

@@ -729,6 +729,19 @@ body {
 .tooltip.is-visible {
   display: flex;
 }
+.tooltip--lines.is-visible {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.tooltip--lines strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.tooltip--lines span {
+  font-size: 11.5px;
+  color: var(--txt-dim);
+}
 .tooltip kbd {
   font: inherit;
   font-size: 11px;

@@ -41,6 +41,7 @@ import { connectorSymbol } from "./connectors";
 import { drawTable, tableSize } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
 import type { TagPlace } from "./tabletag";
+import { pinInfo } from "@/core/pininfo";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
 import { checkWireEnds } from "@/core/wireends";
@@ -262,6 +263,7 @@ export class Renderer implements RendererApi {
     // rows conflicting with the two-ends rule are computed once per draw and
     // apply to every table involved
     const wireErrors = checkWireEnds(doc).rowsByTable;
+    const info = exporting ? undefined : pinInfo(doc);
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
@@ -279,6 +281,7 @@ export class Renderer implements RendererApi {
           otherSizes: otherSizes.get(table.id),
           lit: net?.rows.get(table.id),
           picked: !exporting && this.pin?.table === table.id ? this.pin.cavity : undefined,
+          ...(info ? { info } : {}),
           exporting,
         },
       );

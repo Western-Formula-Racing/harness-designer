@@ -146,6 +146,8 @@ export interface TableConnector {
   type: string;
   /** the picture of its face is shown in the table */
   open?: boolean;
+  /** the picture is shown instead of the rows, whether or not it is open in the table */
+  only?: boolean;
 }
 
 export interface DocMeta {

@@ -1,10 +1,12 @@
 import { isCavityTable, tableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
-import { hasTypeLine } from "@/core/connectorpins";
+import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
+import type { PinInfo } from "@/core/pininfo";
 import type { DocMeta, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
-import { drawFace, faceHeight, typeLabel } from "./connectorface";
+import { drawFace, faceHeight, pictureWidth, typeLabel } from "./connectorface";
+import type { Attrs } from "./svg";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { palette } from "./palette";
 
@@ -53,6 +55,10 @@ interface Bands {
 
 function bands(table: Table, width: number): Bands {
   const type = table.title ? ROW_H : 0;
+  if (isPictureOnly(table)) {
+    const end = type + faceHeight(table, width);
+    return { type: null, face: type, head: end, rows: end, end };
+  }
   const typed = hasTypeLine(table);
   const face = type + (typed ? ROW_H : 0);
   const head = face + faceHeight(table, width);
@@ -64,6 +70,12 @@ function bands(table: Table, width: number): Bands {
 const TOGGLE_W = 24;
 
 const hasFace = (table: Table): boolean => !!connectorType(table.connector?.type);
+
+/** How wide the table is drawn: its columns, or the picture when that is all it shows. */
+export const tableWidth = (table: Table): number =>
+  isPictureOnly(table)
+    ? pictureWidth(table, TOGGLE_W * 2)
+    : tableColumnWidths(table).reduce((a, b) => a + b, 0);
 
 export function titleBlockLayout(
   meta: DocMeta,
@@ -91,7 +103,7 @@ export function tableSize(table: Table, meta: DocMeta, t: Translate): { w: numbe
     const layout = titleBlockLayout(meta, t);
     return { w: layout.W, h: layout.H };
   }
-  const w = tableColumnWidths(table).reduce((a, b) => a + b, 0);
+  const w = tableWidth(table);
   return { w, h: bands(table, w).end };
 }
 
@@ -117,6 +129,8 @@ export interface TableMarks {
   lit?: ReadonlySet<number>;
   /** the cavity that was picked */
   picked?: string;
+  /** what each pin is and where it goes, for the picture to tell when pointed at */
+  info?: (table: Table, cavity: string) => PinInfo;
   /** drawn for a file or for paper, where there is nothing to press */
   exporting?: boolean;
 }
@@ -151,13 +165,13 @@ export function drawTable(
   }
 
   const widths = tableColumnWidths(table);
-  const W = widths.reduce((a, b) => a + b, 0);
+  const W = tableWidth(table);
   const at = bands(table, W);
   const H = at.end;
   const colorCol = colorColumn(table);
   const { cavity: cavityCol, section: sizeCol } = tableColumns(table);
-  /** put on last, over the hit area of the title */
-  let foldAway: SVGGElement | null = null;
+  /** buttons, put on last, over the hit area of the title */
+  const onTop: SVGGElement[] = [];
   let y = 0;
 
   /** Marks one cell Find matched; behind the text, so the text stays readable. */
@@ -223,7 +237,7 @@ export function drawTable(
           10 -
           (isolated ? 16 : 0) -
           (orphan ? 16 : 0) -
-          (isCavityTable(table) && !nets.exporting ? TOGGLE_W * 2 : 0),
+          (isCavityTable(table) && !nets.exporting ? TOGGLE_W * (hasFace(table) ? 4 : 2) : 0),
         true,
       ),
       {
@@ -242,10 +256,12 @@ export function drawTable(
     }
     // the control at the end, on a table that folds and only on screen
     const folds = isCavityTable(table) && !nets.exporting;
-    if (folds) foldAway = drawFold(W, table, t);
+    const pictured = folds && hasFace(table) && hasTypeLine(table);
+    if (folds) onTop.push(drawFold(W, table, t));
+    if (pictured) onTop.push(drawViewSwitch(W - TOGGLE_W, table, t));
     if (isolated) {
       text(
-        W - 6 - (folds ? TOGGLE_W : 0),
+        W - 6 - (pictured ? TOGGLE_W * 2 : folds ? TOGGLE_W : 0),
         ROW_H - 5,
         "⊘",
         {
@@ -263,6 +279,28 @@ export function drawTable(
     drawTypeLine(table, W, at.type, t, g, nets.exporting ?? false, mark);
     drawFace(table, W, at.face, t, g, nets);
     y = at.head;
+  }
+
+  if (isPictureOnly(table)) {
+    drawFace(table, W, at.face, t, g, { ...nets, found: foundRows(found) });
+    // a row with an error is not there to be seen, so the edge says there is one
+    if (errorRows?.size)
+      el(
+        "rect",
+        {
+          x: 0,
+          y: 0,
+          width: W,
+          height: H,
+          fill: "none",
+          stroke: palette().errorStroke,
+          "stroke-width": 1.6,
+          "pointer-events": "none",
+        },
+        g,
+      );
+    drawTitleHit(table, W, g, onTop);
+    return;
   }
 
   if (table.head?.length) {
@@ -420,6 +458,11 @@ export function drawTable(
       hx += w;
     });
   }
+  drawTitleHit(table, W, g, onTop);
+}
+
+/** What the title answers to, and over it the buttons at its end. */
+function drawTitleHit(table: Table, W: number, g: Element, buttons: readonly SVGGElement[]): void {
   // title: row -2
   if (table.title) {
     el(
@@ -439,7 +482,47 @@ export function drawTable(
       g,
     );
   }
-  if (foldAway) g.append(foldAway);
+  g.append(...buttons);
+}
+
+/** The rows Find matched a cell of. */
+function foundRows(found: ReadonlySet<string> | undefined): Set<number> {
+  const rows = new Set<number>();
+  for (const key of found ?? []) {
+    const row = /^r:(\d+):/.exec(key)?.[1];
+    if (row !== undefined) rows.add(Number(row));
+  }
+  return rows;
+}
+
+/** The button that goes from the rows to the connector alone, and back: it shows what pressing it gives. */
+function drawViewSwitch(right: number, table: Table, t: Translate): SVGGElement {
+  const only = isPictureOnly(table);
+  const g = el("g", {
+    "data-ent": "table",
+    "data-id": table.id,
+    "data-toggle": "view",
+    "data-tip": t(only ? "connector.viewTable" : "connector.viewPicture"),
+    style: "cursor:pointer",
+  });
+  el("rect", { x: right - TOGGLE_W, y: 0, width: TOGGLE_W, height: ROW_H, fill: "transparent" }, g);
+  const [x, y] = [right - TOGGLE_W / 2, ROW_H / 2];
+  const line: Attrs = { fill: "none", stroke: palette().text, "stroke-width": 1.2 };
+  if (only) {
+    el(
+      "path",
+      {
+        d: `M${x - 5.5},${y - 4}H${x + 5.5}M${x - 5.5},${y}H${x + 5.5}M${x - 5.5},${y + 4}H${x + 5.5}`,
+        ...line,
+      },
+      g,
+    );
+  } else {
+    el("rect", { x: x - 6.5, y: y - 5, width: 13, height: 10, rx: 2.5, ...line }, g);
+    for (const dx of [-3, 0, 3])
+      for (const dy of [-2, 2]) el("circle", { cx: x + dx, cy: y + dy, r: 0.9, fill: palette().text }, g);
+  }
+  return g;
 }
 
 /** The control that folds the table into the tag of its connector. */
@@ -599,9 +682,10 @@ export const HEAD_ROW = -1;
 export function cellAt(table: Table, point: { x: number; y: number }): { row: number; col: number } | null {
   if (table.kind === "title") return null;
   const widths = tableColumnWidths(table);
-  const W = widths.reduce((a, b) => a + b, 0);
+  const W = tableWidth(table);
   const local = { x: point.x - table.x, y: point.y - table.y };
   if (local.x < 0 || local.x > W || local.y < 0) return null;
+  if (isPictureOnly(table)) return table.title && local.y < ROW_H ? { row: TITLE_ROW, col: 0 } : null;
 
   let col = 0;
   let acc = 0;
@@ -640,12 +724,14 @@ export function cellRect(
   const width = widths[col];
   if (width === undefined) return null;
 
-  const W = widths.reduce((a, b) => a + b, 0);
+  const W = tableWidth(table);
   let x = 0;
   for (let c = 0; c < col; c++) x += widths[c] ?? MIN_COL;
 
   if (row === TITLE_ROW) return { x: table.x, y: table.y, w: W, h: ROW_H };
 
+  // shown as its connector it has no cells to put an editor over
+  if (isPictureOnly(table)) return null;
   const at = bands(table, W);
   if (row === TYPE_ROW) return { x: table.x, y: table.y + (at.type ?? 0), w: W, h: ROW_H };
   if (row === HEAD_ROW) return { x: table.x + x, y: table.y + at.head, w: width, h: ROW_H };
