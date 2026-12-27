@@ -817,6 +817,8 @@ export const en = {
   "toast.netDiffer": "The two ends give a different size or type, check them: {list}.",
   "toast.netUnwritable":
     "Left out, because a wire cannot be written to them: {list}. Use only letters, digits, - + and _ in connector names, and letters and digits in cavities.",
+  "toast.netApart":
+    "{net} was not changed: rewiring would take away wires that cannot be made again, between {list}. Check that a branch connects them and that their names can be written as a destination.",
   "toast.netStuck":
     "{net} was not changed: these pins already have a wire going somewhere else: {list}. Delete those wires first.",
   "validate.netNoCavity": "{owner}: a row on net {net} has no cavity number, so it is not a pin yet",

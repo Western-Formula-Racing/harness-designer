@@ -828,6 +828,8 @@ export const it = {
   "toast.netDiffer": "I due capi dicono sezione o tipo diversi, controllali: {list}.",
   "toast.netUnwritable":
     "Lasciati fuori, perché non si può scrivere un filo verso di loro: {list}. Nei nomi dei connettori usa solo lettere, cifre, - + e _, nelle cavità lettere e cifre.",
+  "toast.netApart":
+    "{net} non è stata cambiata: ricollegandola si perderebbero fili che non si possono rifare, fra {list}. Controlla che un ramo li unisca e che i loro nomi si possano scrivere come destinazione.",
   "toast.netStuck":
     "{net} non è stata cambiata: questi pin hanno già un filo che va altrove: {list}. Elimina prima quei fili.",
   "validate.netNoCavity":

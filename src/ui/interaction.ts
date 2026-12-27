@@ -216,6 +216,7 @@ export function attachInteraction(opts: {
   /* ---------------- gesti ---------------- */
 
   const cancelGestures = (): void => {
+    click = null;
     if (drag) {
       if (drag.live) store.cancelLive();
       releaseCapture(drag.pointerId);
@@ -240,8 +241,9 @@ export function attachInteraction(opts: {
 
   /** A second finger cancels the gesture in progress and switches to zoom plus pan. */
   const beginPinch = (): void => {
+    click = null;
     if (drag) {
-      if (drag.live) store.endLive("move");
+      if (drag.live) store.endLive("moved");
       releaseCapture(drag.pointerId);
       drag = null;
     }
@@ -492,7 +494,7 @@ export function attachInteraction(opts: {
             settleSheetDrop({ store, renderer }, drag.kind, drag.id) === "far"
           )
             opts.notify?.(t("toast.dropFar"));
-          store.endLive("move");
+          store.endLive("moved");
         }
       }
       drag = null;
