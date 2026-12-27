@@ -1,7 +1,7 @@
 /**
  * The defaults for new wires, in a floating panel.
  *
- * Wire size, wire type and wire colour: what a wire starts with when it is
+ * Wire size and wire colour: what a wire starts with when it is
  * connected. Each is a starting point only (it fills what is empty and never
  * changes what is written), and each can be left empty.
  */
@@ -9,7 +9,6 @@ import type { AppContext } from "@/app/context";
 import { setDefaults } from "@/core/defaults";
 import { colorsOf } from "@/core/colors";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
-import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
 import { followDocument, openPanel } from "./panel";
 
@@ -106,7 +105,6 @@ function render(app: AppContext, body: HTMLElement): void {
       "defaults-sizes",
       sizesFor(unit).map((s) => s.label),
     ),
-    datalist("defaults-types", WIRE_TYPES),
     field(
       t("defaults.size", { unit: unitLabel(unit) }),
       suggested(
@@ -115,10 +113,6 @@ function render(app: AppContext, body: HTMLElement): void {
         t("defaults.size", { unit: unitLabel(unit) }),
         (size) => set({ size }),
       ),
-    ),
-    field(
-      t("defaults.type"),
-      suggested(defaults?.type ?? "", "defaults-types", t("defaults.type"), (type) => set({ type })),
     ),
   );
 

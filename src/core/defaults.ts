@@ -21,9 +21,8 @@ export function normalizeDefaults(raw: unknown): WireDefaults | undefined {
   const defaults: WireDefaults = {
     color: text(src["color"]),
     size: text(src["size"]),
-    type: text(src["type"]),
   };
-  return defaults.color || defaults.size || defaults.type ? defaults : undefined;
+  return defaults.color || defaults.size ? defaults : undefined;
 }
 
 /**
@@ -33,16 +32,13 @@ export function normalizeDefaults(raw: unknown): WireDefaults | undefined {
  * keeps its unit, since that is the only thing saying what it is. Mutates the
  * document.
  */
-export function setDefaults(
-  doc: HarnessDoc,
-  patch: Partial<Pick<WireDefaults, "color" | "size" | "type">>,
-): void {
+export function setDefaults(doc: HarnessDoc, patch: Partial<Pick<WireDefaults, "color" | "size">>): void {
   if (patch.size) {
     const unit = wireUnitOf(doc);
     const size = parseSize(patch.size, unit);
     if (size?.unit === unit) patch = { ...patch, size: size.figure };
   }
-  const kept = normalizeDefaults({ color: "", size: "", type: "", ...doc.defaults, ...patch });
+  const kept = normalizeDefaults({ color: "", size: "", ...doc.defaults, ...patch });
   if (kept) doc.defaults = kept;
   else delete doc.defaults;
 }
@@ -61,7 +57,7 @@ const blank = (row: string[], col: number): boolean => {
 };
 
 /**
- * Starts a new wire from the defaults: its colour, size and type, for each one
+ * Starts a new wire from the defaults: its colour and size, for each one
  * that neither end says anything about, or has a dash for. A property that
  * either end already has is left as it is, so the two ends never disagree and
  * nothing written is changed. `far` is the cavity at the other end, when it has
@@ -83,7 +79,6 @@ export function applyWireDefaults(
   const props = [
     ["color", defaults.color],
     ["section", defaults.size],
-    ["type", defaults.type],
   ] as const;
   for (const [prop, value] of props) {
     if (!value) continue;

@@ -1,3 +1,4 @@
+import { dropEmptyTypeColumns } from "./typecolumn";
 import { syncDerived } from "./settle";
 import { cloneDoc, emptyDoc, normalizeConnectors, normalizeDoc, normalizeMates } from "./doc";
 import type { HarnessDoc, Selection, Viewport } from "./types";
@@ -210,6 +211,7 @@ export class Store {
   /** Replaces the document: file opened, new, or sample. */
   load(input: unknown, options: { resetHistory?: boolean; reason?: string } = {}): void {
     const next = normalizeDoc(input);
+    dropEmptyTypeColumns(next);
     if (options.resetHistory !== false) {
       this.undoStack = [];
       this.redoStack = [];

@@ -312,7 +312,7 @@ describe("previewUnitChange", () => {
         ["2", "B.2", "Blue", "0.5"],
       ]),
     );
-    doc.defaults = { color: "", size: "2.5", type: "" };
+    doc.defaults = { color: "", size: "2.5" };
     const changes = previewUnitChange(doc, "awg");
     expect(changes.map((c) => [c.from, c.to, c.count, c.isDefault ?? false])).toEqual([
       ["2.5 mm²", "14 AWG", 1, true],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDoc, tableColumns } from "@/core/doc";
-import { addTypeColumn } from "@/core/typecolumn";
+import { dropEmptyTypeColumns } from "@/core/typecolumn";
+import { Store } from "@/core/store";
 import type { HarnessDoc, Table } from "@/core/types";
 
 const table = (id: string, head: string[], rows: string[][]): Table => ({
@@ -38,66 +39,43 @@ describe("tableColumns", () => {
   });
 });
 
-describe("addTypeColumn", () => {
-  it("puts the column after the section and keeps every row in step", () => {
+describe("dropEmptyTypeColumns", () => {
+  it("takes the column out where nothing is written in it, and keeps every row in step", () => {
     const doc = docWith(
       table(
-        "t",
-        ["Cavity", "To", "Function", "Colour", "Section", "Notes"],
-        [["1", "B.1", "Power", "Red", "1.5", "n"]],
+        "a",
+        ["Cavity", "Section", "Wire type", "To"],
+        [
+          ["1", "18", "", "B.1"],
+          ["2", "20", "-", "B.2"],
+        ],
       ),
     );
-    expect(addTypeColumn(doc, "Wire type")).toEqual(["t"]);
-    expect(doc.tables[0]?.head).toEqual([
-      "Cavity",
-      "To",
-      "Function",
-      "Colour",
-      "Section",
-      "Wire type",
-      "Notes",
-    ]);
-    expect(doc.tables[0]?.rows[0]).toEqual(["1", "B.1", "Power", "Red", "1.5", "", "n"]);
+    expect(dropEmptyTypeColumns(doc)).toEqual(["a"]);
+    expect(doc.tables[0]).toMatchObject({
+      head: ["Cavity", "Section", "To"],
+      rows: [
+        ["1", "18", "B.1"],
+        ["2", "20", "B.2"],
+      ],
+    });
+    expect(dropEmptyTypeColumns(doc)).toEqual([]);
   });
 
-  it("falls back to after the colour, then after the cavity", () => {
+  it("leaves one with something in it, a plain Type column, and other tables", () => {
     const doc = docWith(
-      table("a", ["Cavity", "Colour", "To"], [["1", "Red", "B.1"]]),
-      table("b", ["Cavity", "To"], [["1", "B.1"]]),
-    );
-    addTypeColumn(doc, "Wire type");
-    expect(doc.tables[0]?.head).toEqual(["Cavity", "Colour", "Wire type", "To"]);
-    expect(doc.tables[1]?.head).toEqual(["Cavity", "Wire type", "To"]);
-  });
-
-  it("pads a row that is shorter than the place the column goes", () => {
-    const doc = docWith(table("t", ["Cavity", "To", "Colour", "Section"], [["1"]]));
-    addTypeColumn(doc, "Wire type");
-    expect(doc.tables[0]?.rows[0]).toEqual(["1", "", "", "", ""]);
-  });
-
-  it("leaves tables that already have one, and tables that are not cavity tables", () => {
-    const doc = docWith(
-      table("a", ["Cavity", "Wire type", "To"], [["1", "GXL", "B.1"]]),
+      table("a", ["Cavity", "Wire type", "To"], [["1", "TXL", "B.1"], ["2"]]),
+      table("b", ["Cavity", "Type", "To"], [["1", "", "A.1"]]),
       table("n", ["#", "Note"], [["1", "text"]]),
     );
-    expect(addTypeColumn(doc, "Wire type")).toEqual([]);
-    expect(doc.tables[0]?.head).toEqual(["Cavity", "Wire type", "To"]);
-    expect(doc.tables[1]?.head).toEqual(["#", "Note"]);
+    const before = structuredClone(doc.tables);
+    expect(dropEmptyTypeColumns(doc)).toEqual([]);
+    expect(doc.tables).toEqual(before);
   });
 
-  it("leaves a plain Type column alone and adds a Wire type column beside it", () => {
-    const doc = docWith(table("t", ["Cavity", "Type", "Colour", "To"], [["1", "blade", "Red", "B.1"]]));
-    expect(addTypeColumn(doc, "Wire type")).toEqual(["t"]);
-    expect(doc.tables[0]?.head).toEqual(["Cavity", "Type", "Colour", "Wire type", "To"]);
-    expect(doc.tables[0]?.rows[0]).toEqual(["1", "blade", "Red", "", "B.1"]);
-  });
-
-  it("keeps the destination readable by the rest of the application", () => {
-    const doc = docWith(table("t", ["Cavity", "To", "Colour"], [["1", "B.1", "Red"]]));
-    addTypeColumn(doc, "Wire type");
-    const cols = tableColumns(doc.tables[0]!);
-    expect(cols).toMatchObject({ cavity: 0, dest: 1, color: 2, type: 3 });
-    expect(doc.tables[0]?.rows[0]?.[cols.dest!]).toBe("B.1");
+  it("happens when a drawing is opened", () => {
+    const store = new Store();
+    store.load(docWith(table("a", ["Cavity", "Wire type", "To"], [["1", "", "B.1"]])));
+    expect(store.doc.tables[0]!.head).toEqual(["Cavity", "To"]);
   });
 });

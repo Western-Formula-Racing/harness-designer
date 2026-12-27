@@ -39,6 +39,8 @@ All notable changes to this project are documented here. The format follows
 
 - **Mated connectors are dragged together**, with the scale on or off. Hold Shift to drag only one of them.
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
+- **Wire type is gone** from new cavity tables, Defaults and the Insert menu. Opening a drawing takes the column out
+  where it is empty; one with something in it stays, as text.
 - New cavity tables have a Net column and a Type line, and making a connector asks for its type instead of its housing.
 - The search in the lists to pick from finds words in any order, best match first.
 - The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.

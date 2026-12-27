@@ -1,24 +1,22 @@
-import { insertColumn, tableColumns } from "./doc";
+import { isBlankCell, tableColumns } from "./doc";
 import type { HarnessDoc } from "./types";
 
 /**
- * Adds a Wire type column to every cavity table that does not have one.
+ * Takes the Wire type column out of every table where nobody has written in it.
  *
- * The column goes after the section when there is one, otherwise after the
- * colour or the cavity, so it sits with the other facts about the wire and its
- * terminal and ahead of the destination. Tables that are not cavity tables
- * (notes, revisions, the wire list) are left alone. Returns the ids of the
- * tables that got the column, which are now wider than they were.
+ * Cavity tables used to be made with one. One with something in it is somebody's
+ * data and stays, edited like any other text and still kept in step at the two
+ * ends of a wire. Returns the ids of the tables it was taken from.
  */
-export function addTypeColumn(doc: HarnessDoc, heading: string): string[] {
-  const added: string[] = [];
+export function dropEmptyTypeColumns(doc: HarnessDoc): string[] {
+  const dropped: string[] = [];
   for (const table of doc.tables) {
-    if (table.kind !== "table" || !table.head) continue;
-    const cols = tableColumns(table);
-    if (cols.cavity === undefined || cols.type !== undefined) continue;
-
-    insertColumn(table, (cols.section ?? cols.color ?? cols.cavity) + 1, heading);
-    added.push(table.id);
+    if (table.kind !== "table") continue;
+    const { type } = tableColumns(table);
+    if (type === undefined || table.rows.some((row) => !isBlankCell(row[type] ?? ""))) continue;
+    table.head?.splice(type, 1);
+    for (const row of table.rows) row.splice(type, 1);
+    dropped.push(table.id);
   }
-  return added;
+  return dropped;
 }

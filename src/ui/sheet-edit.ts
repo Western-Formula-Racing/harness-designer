@@ -30,7 +30,6 @@ import { assignTermination } from "./catalog";
 import { openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
 import { assignNetTo, assignNewNet } from "./nets";
-import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
 import { openMenu } from "./menu";
@@ -173,11 +172,6 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     }
     const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
     openCableMenu(app, below, ends, readCell(table, row, col));
-    return true;
-  }
-  // and so is the wire type
-  if (row >= 0 && col === columns.type) {
-    openTypeMenu(app, table, row, col, rect);
     return true;
   }
 
@@ -440,17 +434,6 @@ function openNetMenu(app: AppContext, table: Table, row: number, col: number, re
     pick: (name) => assignNetTo(app, table.id, row, name),
     pickOther: () => void assignNewNet(app, table.id, row),
     holds: (choice, written) => netKey(choice.value) === netKey(written),
-  });
-}
-
-/** The wire types the catalogues name; anything else is typed in. */
-function openTypeMenu(app: AppContext, table: Table, row: number, col: number, rect: Rect): void {
-  const { t } = app;
-  openChoiceMenu(app, table, row, col, rect, {
-    header: t("menu.typeHeader"),
-    choices: WIRE_TYPES.map((type) => ({ value: type, label: type })),
-    other: t("menu.typeOther"),
-    clear: t("menu.typeClear"),
   });
 }
 
