@@ -11,7 +11,6 @@ import {
   addBend,
   addInline,
   createJunction,
-  deleteEntity,
   findInline,
   findNode,
   findSegment,
@@ -46,7 +45,7 @@ import {
 } from "@/core/catalog";
 import { adoptCables } from "@/core/cables";
 import { adoptNets } from "@/core/nets";
-import { connectionCount, deleteConnector } from "@/core/rewire";
+import { clearRow, connectionCount, deleteConnector, deleteFromSheet } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
 import { projectT, snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
@@ -823,6 +822,15 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
 
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
+    if (row !== undefined && row >= 0 && isCavityTable(table)) {
+      const cavity = tableColumns(table).cavity;
+      const written = (table.rows[row] ?? []).some((value, at) => at !== cavity && value.trim() !== "");
+      items.push({
+        label: t("menu.clearRow"),
+        disabled: !written,
+        run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
+      });
+    }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving
     if (row !== undefined && !isPictureOnly(table)) {
@@ -1165,7 +1173,7 @@ async function textFlow(
 }
 
 function removeEntity(app: AppContext, type: EntityType, id: string): void {
-  const changed = editDoc(app, (doc) => deleteEntity(doc, type, id), "delete");
+  const changed = editDoc(app, (doc) => deleteFromSheet(doc, type, id), "delete");
   const selection = app.store.selection;
   if (changed && selection && selection.type === type && selection.id === id) app.store.select(null);
 }

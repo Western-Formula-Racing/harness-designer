@@ -9,7 +9,8 @@
  */
 import type { AppContext, Command, CommandRegistry } from "@/app/context";
 import { isCatalog } from "@/core/catalog";
-import { deleteEntity, emptyDoc, findTable } from "@/core/doc";
+import { emptyDoc, findTable } from "@/core/doc";
+import { deleteFromSheet } from "@/core/rewire";
 import { autoLinkAll } from "@/core/autolink";
 import {
   previewUnitChange,
@@ -496,7 +497,7 @@ export function registerBuiltinCommands(app: AppContext): void {
           void deleteCatalogFlow(a, sel.id);
           return;
         }
-        a.store.edit((doc) => deleteEntity(doc, sel.type, sel.id), "delete");
+        a.store.edit((doc) => deleteFromSheet(doc, sel.type, sel.id), "delete");
         a.store.select(null);
       },
     },

@@ -276,6 +276,7 @@ export const it = {
   "props.table.insertAbove": "Inserisci riga sopra",
   "props.table.insertBelow": "Inserisci riga sotto",
   "props.table.deleteRow": "Elimina riga",
+  "menu.clearRow": "Svuota riga",
   "props.table.moveUp": "Sposta su",
   "props.table.moveDown": "Sposta giù",
   "props.table.deleteColumn": "Elimina colonna {n}",

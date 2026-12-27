@@ -455,3 +455,9 @@ export function rowsWithoutCavity(doc: HarnessDoc): { tableId: string; owner: st
   }
   return out;
 }
+
+const alphabet = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** The nets as they are listed: by name, with `APPS 2` ahead of `APPS 10`. The file keeps them as they were added. */
+export const netsByName = (doc: HarnessDoc): Net[] =>
+  [...(doc.nets ?? [])].sort((a, b) => alphabet.compare(a.name, b.name));
