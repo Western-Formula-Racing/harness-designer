@@ -35,6 +35,7 @@ import {
   isBlankCell,
 } from "@/core/doc";
 import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
+import { adoptCables } from "@/core/cables";
 import { adoptNets } from "@/core/nets";
 import { connectionCount, deleteConnector } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
@@ -949,9 +950,12 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     table.rows = body.length ? body : [new Array<string>(head.length).fill("")];
     const width = head.length;
     for (const row of table.rows) while (row.length < width) row.push("");
-    // importing a pin-out with nets in it is asking for them
-    const { net } = tableColumns(table);
-    if (net !== undefined && table.rows.some((row) => !isBlankCell(row[net] ?? ""))) adoptNets(doc);
+    // importing a pin-out with nets or cables in it is asking for them
+    const { net, cable } = tableColumns(table);
+    const names = (col: number | undefined): boolean =>
+      col !== undefined && table.rows.some((row) => !isBlankCell(row[col] ?? ""));
+    if (names(net)) adoptNets(doc);
+    if (names(cable)) adoptCables(doc);
   }, "table.csv");
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
 }

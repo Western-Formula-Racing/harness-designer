@@ -23,7 +23,7 @@
  * the fault that makes half a harness look unreachable.
  */
 
-import { nodeForTable } from "./doc";
+import { nodeForTable, tableColumns } from "./doc";
 import { snapTo } from "./geometry";
 import { uid } from "./ids";
 import type { HNode, HarnessDoc, Inline, Point, Segment, Selection, Table } from "./types";
@@ -168,6 +168,9 @@ export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: 
       rows: table.rows.map((row) => [...row]),
     };
     if (table.head) copy.head = [...table.head];
+    // a cable is cut once, between the two ends it already has
+    const { cable } = tableColumns(copy);
+    if (doc.cables && cable !== undefined) for (const row of copy.rows) if (row[cable]) row[cable] = "";
     const owner = table.node ? idOf.get(table.node) : undefined;
     if (owner) {
       copy.node = owner;

@@ -50,6 +50,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `netconnect.ts` | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
 | `netview.ts`    | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
 | `scale.ts`      | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
+| `cables.ts`     | I **cavi**: fili tagliati in un pezzo solo, tipo, conduttori e messa a massa dello schermo; `syncCables` allinea la colonna Cavo ai due capi di ogni filo                                                                                               |
 | `settle.ts`     | `syncDerived`: ciò che si ricalcola dopo ogni modifica, in un posto solo e in un ordine solo                                                                                                                                                            |
 | `store.ts`      | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
 | `validate.ts`   | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
@@ -89,6 +90,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `toast.ts`        | Messaggi temporanei in basso                                                                                                                       |
 | `nets.ts`         | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                              |
 | `scale.ts`        | Interruttore e pannello della scala                                                                                                                |
+| `cables.ts`       | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                            |
 | `controls.ts`     | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                         |
 | `panel.ts`        | Pannelli flottanti. `followDocument` li ridisegna quando cambia il disegno senza perdere fuoco, clic e testo                                       |
 | `pluginsPanel.ts` | Elenco dei plugin installati con installazione, attivazione e rimozione                                                                            |
@@ -142,7 +144,7 @@ store.edit(doc => { … })            ← unica porta d'ingresso alle modifiche
       │  1. fotografa il documento (JSON)
       │  2. applica la mutazione
       │  3. normalizeConnectors(doc) ripristina le invarianti
-      │     syncDerived(doc) allinea ciò che ne dipende: reti, scala, cataloghi
+      │     syncDerived(doc) allinea ciò che ne dipende: reti, cavi, scala, cataloghi
       │  4. se nulla è cambiato, si ferma qui e restituisce false
       │  5. impila lo stato precedente per l'annullamento
       │  6. persister → salvataggio automatico in localStorage
@@ -178,6 +180,7 @@ doc = {
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node? }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
+  cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
 }
 ```
 
@@ -195,7 +198,7 @@ Grazie a queste garanzie il resto del programma **non si difende**: il renderer 
 
 Convenzioni sui dati, non imposte dal tipo ma usate dalle funzioni: la colonna **Verso** contiene valori `NOME.cavità` (es. `C13.4`), che alimentano verifica e distinta fili; i campi `refs` contengono riferimenti alle note in forma `[1, 5]`; `len` e le celle delle tabelle sono **testo libero** (l'utente scrive `12 ft` o `30 cm` come preferisce).
 
-Le **reti** stanno in due posti con ruoli diversi: `nets` dice come si chiamano e di che colore sono, la colonna **Rete** delle tabelle cavità dice quali pin ne fanno parte, ed è lei la fonte. Un colore diverso da quello della rete non è un dato a parte: è una cella che dice altro (`isOverride`). Finché `nets` non c'è, una colonna chiamata Rete resta testo qualunque, e un disegno vecchio non cambia.
+Le **reti** stanno in due posti con ruoli diversi: `nets` dice come si chiamano e di che colore sono, la colonna **Rete** delle tabelle cavità dice quali pin ne fanno parte, ed è lei la fonte. Un colore diverso da quello della rete non è un dato a parte: è una cella che dice altro (`isOverride`). Finché `nets` non c'è, una colonna chiamata Rete resta testo qualunque, e un disegno vecchio non cambia. Lo stesso vale per i **cavi**: `cables` dice che cos’è ciascuno, la colonna **Cavo** quali fili contiene.
 
 ### Retrocompatibilità
 

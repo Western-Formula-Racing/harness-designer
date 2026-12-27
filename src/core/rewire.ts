@@ -66,7 +66,7 @@ export type RewireOutcome =
   | { ok: false; reason: "no-table" }
   | { ok: false; reason: "no-end" };
 
-const PROPS = ["color", "section", "type"] as const;
+const PROPS = ["color", "section", "type", "cable"] as const;
 type Prop = (typeof PROPS)[number];
 
 /** Nothing written, or a dash standing for it: a cell that has no value to keep. */
@@ -142,6 +142,9 @@ function clearEnd(f: Found, keepDetails = false): void {
   while (f.row.length < width(f.ct)) f.row.push("");
   f.row[cols.dest] = "";
   if (cols.destPin !== undefined) f.row[cols.destPin] = "";
+  // a cable is where the wire runs and not what the cavity is like: the next
+  // wire put here may go somewhere the cable does not
+  if (cols.cable !== undefined) f.row[cols.cable] = "";
   if (keepDetails) return;
   for (const prop of PROPS) {
     const col = cols[prop];

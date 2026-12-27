@@ -93,6 +93,8 @@ function secondRow(pin: NetPin): string[] {
   const row = [...last];
   row[cols.dest] = "";
   if (cols.destPin !== undefined) row[cols.destPin] = "";
+  // the second wire goes somewhere else, so it is in no cable of the first's
+  if (cols.cable !== undefined) row[cols.cable] = "";
   // a colour of its own belongs to the first wire; this one gets the net's
   if (cols.color !== undefined) row[cols.color] = "";
   table.rows.splice(table.rows.indexOf(last) + 1, 0, row);
@@ -318,6 +320,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       gone.add([id, to].sort().join("|"));
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
+      if (cols.cable !== undefined) row[cols.cable] = "";
       emptied.add(row);
     }
     // A second row was there for a second wire, and with that gone it goes too,

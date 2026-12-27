@@ -32,6 +32,7 @@ import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
+import { openCableMenu } from "./ui/cables";
 import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
 import { renderPluginGuide } from "./ui/pluginGuide";
@@ -426,6 +427,7 @@ attachSchematicInteraction({
     syncHighlight();
   },
   menuFor: (target) => schematicMenuItems(app, target),
+  onCable: (wire, at) => openCableMenu(app, at, [wire.fromLabel, wire.toLabel], wire.cable),
   notify: (message, kind) => (kind === "error" ? toast.error(message) : toast.show(message)),
   askDetails: (conflict) =>
     dialogs.choose<Prefer | "splice">({

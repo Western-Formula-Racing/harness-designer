@@ -20,7 +20,7 @@
  *   palette   .palette .palette__input .palette__list .palette__item .palette__hint
  *   colours   .swatch .colorcell .picker .picker__*
  *   check     .issue (--warning) .ok .exempt .exempt__chip
- *   nets      .netcard .netcard__* (the cards of the nets panel)
+ *   nets      .netcard .netcard__* (the cards of the nets and cables panels)
  *   plugin    .plugin .plugin__head .plugin__name .plugin__meta .plugin__actions
  *   guide     .guide .doc .doc__section .doc__code .doc__copy
  */
@@ -767,7 +767,7 @@ body {
   flex: none;
 }
 
-/* the nets panel: one card for each net, and the one that is lit stands out */
+/* the nets and cables panels: one card for each, and the net that is lit stands out */
 .nets input,
 .nets select {
   min-width: 0;
@@ -823,6 +823,16 @@ body {
 .netcard__order li > span {
   display: inline-block;
   min-width: 90px;
+}
+.nets input.cable__cores {
+  flex: 0 0 48px;
+  width: 48px;
+}
+.cable__ground {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 .netcolor {
   display: inline-flex;

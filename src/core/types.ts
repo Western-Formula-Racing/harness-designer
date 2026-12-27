@@ -185,6 +185,25 @@ export interface HarnessDoc {
   nets?: Net[];
   /** How long a branch is drawn for what it measures. Absent when never set. */
   scale?: DrawingScale;
+  /** Wires bought and cut as one piece. Absent when there are none. */
+  cables?: Cable[];
+}
+
+export interface Cable {
+  name: string;
+  twisted: boolean;
+  shielded: boolean;
+  /** how many wires it has; zero when nobody has said */
+  cores: number;
+  /** where the shield is grounded, one entry for each end that is */
+  grounds?: CableGround[];
+}
+
+export interface CableGround {
+  /** connector or splice at that end of the cable */
+  end: string;
+  /** what the drain goes to: a pin, a splice, or free text such as "shell" */
+  to: string;
 }
 
 export interface DrawingScale {
@@ -268,6 +287,8 @@ export interface WireRow {
   section: string;
   /** the net the wire is on, when either end names one */
   net?: string;
+  /** the cable the wire is in, when either end names one */
+  cable?: string;
   /**
    * Cut length in millimetres, summed over the branches the wire runs through.
    * Absent when the route is unknown or any branch on the way carries no

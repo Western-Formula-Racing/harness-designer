@@ -198,7 +198,7 @@ Da lì passa, per esempio, `app.renderer.contentBBox()` per sapere dove finisce 
 `app.schematic` è la vista schema: `fitView()`, `zoomBy()`, `centerOnBox(nome)` e `invalidate()` quando
 hai cambiato il documento senza passare da `store` (cosa che comunque non dovresti fare).
 `app.focusNet(nome)` evidenzia una rete nelle due viste e `app.focusedNet` dice quale lo è; `null` la spegne.
-Dopo ogni `api.edit` l'applicazione può completare da sé le celle vuote di Rete e Colore e, con la scala attiva, spostare i nodi.
+Dopo ogni `api.edit` l'applicazione può completare da sé le celle vuote di Rete, Colore e Cavo e, con la scala attiva, spostare i nodi.
 
 ### Regole di buon vicinato
 
@@ -503,7 +503,7 @@ drawing ends. `app.schematic` is the schematic view: `fitView()`, `zoomBy()`, `c
 not be doing anyway).
 
 `app.focusNet(name)` lights a net in both views and `app.focusedNet` says which one is lit; `null` puts it out.
-After every `api.edit` the application may fill in empty Net and Colour cells by itself and, with the scale on, move the nodes.
+After every `api.edit` the application may fill in empty Net, Colour and Cable cells by itself and, with the scale on, move the nodes.
 
 ### House rules
 

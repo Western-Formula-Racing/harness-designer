@@ -94,6 +94,8 @@ export interface SchematicInteractionOptions {
   onReveal?(selection: Selection): void;
   /** the right-click menu for the background and for a box; a wire's is built here */
   menuFor?(target: SchematicMenuTarget): MenuItem[];
+  /** the list of cables to put a wire in, opened where its menu was */
+  onCable?(wire: SchemWire, at: Point): void;
   /** something to tell the person: what was done, or why it could not be */
   notify?(message: string, kind: "info" | "error"): void;
   /**
@@ -506,6 +508,14 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
         disabled: netColor ? wire.color === netColor : wire.color.trim() === "",
         run: () => setColor(wire, ""),
       },
+      ...(opts.onCable
+        ? [
+            {
+              label: wire.cable ? t("menu.cableIs", { name: wire.cable }) : t("menu.cable"),
+              run: () => opts.onCable?.(wire, { x: ev.clientX, y: ev.clientY }),
+            },
+          ]
+        : []),
       { separator: true },
       { label: t("menu.wireDelete"), shortcut: "Del", danger: true, run: () => deleteWire(wire) },
     ]);

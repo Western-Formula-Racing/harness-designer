@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format follows
   cross-reference, and moving, colouring or deleting one leaves the other alone.
 - The check reports nets wired together, nets not fully wired, and colours that are not the net's.
 - The wire list and its CSV have a Net column at the end when any wire is on a net.
+- **Cables.** Twisted pairs, twisted shielded pairs, shielded and multi-core cables group wires that are cut as one
+  piece, from the panel, the schematic or the Cable column. The schematic marks both ends, with the twist, the
+  shield and where it is grounded. The wire list has the cable as one line with its wires under it. The check
+  reports cables that cannot be made and shields grounded at neither end or at both.
 - **To scale.** Branches are drawn as long as their lengths say, at a scale kept with the drawing. Typing a length
   resizes the branch, dragging a node swings it, and a scale bar goes with exports and prints. Branches that
   cannot be drawn to scale are marked (NTS), and the check reports loops whose lengths do not close.
