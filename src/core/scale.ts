@@ -11,7 +11,7 @@
  * length, one too short to be seen, and one that closes a loop the lengths
  * round it do not allow to close.
  */
-import { nodeForTable, segmentPath, segmentsOf } from "./doc";
+import { mateOf, nodeForTable, segmentPath, segmentsOf } from "./doc";
 import { polylineLength } from "./geometry";
 import { branchLengthMm } from "./routing";
 import type { DrawingScale, HarnessDoc, HNode, Point, Segment } from "./types";
@@ -93,12 +93,12 @@ function neighbours(doc: HarnessDoc): Map<string, Step[]> {
 }
 
 /** Everything reached from a node without going through another. */
-function reach(steps: Map<string, Step[]>, from: string, without?: string): Set<string> {
+function reach(steps: Map<string, Step[]>, from: string, without?: ReadonlySet<string>): Set<string> {
   const seen = new Set([from]);
   const queue = [from];
   for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
     for (const { to } of steps.get(at) ?? []) {
-      if (to === without || seen.has(to)) continue;
+      if (without?.has(to) || seen.has(to)) continue;
       seen.add(to);
       queue.push(to);
     }
@@ -243,28 +243,44 @@ function stretch(doc: HarnessDoc, seg: Segment): number {
  * The node swings round the neighbour with most of the drawing behind it, and
  * what is on its other side comes along as it is. A branch with no length
  * gives, as every branch does with the scale off.
+ *
+ * Two mated connectors swing as one, round the neighbour of either. With
+ * `alone` only the one that is held moves, to change how the two lie.
  */
-export function swingNode(doc: HarnessDoc, id: string, to: Point): void {
+export function swingNode(doc: HarnessDoc, id: string, to: Point, alone = false): void {
   const node = doc.nodes.find((n) => n.id === id);
   if (!node) return;
+  const mate = alone ? undefined : mateOf(doc, id);
+  const held = mate ? [node, mate] : [node];
+  const ids = new Set(held.map((n) => n.id));
   const steps = neighbours(doc);
-  const held = segmentsOf(doc, id).filter((s) => drawnTarget(doc, s));
-  const otherEnd = (s: Segment): string => (s.a === id ? s.b : s.a);
-  const sides = new Map(held.map((s) => [s, reach(steps, otherEnd(s), id)]));
+  const sides = new Map<Segment, { from: HNode; past: Set<string> }>();
+  for (const from of held) {
+    for (const s of segmentsOf(doc, from.id)) {
+      const other = s.a === from.id ? s.b : s.a;
+      if (!ids.has(other) && drawnTarget(doc, s)) sides.set(s, { from, past: reach(steps, other, ids) });
+    }
+  }
 
   let pivot: Segment | undefined;
-  for (const s of held) if (!pivot || sides.get(s)!.size > sides.get(pivot)!.size) pivot = s;
+  for (const [s, { past }] of sides) if (!pivot || past.size > sides.get(pivot)!.past.size) pivot = s;
 
-  const target = pivot ? swungTo(doc, pivot, node, to) : to;
-  const by = { x: target.x - node.x, y: target.y - node.y };
-  node.x = round(target.x);
-  node.y = round(target.y);
+  let by = { x: to.x - node.x, y: to.y - node.y };
+  if (pivot) {
+    const { from } = sides.get(pivot)!;
+    const target = swungTo(doc, pivot, from, { x: from.x + by.x, y: from.y + by.y });
+    by = { x: target.x - from.x, y: target.y - from.y };
+  }
+  for (const n of held) {
+    n.x = round(n.x + by.x);
+    n.y = round(n.y + by.y);
+  }
 
-  const fixed = pivot ? sides.get(pivot)! : new Set<string>();
+  const fixed = pivot ? sides.get(pivot)!.past : new Set<string>();
   const moved = new Map<string, Point>();
-  for (const s of held) {
+  for (const [s, { past }] of sides) {
     if (s === pivot) continue;
-    for (const other of sides.get(s)!) if (!fixed.has(other)) moved.set(other, by);
+    for (const other of past) if (!fixed.has(other)) moved.set(other, by);
   }
   for (const n of doc.nodes) {
     if (!moved.has(n.id)) continue;
@@ -273,7 +289,7 @@ export function swingNode(doc: HarnessDoc, id: string, to: Point): void {
   }
   for (const s of doc.segments) {
     if (s === pivot || !s.points?.length) continue;
-    const goes = (end: string): boolean => end === id || moved.has(end);
+    const goes = (end: string): boolean => ids.has(end) || moved.has(end);
     if (goes(s.a) && goes(s.b))
       s.points = s.points.map((p) => ({ x: round(p.x + by.x), y: round(p.y + by.y) }));
   }

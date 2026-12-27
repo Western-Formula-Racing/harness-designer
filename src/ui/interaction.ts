@@ -18,6 +18,7 @@ import {
   FACINGS,
   faceNode,
   findTable,
+  moveNode,
   nodeDegree,
   segmentPath,
 } from "@/core/doc";
@@ -405,17 +406,19 @@ export function attachInteraction(opts: {
         if (!n) return;
         const to = { x: world.x - state.ox, y: world.y - state.oy };
         // to scale, a branch has the length it says: the node swings and does not stretch it
-        if (doc.scale?.on) swingNode(doc, n.id, to);
-        else {
-          n.x = snap(to.x);
-          n.y = snap(to.y);
-        }
+        // a mated pair is dragged as one, and with Shift each half by itself
+        const spot = { x: snap(to.x), y: snap(to.y) };
+        if (doc.scale?.on) swingNode(doc, n.id, to, ev.shiftKey);
+        else if (ev.shiftKey) Object.assign(n, spot);
+        else moveNode(doc, n.id, spot);
         // In a square drawing the corner follows the hand: drag a connector
         // sideways and its cable comes out of it sideways. Until the movement
         // has a direction worth reading, nothing is aimed at all.
         const gone = Math.hypot(n.x - state.fx, n.y - state.fy);
         if (doc.square && gone > TURN_AFTER) {
-          faceNode(doc, n.id, Math.abs(n.x - state.fx) >= Math.abs(n.y - state.fy));
+          const sideways = Math.abs(n.x - state.fx) >= Math.abs(n.y - state.fy);
+          faceNode(doc, n.id, sideways);
+          if (n.mate && !ev.shiftKey) faceNode(doc, n.mate, sideways);
         }
       } else if (state.kind === "bend") {
         const bend = findSegment(doc, state.id)?.points?.[state.bend ?? -1];
@@ -497,7 +500,7 @@ export function attachInteraction(opts: {
           // a drop on top of something is nudged to the nearest free place, in the same undo step
           if (
             (drag.kind === "node" || drag.kind === "table") &&
-            settleSheetDrop({ store, renderer }, drag.kind, drag.id) === "far"
+            settleSheetDrop({ store, renderer }, drag.kind, drag.id, ev.shiftKey) === "far"
           )
             opts.notify?.(t("toast.dropFar"));
           store.endLive("moved");

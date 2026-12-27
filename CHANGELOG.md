@@ -17,7 +17,7 @@ All notable changes to this project are documented here. The format follows
   schematic, or the panel, with a dashed line where a wire is missing.
 - **Colours that differ from the net** are marked with a turned corner, and one click puts the net's back.
 - **Two wires in one cavity**, written as two rows, are read as two wires: the check no longer reports a wrong
-  cross-reference, and moving, colouring or deleting one leaves the other alone.
+  cross-reference, moving, colouring or deleting one leaves the other alone, and a wire can be dropped on the free row.
 - The check reports nets wired together, nets not fully wired, and colours that are not the net's.
 - The wire list and its CSV have a Net column at the end when any wire is on a net.
 - **Cables.** Twisted pairs, twisted shielded pairs, shielded and multi-core cables group wires that are cut as one
@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Mated connectors are dragged together**, with the scale on or off. Hold Shift to drag only one of them.
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
 - New cavity tables have a Net column.
 - The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.

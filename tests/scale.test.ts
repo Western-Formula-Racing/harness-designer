@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cloneDoc, findNode, findSegment, normalizeDoc, segmentPath } from "@/core/doc";
+import {
+  cloneDoc,
+  findNode,
+  findSegment,
+  normalizeDoc,
+  segmentPath,
+  mateConnectors,
+  moveNode,
+} from "@/core/doc";
 import { polylineLength } from "@/core/geometry";
 import { connectNet } from "@/core/netconnect";
 import { wireRowsWithLength } from "@/core/routing";
@@ -335,5 +343,53 @@ describe("a drawing with branches squared off", () => {
     const spots = JSON.stringify([store.doc.nodes, store.doc.segments, store.doc.tables]);
     for (let i = 0; i < 20; i++) store.edit((doc) => (doc.meta.title = `edit ${i}`));
     expect(JSON.stringify([store.doc.nodes, store.doc.segments, store.doc.tables])).toBe(spots);
+  });
+});
+
+describe("dragging one of two mated connectors", () => {
+  // a --1 m-- x|y --500 mm-- b, with x and y mated 30 apart
+  const pair = (more: object = {}) => {
+    const doc = normalizeDoc({
+      nodes: [
+        node("a", 0, 0),
+        node("x", 200, 0, { kind: "connector", name: "X" }),
+        node("y", 230, 0, { kind: "connector", name: "Y" }),
+        node("b", 330, 0),
+      ],
+      segments: [seg("a", "x", "1 m"), seg("y", "b", "500 mm")],
+      ...more,
+    });
+    expect(mateConnectors(doc, "x", "y")).toBe(true);
+    return doc;
+  };
+  const spot = (doc: HarnessDoc, id: string) => findNode(doc, id)!;
+  const gap = (doc: HarnessDoc) => [spot(doc, "y").x - spot(doc, "x").x, spot(doc, "y").y - spot(doc, "x").y];
+
+  it("takes the other along, with the scale off", () => {
+    const doc = pair();
+    moveNode(doc, "y", { x: 300, y: 90 });
+    expect([spot(doc, "x").x, spot(doc, "x").y, gap(doc)]).toEqual([270, 90, [30, 0]]);
+    expect([spot(doc, "a").x, spot(doc, "b").x]).toEqual([0, 330]);
+  });
+
+  it.each(["x", "y"])("takes the other along to scale, whichever is held (%s)", (id) => {
+    const doc = pair(on);
+    for (let i = 0; i < 40; i++) {
+      swingNode(doc, id, { x: (i * 137) % 500, y: ((i * 251) % 400) - 200 });
+      expect(gap(doc)[0]).toBeCloseTo(30, 1);
+      expect(gap(doc)[1]).toBeCloseTo(0, 1);
+      expect(doc.segments.map((s) => scaleState(doc, s))).toEqual(["true", "true"]);
+    }
+    const settled = JSON.stringify(doc);
+    applyScale(doc);
+    expect(JSON.stringify(doc)).toBe(settled);
+  });
+
+  it("moves one alone when asked, and keeps the branches to scale", () => {
+    const doc = pair(on);
+    swingNode(doc, "y", { x: 330, y: 100 }, true);
+    expect([spot(doc, "x").x, spot(doc, "x").y]).toEqual([200, 0]);
+    expect(gap(doc)).not.toEqual([30, 0]);
+    expect(scaleState(doc, findSegment(doc, "yb")!)).toBe("true");
   });
 });

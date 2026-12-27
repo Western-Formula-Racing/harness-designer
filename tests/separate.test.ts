@@ -142,3 +142,35 @@ describe("separateOverlaps", () => {
     expect(findTable(store.doc, "b")).toMatchObject({ x: 10, y: 10 });
   });
 });
+
+describe("dropping a mated pair", () => {
+  const drop = (alone: boolean) => {
+    const store = new Store();
+    store.load(
+      normalizeDoc({
+        nodes: [
+          { id: "x", kind: "connector", x: 100, y: 20, name: "X", mate: "y" },
+          { id: "y", kind: "connector", x: 130, y: 20, name: "Y", mate: "x" },
+        ],
+        tables: [{ id: "t", x: 150, y: 0, title: "Notes", rows: [["a"]] }],
+      }),
+    );
+    const renderer = rendererOf({
+      x: { x: 80, y: 0, w: 40, h: 40 },
+      y: { x: 115, y: 0, w: 40, h: 40 },
+      t: { x: 150, y: 0, w: 150, h: 100 },
+    });
+    const result = settleSheetDrop({ store, renderer }, "node", "x", alone);
+    const [x, y] = [findNode(store.doc, "x")!, findNode(store.doc, "y")!];
+    return { result, gap: [y.x - x.x, y.y - x.y], moved: x.x !== 100 || x.y !== 20 };
+  };
+
+  it("nudges the two as one off what either lies on, and not off each other", () => {
+    expect(drop(false)).toEqual({ result: "moved", gap: [30, 0], moved: true });
+  });
+
+  it("nudges only the one dragged alone", () => {
+    const { gap, moved } = drop(true);
+    expect([moved, gap[0] === 30 && gap[1] === 0]).toEqual([true, false]);
+  });
+});

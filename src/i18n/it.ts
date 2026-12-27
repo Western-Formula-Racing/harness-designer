@@ -415,7 +415,8 @@ export const it = {
   "guide.branch": "<b>B</b> o tasto destro sul vuoto per disegnare un ramo; Esc per terminare.",
   "guide.rewire":
     "<b>Nello schema</b>, trascina l'estremità di un filo su un'altra cavità o su un altro connettore per spostarlo lì, oppure trascina da una cavità libera (il punto compare passandoci sopra con il puntatore) su un'altra per fare un filo nuovo. Il contorno rosso indica che la cavità ha già un filo. Seleziona un filo e premi <b>Canc</b>, o fai clic destro, per eliminarlo. Se le due cavità descrivono il filo in modo diverso ti viene chiesto quali dati prende, o se unirle con un nuovo splice.",
-  "guide.drag": "Trascina gli elementi per spostarli; trascina il vuoto per la vista, rotella per lo zoom.",
+  "guide.drag":
+    "Trascina gli elementi per spostarli; trascina il vuoto per la vista, rotella per lo zoom. I connettori accoppiati si spostano insieme, <b>Maiusc</b> ne trascina uno.",
   "guide.copy": "<b>Ctrl+C</b> copia la selezione, <b>Ctrl+V</b> ne rimette una uguale dov'è il puntatore.",
   "guide.keys": "<b>Canc</b> elimina la selezione, <b>Ctrl+Z</b> annulla, <b>Ctrl+K</b> cerca un comando.",
   "guide.views":

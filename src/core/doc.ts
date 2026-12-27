@@ -874,6 +874,19 @@ export function mateOf(doc: HarnessDoc, nodeId: string): HNode | undefined {
   return mate ? findNode(doc, mate) : undefined;
 }
 
+/** Moves a node to a point, and with it the connector it is mated with: plugged in, the two are one thing. */
+export function moveNode(doc: HarnessDoc, nodeId: string, to: Point): void {
+  const node = findNode(doc, nodeId);
+  if (!node) return;
+  const mate = mateOf(doc, nodeId);
+  if (mate) {
+    mate.x += to.x - node.x;
+    mate.y += to.y - node.y;
+  }
+  node.x = to.x;
+  node.y = to.y;
+}
+
 /**
  * Joins two connectors into a mated pair, breaking whatever either of them was
  * paired with before. A connector mates with one other, so pairing X with Z

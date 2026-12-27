@@ -11,7 +11,7 @@
  * can lie on top of something else in the way a table lying on a connector is.
  */
 import type { AppContext, RendererApi } from "@/app/context";
-import { findNode, findTable, segmentPath } from "@/core/doc";
+import { findNode, findTable, mateOf, moveNode, segmentPath } from "@/core/doc";
 import { GRID } from "@/core/geometry";
 import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
@@ -51,6 +51,8 @@ interface SheetItem extends Item {
   ref: string;
   /** where the object's origin is from the corner of its rectangle */
   anchor: Point;
+  /** a connector taken together with the one it is mated with, in one rectangle */
+  paired?: boolean;
 }
 
 const keyOf = (kind: SheetObject, ref: string): string => `${kind}:${ref}`;
@@ -84,8 +86,9 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): Shee
 function moveSheetObject(doc: HarnessDoc, item: SheetItem, corner: Point): void {
   const target = item.kind === "node" ? findNode(doc, item.ref) : findTable(doc, item.ref);
   if (!target) return;
-  target.x = corner.x + item.anchor.x;
-  target.y = corner.y + item.anchor.y;
+  const to = { x: corner.x + item.anchor.x, y: corner.y + item.anchor.y };
+  if (item.kind === "node" && item.paired) moveNode(doc, item.ref, to);
+  else Object.assign(target, to);
 }
 
 /** Clear space round a branch, as the selection draws it: the line has a width and a label. */
@@ -119,6 +122,16 @@ function bundleRects(doc: HarnessDoc, renderer: RendererApi): Rect[] {
   return rects;
 }
 
+/** Two mated connectors as the one object they are dropped as. */
+function joined(item: SheetItem, half: SheetItem): SheetItem {
+  const x = Math.min(item.rect.x, half.rect.x);
+  const y = Math.min(item.rect.y, half.rect.y);
+  const w = Math.max(item.rect.x + item.rect.w, half.rect.x + half.rect.w) - x;
+  const h = Math.max(item.rect.y + item.rect.h, half.rect.y + half.rect.h) - y;
+  const anchor = { x: item.anchor.x + item.rect.x - x, y: item.anchor.y + item.rect.y - y };
+  return { ...item, rect: { x, y, w, h }, anchor, options: { ...item.options, anchor }, paired: true };
+}
+
 /**
  * Where an object of the sheet goes not to lie on a table or a connector: the
  * nearest free place, unless that is farther than `MAX_NUDGE`. With `anywhere`
@@ -132,13 +145,18 @@ function placeOnSheet(
   kind: SheetObject,
   ref: string,
   anywhere = false,
+  alone = false,
 ): { result: "clear" | "far" } | { result: "moved" | "far"; item: SheetItem; spot: Point } {
   if (kind === "node" && findNode(doc, ref)?.kind !== "connector") return { result: "clear" };
   const items = sheetItems(doc, renderer, snap);
   const key = keyOf(kind, ref);
-  const item = items.find((i) => i.id === key);
+  let item = items.find((i) => i.id === key);
   if (!item) return { result: "clear" };
-  const others = items.filter((i) => i.id !== key).map((i) => i.rect);
+  const mate = kind === "node" && !alone ? mateOf(doc, ref) : undefined;
+  const mateKey = mate && keyOf("node", mate.id);
+  const half = items.find((i) => i.id === mateKey);
+  if (half) item = joined(item, half);
+  const others = items.filter((i) => i.id !== key && i.id !== mateKey).map((i) => i.rect);
   if (anywhere) others.push(...bundleRects(doc, renderer));
   const spot = freeSpot(item.rect, others, item.options);
   if (spot.x === item.rect.x && spot.y === item.rect.y) return { result: "clear" };
@@ -152,15 +170,17 @@ function placeOnSheet(
  * lies on a table or a connector, it is moved to the nearest place that does
  * not, inside the same edit, so the drop and the nudge are one undo step.
  * A free place farther than `MAX_NUDGE` is not taken: it stays where it was
- * dropped and the result says so, for the caller to tell the person.
+ * dropped and the result says so, for the caller to tell the person. A mated
+ * connector is dropped with its other half, unless it was dragged `alone`.
  */
 export function settleSheetDrop(
   app: Pick<AppContext, "store" | "renderer">,
   kind: SheetObject,
   ref: string,
+  alone = false,
 ): SettleResult {
   const { store, renderer } = app;
-  const place = placeOnSheet(store.doc, renderer, store.snapEnabled, kind, ref);
+  const place = placeOnSheet(store.doc, renderer, store.snapEnabled, kind, ref, false, alone);
   if ("spot" in place) store.live((doc) => moveSheetObject(doc, place.item, place.spot), "move");
   return place.result;
 }
