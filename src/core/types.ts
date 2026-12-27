@@ -181,6 +181,18 @@ export interface HarnessDoc {
    * black. Absent when there are none.
    */
   exemptColors?: string[];
+  /** The nets this drawing uses. Absent when there are none. */
+  nets?: Net[];
+}
+
+/** How the pins of a net are wired together: at one splice, each from one pin, or one after the other. */
+export type NetJoin = "splice" | "separate" | "daisy";
+
+export interface Net {
+  name: string;
+  /** colour as a cell writes it; empty when none has been picked */
+  color: string;
+  join: NetJoin;
 }
 
 /** What a new wire starts with; filled into what is empty, never over what is written. */

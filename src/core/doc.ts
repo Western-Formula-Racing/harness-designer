@@ -3,6 +3,7 @@ import type { DocMeta, HarnessDoc, HNode, Inline, Point, Segment, Table } from "
 import { CATALOG_KINDS, catalogWidth, syncCatalogs } from "./catalog";
 import { normalizeDefaults } from "./defaults";
 import { normalizeExemptColors } from "./exempt";
+import { normalizeNets } from "./nets";
 import { seedIds, uid } from "./ids";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
@@ -76,6 +77,8 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   if (defaults) doc.defaults = defaults;
   const exemptColors = normalizeExemptColors(raw.exemptColors);
   if (exemptColors) doc.exemptColors = exemptColors;
+  const nets = normalizeNets(raw.nets);
+  if (nets) doc.nets = nets;
 
   const meta = (typeof raw.meta === "object" && raw.meta !== null ? raw.meta : {}) as Partial<DocMeta>;
   doc.meta = {
