@@ -79,14 +79,25 @@ interface Found {
 const width = (ct: CavityTable): number =>
   Math.max(ct.table.head?.length ?? 0, ...ct.table.rows.map((r) => r.length), 1);
 
-/** The row of a cavity, if its connector has a table and the table has the cavity. */
-function rowOf(tables: readonly CavityTable[], end: End): Found | null {
+/**
+ * The row of a cavity, if its connector has a table and the table has the
+ * cavity. A cavity with two wires in it has two rows: `other` says which wire
+ * is meant, and without one, or with none matching, a free row is taken before
+ * one that has a wire already.
+ */
+function rowOf(tables: readonly CavityTable[], end: End, other?: End | null): Found | null {
   if (!end.cavity) return null;
   for (const ct of tables) {
     if (ct.owner !== end.connector) continue;
-    const index = ct.table.rows.findIndex((r) => cell(r, ct.cols.cavity) === end.cavity);
-    const row = ct.table.rows[index];
-    if (row) return { ct, index, row };
+    const found = ct.table.rows
+      .map((row, index): Found => ({ ct, index, row }))
+      .filter(({ row }) => cell(row, ct.cols.cavity) === end.cavity);
+    if (!found.length) continue;
+    return (
+      (other && found.find((f) => destText(f) === endLabel(other))) ||
+      found.find((f) => !destText(f)) ||
+      found[0]!
+    );
   }
   return null;
 }
@@ -215,8 +226,8 @@ interface Detail {
 
 /** The colour and size the wire has: those of the end that stays, or of the one it leaves if that has none. */
 function wireDetails(tables: readonly CavityTable[], kept: End, old: End | null): Record<Prop, Detail> {
-  const fk = rowOf(tables, kept);
-  const fo = old ? rowOf(tables, old) : null;
+  const fk = rowOf(tables, kept, old);
+  const fo = old ? rowOf(tables, old, kept) : null;
   const out = {} as Record<Prop, Detail>;
   for (const prop of PROPS) {
     const own = fk ? cell(fk.row, fk.ct.cols[prop]) : "";
@@ -246,7 +257,7 @@ export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string): Detail
   const ft = rowOf(tables, target);
   if (!ft) return null;
   const mine = wireDetails(tables, kept, old);
-  const fk = rowOf(tables, kept) ?? (old ? rowOf(tables, old) : null);
+  const fk = rowOf(tables, kept, old) ?? (old ? rowOf(tables, old, kept) : null);
   const unit = wireUnitOf(doc);
   const differences: DetailDifference[] = [];
   for (const prop of PROPS) {
@@ -314,8 +325,8 @@ function pointedAt(tables: readonly CavityTable[], end: End, besides: End): stri
 
 /** What stands in the way of a wire between two cavities: another wire at either end, written on either side. */
 const wireInTheWay = (tables: readonly CavityTable[], a: End, b: End): string | null =>
-  occupant(rowOf(tables, a), b) ??
-  occupant(rowOf(tables, b), a) ??
+  occupant(rowOf(tables, a, b), b) ??
+  occupant(rowOf(tables, b, a), a) ??
   pointedAt(tables, a, b) ??
   pointedAt(tables, b, a);
 
@@ -350,8 +361,8 @@ export function connectEnds(doc: HarnessDoc, from: string, to: string, prefer?: 
 /** Makes the two cavities of a wire agree about it, the preferred one's details winning. */
 function settle(doc: HarnessDoc, start: End, target: End, prefer: Prefer): void {
   const tables = cavityTables(doc);
-  const fs = rowOf(tables, start);
-  const ft = rowOf(tables, target);
+  const fs = rowOf(tables, start, target);
+  const ft = rowOf(tables, target, start);
   if (!fs || !ft) return;
   const unit = wireUnitOf(doc);
   if (prefer === "start") adopt(fs, ft, unit);
@@ -377,7 +388,7 @@ export function disconnectWire(doc: HarnessDoc, ends: readonly [string, string])
     [a, b],
     [b, a],
   ] as const) {
-    const row = rowOf(tables, mine);
+    const row = rowOf(tables, mine, other);
     if (row && destText(row) === endLabel(other)) {
       clearEnd(row, true);
       cleared++;
@@ -454,14 +465,14 @@ export function moveWireEnd(
   if (target.connector === kept.connector) return { ok: false, reason: "same-connector" };
 
   const tables = cavityTables(doc);
-  const busy = occupant(rowOf(tables, target), kept) ?? pointedAt(tables, target, kept);
+  const busy = occupant(rowOf(tables, target, kept), kept) ?? pointedAt(tables, target, kept);
   if (busy) return { ok: false, reason: "occupied", other: busy };
 
-  const fk = rowOf(tables, kept);
+  const fk = rowOf(tables, kept, old);
   // with no row on the end that stays, the wire has to be kept on the new end
   if (!fk && !hasTable(tables, target)) return { ok: false, reason: "no-table" };
 
-  const fo = rowOf(tables, old);
+  const fo = rowOf(tables, old, kept);
   const props = wireDetails(tables, kept, old);
   const unit = wireUnitOf(doc);
 
@@ -472,7 +483,7 @@ export function moveWireEnd(
     for (const prop of PROPS) fill(fk, prop, props[prop], unit);
     autoLinkRow(doc, fk.ct.table.id, fk.index);
     // the far end fills in by linking, which leaves a dash where one was typed
-    const far = rowOf(cavityTables(doc), target);
+    const far = rowOf(cavityTables(doc), target, kept);
     if (far) for (const prop of PROPS) fill(far, prop, props[prop], unit);
   } else {
     const row = rowOrNew(tables, target);
@@ -511,7 +522,7 @@ export function connectViaSplice(
   if (target.connector === kept.connector) return { ok: false, reason: "same-connector" };
 
   const tables = cavityTables(doc);
-  const fk = rowOf(tables, kept);
+  const fk = rowOf(tables, kept, old);
   const ft = rowOf(tables, target);
   if (!fk || !ft) return { ok: false, reason: "no-table" };
   // the cavity that stays has its wire only when that wire is the one being moved
@@ -519,7 +530,7 @@ export function connectViaSplice(
     destText(ft) || (op.kind === "new" ? destText(fk) : "") || (pointedAt(tables, target, kept) ?? "");
   if (taken) return { ok: false, reason: "occupied", other: taken };
 
-  const fo = old ? rowOf(tables, old) : null;
+  const fo = old ? rowOf(tables, old, kept) : null;
   const { name: splice, split } = addSpliceBetween(doc, kept.connector, target.connector);
   if (fo) clearEnd(fo);
   writeEnd(fk, { connector: splice });

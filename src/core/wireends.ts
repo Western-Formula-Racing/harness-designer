@@ -1,6 +1,7 @@
 import { cell, isAutoLinkEnabled, ownerName, tableColumns } from "./doc";
 import { isGroundColor, wireColorKey } from "./colors";
 import { exemptColorKeys } from "./exempt";
+import { rowNet } from "./netgraph";
 import { endpointConnector } from "./routing";
 import type { HarnessDoc, Table } from "./types";
 
@@ -19,6 +20,9 @@ import type { HarnessDoc, Table } from "./types";
  *
  * Plain black is ground, which by nature is bridged across as many connectors
  * as needed, and the drawing can name more colours to leave out the same way.
+ *
+ * A wire on a net takes no part in this: its colour is the net's, and whether
+ * it goes where it should is asked of the net.
  *
  * Tables with tracking disabled are left out of the count: they are isolated
  * notes and do not describe the real harness.
@@ -57,17 +61,27 @@ interface Occurrence {
 }
 
 /** Tables that really describe a coloured pin-out; the wire list stays out. */
-function colorTables(
-  doc: HarnessDoc,
-): { table: Table; owner: string; colorCol: number; destCol: number | undefined }[] {
-  const out: { table: Table; owner: string; colorCol: number; destCol: number | undefined }[] = [];
+function colorTables(doc: HarnessDoc): {
+  table: Table;
+  owner: string;
+  colorCol: number;
+  destCol: number | undefined;
+  netCol: number | undefined;
+}[] {
+  const out: {
+    table: Table;
+    owner: string;
+    colorCol: number;
+    destCol: number | undefined;
+    netCol: number | undefined;
+  }[] = [];
   for (const table of doc.tables) {
     if (table.kind !== "table" || !isAutoLinkEnabled(table)) continue;
     const cols = tableColumns(table);
     if (cols.color === undefined || cols.cavity === undefined) continue;
     const owner = ownerName(doc, table);
     if (!owner) continue;
-    out.push({ table, owner, colorCol: cols.color, destCol: cols.dest });
+    out.push({ table, owner, colorCol: cols.color, destCol: cols.dest, netCol: cols.net });
   }
   return out;
 }
@@ -92,10 +106,12 @@ export function checkWireEnds(doc: HarnessDoc): WireEndsReport {
   const exempt = exemptColorKeys(doc);
   const splices = spliceNames(doc);
 
-  for (const { table, owner, colorCol, destCol } of colorTables(doc)) {
+  for (const { table, owner, colorCol, destCol, netCol } of colorTables(doc)) {
     table.rows.forEach((row, rowIndex) => {
       const value = cell(row, colorCol);
       if (!value || isGroundColor(value)) return;
+      // a wire on a net is checked by its net, which may go to any number of connectors
+      if (rowNet(row, netCol)) return;
       const key = wireColorKey(value);
       if (!key) return; // text that is not a colour takes no part in the rule
       if (exempt.has(key)) return;

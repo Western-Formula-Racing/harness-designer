@@ -51,13 +51,16 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
         color: cell(row, cols.color),
         section: sizeForCell(cell(row, cols.section), fromUnit, listHeading),
       };
+      const net = cell(row, cols.net);
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
           if (blank(first[prop]) && !blank(props[prop])) first[prop] = props[prop];
+        if (!first.net && !blank(net)) first.net = net;
         continue;
       }
-      const wire = { index: rows.length + 1, from, to: dest, ...props };
+      const wire: WireRow = { index: rows.length + 1, from, to: dest, ...props };
+      if (!blank(net)) wire.net = net;
       seen.set(key, wire);
       rows.push(wire);
     }

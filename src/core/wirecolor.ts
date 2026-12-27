@@ -1,4 +1,4 @@
-import { DEST_RE, cavityTables, cell } from "./doc";
+import { DEST_RE, cavityTables, cell, rowTowards } from "./doc";
 import type { HarnessDoc } from "./types";
 
 /**
@@ -22,9 +22,15 @@ export function setWireColor(doc: HarnessDoc, ends: readonly string[], color: st
     const owner = match?.[1];
     const cavity = match?.[2];
     if (!owner || !cavity) continue;
-    for (const { table, cols, owner: tableOwner } of tables) {
+    for (const ct of tables) {
+      const { table, cols, owner: tableOwner } = ct;
       if (tableOwner !== owner || cols.color === undefined) continue;
-      const row = table.rows.find((r) => cell(r, cols.cavity) === cavity);
+      // a cavity with two wires has two rows: the other end says which of them this is
+      const other = DEST_RE.exec(ends.find((e) => e !== end)?.trim() ?? "");
+      const row =
+        other?.[1] && other[2]
+          ? rowTowards(ct, cavity, { connector: other[1], cavity: other[2] })
+          : table.rows.find((r) => cell(r, cols.cavity) === cavity);
       if (!row) continue;
       while (row.length <= cols.color) row.push("");
       row[cols.color] = color;

@@ -193,6 +193,10 @@ export interface Net {
   /** colour as a cell writes it; empty when none has been picked */
   color: string;
   join: NetJoin;
+  /** the pin separate wires start from, `C1.3`; only read when `join` is "separate" */
+  from?: string;
+  /** connectors in the order a daisy chain visits them; those left out follow at the end */
+  order?: string[];
 }
 
 /** What a new wire starts with; filled into what is empty, never over what is written. */
@@ -253,6 +257,8 @@ export interface WireRow {
   func: string;
   color: string;
   section: string;
+  /** the net the wire is on, when either end names one */
+  net?: string;
   /**
    * Cut length in millimetres, summed over the branches the wire runs through.
    * Absent when the route is unknown or any branch on the way carries no

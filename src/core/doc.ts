@@ -3,7 +3,7 @@ import type { DocMeta, HarnessDoc, HNode, Inline, Point, Segment, Table } from "
 import { CATALOG_KINDS, catalogWidth, syncCatalogs } from "./catalog";
 import { normalizeDefaults } from "./defaults";
 import { normalizeExemptColors } from "./exempt";
-import { normalizeNets } from "./nets";
+import { normalizeNets, syncNets } from "./nets";
 import { seedIds, uid } from "./ids";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
@@ -209,6 +209,7 @@ export function normalizeDoc(input: unknown): HarnessDoc {
 
   doc.version = DOC_VERSION;
   normalizeConnectors(doc);
+  syncNets(doc);
   syncCatalogs(doc);
   seedIds(doc.nodes.length + doc.segments.length + doc.inlines.length + doc.tables.length);
   return doc;
@@ -541,6 +542,8 @@ export interface TableColumns {
   termination?: number;
   /** the wire's insulation type, e.g. GXL or TXL; only an explicit Wire type heading counts */
   type?: number;
+  /** the net the pin is on; only an explicit Net heading counts */
+  net?: number;
 }
 
 /**
@@ -565,6 +568,7 @@ export function tableColumns(t: Table): TableColumns {
     if (idx.func === undefined && /(funzione|function|circuito|circuit|signal)/.test(s)) idx.func = i;
     if (idx.termination === undefined && /^(terminazione|termination)$/.test(s)) idx.termination = i;
     if (idx.type === undefined && /^(wire[ -]?type|tipo( di)? filo)$/.test(s)) idx.type = i;
+    if (idx.net === undefined && /^(net|rete)$/.test(s)) idx.net = i;
   });
 
   if (idx.cavity === undefined) {
@@ -615,6 +619,29 @@ export function writeDest(row: string[], cols: TableColumns, dest: Destination):
   } else {
     row[cols.dest] = `${dest.connector}.${dest.cavity}`;
   }
+}
+
+/**
+ * The row of a cavity that a wire from `other` belongs in.
+ *
+ * A cavity has one row for each wire crimped into it, so with more than one the
+ * row is the one that already points at `other`, then one still free, and only
+ * then the first, which is the one a cavity with a single row always gives.
+ */
+export function rowTowards(ct: CavityTable, cavity: string, other: Destination): string[] | undefined {
+  const rows = ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === cavity);
+  if (rows.length < 2) return rows[0];
+  const pointsBack = (row: string[]): boolean => {
+    const dest = resolveDest(row, ct.cols);
+    return dest?.connector === other.connector && dest.cavity === other.cavity;
+  };
+  return rows.find(pointsBack) ?? rows.find((r) => isFreeRow(r, ct.cols)) ?? rows[0];
+}
+
+/** A row whose cavity has no wire written in it. */
+export function isFreeRow(row: string[], cols: TableColumns): boolean {
+  const dest = cell(row, cols.dest);
+  return !dest || NOT_CONNECTED_RE.test(dest);
 }
 
 /**
@@ -740,6 +767,12 @@ export function renameNode(doc: HarnessDoc, node: HNode, newName: string): numbe
   if (placed && doc.schematic) {
     delete doc.schematic[old];
     if (name) doc.schematic[name] = placed;
+  }
+
+  // a net remembers connectors by name too: where its wires start, and in what order
+  for (const net of name ? (doc.nets ?? []) : []) {
+    if (net.from?.startsWith(`${old}.`)) net.from = name + net.from.slice(old.length);
+    if (net.order) net.order = net.order.map((c) => (c === old ? name : c));
   }
 
   const linked =

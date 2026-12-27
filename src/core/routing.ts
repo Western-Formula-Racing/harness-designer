@@ -10,7 +10,7 @@
 
 import { parseLengthMm } from "./length";
 import { buildWireList } from "./wirelist";
-import type { HarnessDoc, HNode, WireRow } from "./types";
+import type { HarnessDoc, HNode, Segment, WireRow } from "./types";
 
 /** One wire and the branches it runs through. */
 export interface RoutedWire {
@@ -136,12 +136,31 @@ export function namedNodes(doc: HarnessDoc): Map<string, HNode> {
 export const endpointConnector = (endpoint: string): string =>
   /^\s*([A-Za-z0-9_+-]+)/.exec(endpoint)?.[1] ?? "";
 
+/** A length written as nothing at all: `0`, `0 mm`, `0,0 cm`. */
+const ZERO_RE = /^0+(?:[.,]0+)?\s*[a-z"']*$/i;
+
+/**
+ * Length of one branch in millimetres, or `null` when it is not readable.
+ *
+ * Zero is a length only on the branch of a splice. A splice sits in the bundle
+ * and is drawn beside it to be seen, so no wire is cut for the bit that shows
+ * it; anywhere else a branch of no length is a field nobody has filled in yet.
+ */
+export function branchLengthMm(doc: HarnessDoc, seg: Segment | undefined): number | null {
+  const mm = parseLengthMm(seg?.len);
+  if (mm !== null || !seg || !ZERO_RE.test(seg.len.trim())) return mm;
+  const atSplice = doc.nodes.some(
+    (n) => (n.id === seg.a || n.id === seg.b) && n.kind === "connector" && n.style === "splice",
+  );
+  return atSplice ? 0 : null;
+}
+
 /** Sum of the branch lengths along a path, or `null` if any of them is unreadable. */
 export function pathLengthMm(doc: HarnessDoc, path: readonly string[]): number | null {
   let total = 0;
   for (const id of path) {
     const seg = doc.segments.find((s) => s.id === id);
-    const mm = parseLengthMm(seg?.len);
+    const mm = branchLengthMm(doc, seg);
     if (mm === null) return null;
     total += mm;
   }

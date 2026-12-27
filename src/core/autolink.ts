@@ -6,6 +6,7 @@ import {
   cell,
   isAutoLinkEnabled,
   resolveDest,
+  rowTowards,
   tableColumns,
   writeDest,
 } from "./doc";
@@ -161,7 +162,7 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
   if (!isAutoLinkEnabled(target.table)) return { status: "target-disabled", from, to };
 
   let created = false;
-  let targetRow = target.table.rows.find((r) => cell(r, target.cols.cavity) === dest.cavity);
+  let targetRow = rowTowards(target, dest.cavity, { connector: source.owner, cavity });
   if (!targetRow) {
     targetRow = insertCavityRow(target, dest.cavity);
     created = true;
@@ -248,7 +249,9 @@ export function applyBirthDefaults(doc: HarnessDoc, tableId: string, rowIndex: n
   if (!source || !row) return;
   const dest = resolveDest(row, source.cols);
   const target = dest ? tables.find((c) => c.owner === dest.connector) : undefined;
-  const farRow = dest && target?.table.rows.find((r) => cell(r, target.cols.cavity) === dest.cavity);
+  const cavity = cell(row, source.cols.cavity);
+  const farRow =
+    dest && target ? rowTowards(target, dest.cavity, { connector: source.owner, cavity }) : undefined;
   applyWireDefaults(
     { row, cols: source.cols, head: source.table.head },
     target && farRow ? { row: farRow, cols: target.cols, head: target.table.head } : null,
