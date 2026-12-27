@@ -139,7 +139,7 @@ function coveringOf(doc, segment, t) {
 function isSpliceStub(doc, segment) {
   if (!/^0+(?:[.,]0+)?\s*[a-z"']*$/i.test(String(segment.len).trim())) return false;
   return doc.nodes.some(
-    (n) => (n.id === segment.a || n.id === segment.b) && n.kind === "connector" && n.style === "splice",
+    (n) => (n.id === segment.a || n.id === segment.b) && n.style === "splice" && n.name.trim() !== "",
   );
 }
 

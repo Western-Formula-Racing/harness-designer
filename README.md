@@ -121,7 +121,10 @@ with whatever names and colours you give it.
 - **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
   net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
 - **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
-- **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined.
+- **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. Colours
+  you changed by hand stay. If any pin cannot be wired, nothing changes and the message names that pin.
+- **A drawing that already has a Net column** is left as it is until you ask: open **Nets** and press _Use these
+  nets_. Importing a CSV with a Net column does it for you.
 - **Check** reports nets wired together, nets not fully connected, and colours that differ.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
@@ -138,8 +141,8 @@ the drawing about its size. In the Scale panel, set how many millimetres one squ
   do not close. The check reports loops too.
 - A **scale bar** is drawn on the sheet, and in exports and prints. Print still fits the drawing to one page, so
   measure against the bar and not at 1:1.
-- Lengths and cut lengths are never changed by the scale. If tables end up on top of the bundle, drag them, or use
-  _Separate overlapping objects_ in the right-click menu.
+- Lengths and cut lengths are never changed by the scale. If a table ends up on top of the bundle, drag
+  it clear. _Separate overlapping objects_ in the right-click menu only moves tables off each other.
 
 ## Plugins
 

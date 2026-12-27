@@ -37,20 +37,26 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/core/`: modello e logica, senza DOM
 
-| File           | Contenuto                                                                                                                                                                                                                                               |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `types.ts`     | Il modello dati: `HarnessDoc`, `HNode`, `Segment`, `Inline`, `Table`, `DocMeta`, `Selection`, `Issue`, `WireRow` e `DOC_VERSION`                                                                                                                        |
-| `ids.ts`       | `uid(prefisso)` genera identificativi univoci; `seedIds(n)` riparte oltre il massimo trovato in un documento aperto                                                                                                                                     |
-| `geometry.ts`  | Passo della griglia, `clamp`/`snapTo`, distanze, punto lungo un segmento, proiezione parametrica, angoli sempre leggibili, unione di riquadri                                                                                                           |
-| `colors.ts`    | Dai nomi colore italiani e inglesi (e dai `#hex`) ai campioni a fasce dei fili bicolore; i plugin registrano nomi nuovi                                                                                                                                 |
-| `doc.ts`       | Costruzione, **normalizzazione** e interrogazione del documento: creazione di nodi e rami, divisione di un ramo, rinomina propagata alle tabelle, riconoscimento delle colonne e delle tabelle cavità, eliminazione con le sue conseguenze              |
-| `catalog.ts`   | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
-| `store.ts`     | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
-| `validate.ts`  | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
-| `wirelist.ts`  | Distinta fili ricavata dalle tabelle cavità (le coppie speculari contano una volta sola), esportazione e lettura CSV                                                                                                                                    |
-| `factories.ts` | Tabelle predefinite già intestate nella lingua attiva: cavità, note, revisioni, cartiglio                                                                                                                                                               |
-| `sample.ts`    | Il documento di esempio caricato al primo avvio                                                                                                                                                                                                         |
-| `schematic.ts` | La vista schema ricavata dal documento: un riquadro per connettore con le sue cavità, un filo per riga di distinta, disposizione a colonne che riduce gli incroci, percorso squadrato di ogni filo e corrispondenze fra le due viste                    |
+| File            | Contenuto                                                                                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.ts`      | Il modello dati: `HarnessDoc`, `HNode`, `Segment`, `Inline`, `Table`, `DocMeta`, `Selection`, `Issue`, `WireRow` e `DOC_VERSION`                                                                                                                        |
+| `ids.ts`        | `uid(prefisso)` genera identificativi univoci; `seedIds(n)` riparte oltre il massimo trovato in un documento aperto                                                                                                                                     |
+| `geometry.ts`   | Passo della griglia, `clamp`/`snapTo`, distanze, punto lungo un segmento, proiezione parametrica, angoli sempre leggibili, unione di riquadri                                                                                                           |
+| `colors.ts`     | Dai nomi colore italiani e inglesi (e dai `#hex`) ai campioni a fasce dei fili bicolore; i plugin registrano nomi nuovi                                                                                                                                 |
+| `doc.ts`        | Costruzione, **normalizzazione** e interrogazione del documento: creazione di nodi e rami, divisione di un ramo, rinomina propagata alle tabelle, riconoscimento delle colonne e delle tabelle cavità, eliminazione con le sue conseguenze              |
+| `catalog.ts`    | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
+| `nets.ts`       | Le **reti**: elenco, assegnazione dei pin, colori e colori diversi dalla rete, `syncNets` che dopo ogni modifica riempie le celle vuote                                                                                                                 |
+| `netgraph.ts`   | Che cosa è un solo punto elettrico: pin uniti da fili, giunzioni, capocorda e connettori accoppiati                                                                                                                                                     |
+| `netconnect.ts` | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
+| `netview.ts`    | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
+| `scale.ts`      | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
+| `settle.ts`     | `syncDerived`: ciò che si ricalcola dopo ogni modifica, in un posto solo e in un ordine solo                                                                                                                                                            |
+| `store.ts`      | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
+| `validate.ts`   | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
+| `wirelist.ts`   | Distinta fili ricavata dalle tabelle cavità (le coppie speculari contano una volta sola), esportazione e lettura CSV                                                                                                                                    |
+| `factories.ts`  | Tabelle predefinite già intestate nella lingua attiva: cavità, note, revisioni, cartiglio                                                                                                                                                               |
+| `sample.ts`     | Il documento di esempio caricato al primo avvio                                                                                                                                                                                                         |
+| `schematic.ts`  | La vista schema ricavata dal documento: un riquadro per connettore con le sue cavità, un filo per riga di distinta, disposizione a colonne che riduce gli incroci, percorso squadrato di ogni filo e corrispondenze fra le due viste                    |
 
 ### `src/render/`: dal documento all'SVG
 
@@ -81,6 +87,10 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `catalog.ts`      | Scegliere un alloggiamento o un terminale dalla tabella (con «+ Nuovo»), aggiungerne uno, chiedere prima di eliminarne uno in uso                  |
 | `dialogs.ts`      | Conferme, richieste di testo e avvisi dell'applicazione (mai `alert`/`confirm`/`prompt` nativi)                                                    |
 | `toast.ts`        | Messaggi temporanei in basso                                                                                                                       |
+| `nets.ts`         | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                              |
+| `scale.ts`        | Interruttore e pannello della scala                                                                                                                |
+| `controls.ts`     | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                         |
+| `panel.ts`        | Pannelli flottanti. `followDocument` li ridisegna quando cambia il disegno senza perdere fuoco, clic e testo                                       |
 | `pluginsPanel.ts` | Elenco dei plugin installati con installazione, attivazione e rimozione                                                                            |
 
 ### `src/io/`: mondo esterno
@@ -132,6 +142,7 @@ store.edit(doc => { … })            ← unica porta d'ingresso alle modifiche
       │  1. fotografa il documento (JSON)
       │  2. applica la mutazione
       │  3. normalizeConnectors(doc) ripristina le invarianti
+      │     syncDerived(doc) allinea ciò che ne dipende: reti, scala, cataloghi
       │  4. se nulla è cambiato, si ferma qui e restituisce false
       │  5. impila lo stato precedente per l'annullamento
       │  6. persister → salvataggio automatico in localStorage
@@ -165,6 +176,8 @@ doc = {
   segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node? }],
+  nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
+  scale?:   { on, mmPerSquare },
 }
 ```
 
@@ -181,6 +194,8 @@ Invarianti garantite da `normalizeDoc()` all'apertura e da `normalizeConnectors(
 Grazie a queste garanzie il resto del programma **non si difende**: il renderer non controlla se un segmento ha i suoi nodi, perché non può non averli. La barriera è una sola, all'ingresso.
 
 Convenzioni sui dati, non imposte dal tipo ma usate dalle funzioni: la colonna **Verso** contiene valori `NOME.cavità` (es. `C13.4`), che alimentano verifica e distinta fili; i campi `refs` contengono riferimenti alle note in forma `[1, 5]`; `len` e le celle delle tabelle sono **testo libero** (l'utente scrive `12 ft` o `30 cm` come preferisce).
+
+Le **reti** stanno in due posti con ruoli diversi: `nets` dice come si chiamano e di che colore sono, la colonna **Rete** delle tabelle cavità dice quali pin ne fanno parte, ed è lei la fonte. Un colore diverso da quello della rete non è un dato a parte: è una cella che dice altro (`isOverride`). Finché `nets` non c'è, una colonna chiamata Rete resta testo qualunque, e un disegno vecchio non cambia.
 
 ### Retrocompatibilità
 

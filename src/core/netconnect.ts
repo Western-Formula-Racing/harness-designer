@@ -9,14 +9,21 @@
  * and never done unasked.
  */
 import { applyBirthDefaults, autoLinkRow } from "./autolink";
+import { wireColorKey } from "./colors";
 import {
+  DEST_RE,
   cell,
+  cloneDoc,
   connectNodes,
   deleteEntity,
+  destLabel,
   findSegment,
+  isBlankCell,
   isFreeRow,
-  nextName,
+  nextSpliceName,
+  nodeDegree,
   segmentPath,
+  setCell,
   segmentsOf,
   splitSegment,
 } from "./doc";
@@ -25,9 +32,10 @@ import { uid } from "./ids";
 import { parseLengthMm } from "./length";
 import { buildNetGraph, netIslands, netKey, physicalRegions, pinsOnNet, rowNet, rowTarget } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
-import { findNet, joinedInside, sourceConnector, syncNets } from "./nets";
+import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
 import { namedNodes } from "./routing";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
+import { columnUnit, sameSize, wireUnitOf } from "./wiresize";
 
 export interface ConnectResult {
   /** wires made */
@@ -40,9 +48,27 @@ export interface ConnectResult {
   split: string[];
   /** groups of pins still not joined to each other; one or none means the net is wired */
   left: number;
-  /** true when what is left can only be joined by wiring the net afresh */
+  /** true when what is left cannot be joined without touching the wires there are */
   blocked: boolean;
+  /** pins whose wires leave no room to add to, when blocked */
+  stuck: string[];
+  /** pins left out because their name cannot be written as a destination */
+  unwritable: string[];
+  /** new wires whose two ends give a different size or type, as `A.1 / B.1` */
+  differ: string[];
 }
+
+const nothing = (): ConnectResult => ({
+  added: 0,
+  removed: 0,
+  splices: [],
+  split: [],
+  left: 0,
+  blocked: false,
+  stuck: [],
+  unwritable: [],
+  differ: [],
+});
 
 interface Island {
   pins: NetPin[];
@@ -69,8 +95,40 @@ function secondRow(pin: NetPin): string[] {
   return row;
 }
 
+/** Whether two pins describe the wire between them in ways that cannot both be right. */
+function disagree(doc: HarnessDoc, a: NetPin, b: NetPin): boolean {
+  const unit = wireUnitOf(doc);
+  const rowA = a.rows.find((r) => destLabel(r, a.ct.cols) === b.id);
+  const rowB = b.rows.find((r) => destLabel(r, b.ct.cols) === a.id);
+  const read = (pin: NetPin, row: string[] | undefined, col: "section" | "type"): string => {
+    const value = cell(row, pin.ct.cols[col]);
+    return isBlankCell(value) ? "" : value;
+  };
+  const unitOf = (pin: NetPin) => columnUnit(pin.ct.table.head?.[pin.ct.cols.section ?? -1], unit);
+  const [sizeA, sizeB] = [read(a, rowA, "section"), read(b, rowB, "section")];
+  if (sizeA && sizeB && !sameSize(sizeA, unitOf(a), sizeB, unitOf(b))) return true;
+  const [typeA, typeB] = [read(a, rowA, "type"), read(b, rowB, "type")];
+  return !!typeA && !!typeB && typeA.toLowerCase() !== typeB.toLowerCase();
+}
+
+/**
+ * One wire has one colour. Two pins of a net can come to it with different ones
+ * when either had been given a colour of its own, and that is the one kept.
+ */
+function oneColor(doc: HarnessDoc, a: NetPin, b: NetPin): void {
+  const rowA = a.rows.find((r) => destLabel(r, a.ct.cols) === b.id);
+  const rowB = b.rows.find((r) => destLabel(r, b.ct.cols) === a.id);
+  const [colA, colB] = [a.ct.cols.color, b.ct.cols.color];
+  if (!rowA || !rowB || colA === undefined || colB === undefined) return;
+  const [colorA, colorB] = [cell(rowA, colA), cell(rowB, colB)];
+  if (isBlankCell(colorA) || isBlankCell(colorB) || wireColorKey(colorA) === wireColorKey(colorB)) return;
+  const net = findNet(doc, rowNet(rowA, a.ct.cols.net));
+  if (isOverride(net, colorA)) setCell(rowB, colB, colorA);
+  else setCell(rowA, colA, colorB);
+}
+
 /** Writes a wire from a pin to another pin or to a splice, at both ends. */
-function addWire(doc: HarnessDoc, from: NetPin, to: NetPin | string): void {
+function addWire(doc: HarnessDoc, from: NetPin, to: NetPin | string, result: ConnectResult): void {
   const row = freeRow(from) ?? secondRow(from);
   const { cols, table } = from.ct;
   if (typeof to === "string") {
@@ -86,6 +144,9 @@ function addWire(doc: HarnessDoc, from: NetPin, to: NetPin | string): void {
   const index = table.rows.indexOf(row);
   autoLinkRow(doc, table.id, index);
   applyBirthDefaults(doc, table.id, index);
+  if (typeof to !== "string") oneColor(doc, from, to);
+  result.added++;
+  if (typeof to !== "string" && disagree(doc, from, to)) result.differ.push(`${from.id} / ${to.id}`);
 }
 
 /* ---------------- where a splice goes ---------------- */
@@ -120,30 +181,35 @@ export function halfLength(len: string): string {
 /** How far off the bundle a new splice is drawn. */
 const SPLICE_OFF = 60;
 
-/** The clearest of the places round a node: the one farthest from the nodes and branches already there. */
+/** Room a splice needs round it to be read: its symbol and its name. */
+const SPLICE_ROOM = 34;
+
+/**
+ * A clear place for a splice round a node: close to it if there is one, and
+ * farther out when the splices of other nets have taken those.
+ */
 function clearSpot(doc: HarnessDoc, at: Point): Point {
   let best = { x: at.x, y: at.y + SPLICE_OFF };
   let room = -1;
-  for (const [ux, uy] of [
-    [0, 1],
-    [0, -1],
-    [1, 0],
-    [-1, 0],
-    [0.7, 0.7],
-    [-0.7, 0.7],
-    [0.7, -0.7],
-    [-0.7, -0.7],
-  ] as const) {
-    const spot = { x: at.x + ux * SPLICE_OFF, y: at.y + uy * SPLICE_OFF };
-    let near = Infinity;
-    for (const n of doc.nodes) near = Math.min(near, dist(n, spot));
-    for (const s of doc.segments) {
-      const path = segmentPath(doc, s) ?? [];
-      for (let i = 1; i < path.length; i++) near = Math.min(near, toLine(spot, path[i - 1]!, path[i]!));
-    }
-    if (near > room + 0.5) {
-      room = near;
-      best = spot;
+  for (let ring = 1; ring <= 5 && room < SPLICE_ROOM; ring++) {
+    const spots = 8 * ring;
+    for (let i = 0; i < spots; i++) {
+      // straight down first, then up, then the ways between
+      const turn = Math.PI / 2 + (i % 2 ? 1 : 0) * Math.PI + (Math.floor(i / 2) * 2 * Math.PI) / spots;
+      const spot = {
+        x: Math.round(at.x + Math.cos(turn) * SPLICE_OFF * ring),
+        y: Math.round(at.y + Math.sin(turn) * SPLICE_OFF * ring),
+      };
+      let near = Infinity;
+      for (const n of doc.nodes) near = Math.min(near, dist(n, spot));
+      for (const s of doc.segments) {
+        const path = segmentPath(doc, s) ?? [];
+        for (let k = 1; k < path.length; k++) near = Math.min(near, toLine(spot, path[k - 1]!, path[k]!));
+      }
+      if (near > room + 0.5) {
+        room = near;
+        best = spot;
+      }
     }
   }
   return best;
@@ -196,7 +262,7 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: st
     }
   }
 
-  const name = nextName(doc, "S");
+  const name = nextSpliceName(doc);
   const at = anchor ?? ends[0] ?? { x: 0, y: 0 };
   const node: HNode = {
     id: uid("n"),
@@ -231,21 +297,31 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
   for (const id of onNet) {
     const pin = graph.pins.get(id)!;
     const { cols, table } = pin.ct;
+    const emptied = new Set<string[]>();
     for (const row of pin.rows) {
-      const to = rowTarget(row, pin.ct, graph.hubs, (p) => graph.pins.has(p));
-      if (!to || netKey(rowNet(row, cols.net)) !== key) continue;
-      if (graph.hubs.has(to)) {
+      if (netKey(rowNet(row, cols.net)) !== key) continue;
+      // the name of a splice deleted from the sheet stays written, and goes nowhere
+      const written = destLabel(row, cols);
+      const lost = /^S\d+$/i.test(written) && !styles.has(written);
+      const to = lost ? written : rowTarget(row, pin.ct, graph.hubs, (p) => graph.pins.has(p));
+      if (!to) continue;
+      if (!lost && graph.hubs.has(to)) {
         if (styles.get(to) !== "splice") continue;
         splices.add(to);
-      } else if (!onNet.has(to)) continue;
+      } else if (!lost && !onNet.has(to)) continue;
       gone.add([id, to].sort().join("|"));
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
+      emptied.add(row);
     }
-    // a second row was there for a second wire; with that gone it says nothing more
-    const spare = pin.rows.filter((r) => isFreeRow(r, cols));
-    const drop = spare.length === pin.rows.length ? spare.slice(1) : spare;
-    for (const row of drop) table.rows.splice(table.rows.indexOf(row), 1);
+    // A second row was there for a second wire, and with that gone it goes too,
+    // unless it says something the row that stays does not: a note is not ours to lose.
+    const kept = pin.rows.find((r) => !emptied.has(r)) ?? pin.rows[0]!;
+    for (const row of emptied) {
+      if (row === kept) continue;
+      const adds = row.some((value, i) => !isBlankCell(value) && value.trim() !== cell(kept, i));
+      if (!adds) table.rows.splice(table.rows.indexOf(row), 1);
+    }
   }
   return { removed: gone.size, splices: [...splices] };
 }
@@ -299,6 +375,13 @@ function islandsIn(graph: NetGraph, net: Net, all: readonly NetPin[], region: re
   return islands;
 }
 
+/** Whether any of these has no pin a wire could be added to; which ones goes into the result. */
+function isStuck(islands: readonly Island[], result: ConnectResult): boolean {
+  const full = islands.filter((i) => !freePin(i.pins));
+  result.stuck.push(...full.flatMap((i) => i.pins.map((p) => p.id)));
+  return full.length > 0;
+}
+
 /** Joins the islands of one part of the drawing. Returns false when the wires there leave no room to. */
 function wireRegion(
   doc: HarnessDoc,
@@ -309,7 +392,7 @@ function wireRegion(
 ): boolean {
   const graph = buildNetGraph(doc);
   const all = pinsOnNet(graph, net.name);
-  const here = all.filter((p) => region.includes(p.connector));
+  const here = all.filter((p) => region.includes(p.connector) && DEST_RE.test(p.id));
   const islands = islandsIn(graph, net, all, here);
   if (islands.length < 2) return true;
 
@@ -326,11 +409,8 @@ function wireRegion(
     const starts = here.filter((p) => p.connector === start);
     const chosen = starts.find((p) => p.id === net.from) ?? starts[0]!;
     const order = [chosen, ...starts.filter((p) => p !== chosen)];
-    if (others.some((i) => !freePin(i.pins))) return false;
-    for (const island of others) {
-      addWire(doc, freePin(order) ?? chosen, freePin(island.pins)!);
-      result.added++;
-    }
+    if (isStuck(others, result)) return false;
+    for (const island of others) addWire(doc, freePin(order) ?? chosen, freePin(island.pins)!, result);
     return true;
   }
 
@@ -338,11 +418,10 @@ function wireRegion(
   const hubs = islands.flatMap((i) => i.hubs);
   const hub = hubs.find((h) => styles.get(h) === "splice") ?? hubs[0];
   const loose = islands.filter((i) => !hub || !i.hubs.includes(hub));
-  if (loose.some((i) => !freePin(i.pins))) return false;
+  if (isStuck(loose, result)) return false;
   const pins = loose.map((i) => freePin(i.pins)!);
   if (!hub && pins.length === 2 && pins[0]!.connector !== pins[1]!.connector) {
-    addWire(doc, pins[0]!, pins[1]!);
-    result.added++;
+    addWire(doc, pins[0]!, pins[1]!, result);
     return true;
   }
   let to = hub ?? idle.shift();
@@ -355,10 +434,7 @@ function wireRegion(
     result.splices.push(made.name);
     if (made.split !== undefined) result.split.push(made.split);
   }
-  for (const pin of pins) {
-    addWire(doc, pin, to);
-    result.added++;
-  }
+  for (const pin of pins) addWire(doc, pin, to, result);
   return true;
 }
 
@@ -380,11 +456,16 @@ function wireChain(
     if (a === undefined) continue;
     // a wire that skips a device, or goes to a splice, is not part of a chain in this order
     if (b === undefined) {
-      if (graph.hubs.has(wire.b) && doc.nodes.some((n) => n.name === wire.b && n.style === "splice"))
+      if (graph.hubs.has(wire.b) && doc.nodes.some((n) => n.name === wire.b && n.style === "splice")) {
+        result.stuck.push(wire.a);
         return false;
+      }
       continue;
     }
-    if (Math.abs(place.get(a)! - place.get(b)!) !== 1) return false;
+    if (Math.abs(place.get(a)! - place.get(b)!) !== 1) {
+      result.stuck.push(wire.a, wire.b);
+      return false;
+    }
     linked.add([a, b].sort().join("|"));
   }
   const pinsOf = (connector: string): NetPin[] => here.filter((p) => p.connector === connector);
@@ -394,8 +475,7 @@ function wireChain(
     if (linked.has([a, b].sort().join("|"))) continue;
     const from = pinsOf(a);
     const to = pinsOf(b);
-    addWire(doc, freePin(from) ?? from[from.length - 1]!, freePin(to) ?? to[to.length - 1]!);
-    result.added++;
+    addWire(doc, freePin(from) ?? from[from.length - 1]!, freePin(to) ?? to[to.length - 1]!, result);
   }
   return true;
 }
@@ -409,7 +489,25 @@ function wireChain(
  * inside a store edit.
  */
 export function connectNet(doc: HarnessDoc, name: string, afresh = false): ConnectResult {
-  const result: ConnectResult = { added: 0, removed: 0, splices: [], split: [], left: 0, blocked: false };
+  if (!afresh) return wireNet(doc, name, false);
+  // Taking a working net apart is only worth it if it can be put together
+  // again, so it is tried first: failing half way would leave it unwired.
+  const trial = wireNet(cloneDoc(doc), name, true);
+  if (!trial.blocked) return wireNet(doc, name, true);
+  const { stuck, unwritable } = trial;
+  return { ...nothing(), left: islandsLeft(doc, name), blocked: true, stuck, unwritable };
+}
+
+/** How many groups of pins of a net are not joined to each other. */
+function islandsLeft(doc: HarnessDoc, name: string): number {
+  const graph = buildNetGraph(doc);
+  const pins = pinsOnNet(graph, name);
+  const net = findNet(doc, name);
+  return net ? netIslands(graph, pins, joinedInside(net, pins)).length : 0;
+}
+
+function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult {
+  const result = nothing();
   const net = findNet(doc, name);
   if (!net) return result;
 
@@ -430,16 +528,20 @@ export function connectNet(doc: HarnessDoc, name: string, afresh = false): Conne
   for (const splice of freed) {
     if (spliceInUse(doc, splice)) continue;
     const node = doc.nodes.find((n) => n.name.trim() === splice);
-    if (node) deleteEntity(doc, "node", node.id);
+    if (!node) continue;
+    if (nodeDegree(doc, node.id) < 2) deleteEntity(doc, "node", node.id);
+    else {
+      // the bundle runs on through it: without its wires it is a plain junction
+      node.kind = "junction";
+      node.style = "plug";
+      node.name = "";
+    }
   }
 
   syncNets(doc);
-  const graph = buildNetGraph(doc);
-  const pins = pinsOnNet(graph, name);
-  result.left = netIslands(graph, pins, joinedInside(net, pins)).length;
+  const pins = pinsOnNet(buildNetGraph(doc), name);
+  result.unwritable = pins.filter((p) => !DEST_RE.test(p.id)).map((p) => p.id);
+  result.stuck = [...new Set(result.stuck)];
+  result.left = islandsLeft(doc, name);
   return result;
 }
-
-/** Whether a pin has any wire at all. */
-export const isWired = (pin: NetPin): boolean =>
-  pin.rows.some((r) => !!cell(r, pin.ct.cols.dest) && !isFreeRow(r, pin.ct.cols));

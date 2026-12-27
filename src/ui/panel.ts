@@ -1,4 +1,5 @@
 import { t } from "@/i18n";
+import type { AppContext } from "@/app/context";
 import { icon } from "./icons";
 
 /**
@@ -14,6 +15,9 @@ import { icon } from "./icons";
  * session.
  */
 
+/** Reasons for a change that moves things about and alters nothing a panel shows. */
+const NOTHING_NEW: ReadonlySet<string> = new Set(["view", "selection", "tool", "move", "schematic"]);
+
 interface OpenPanel {
   root: HTMLElement;
   body: HTMLElement;
@@ -22,17 +26,33 @@ interface OpenPanel {
 }
 
 const panels = new Map<string, OpenPanel>();
+/** Panels that belong at the side of the drawing, where there is room for one. */
+const atSide = new Set<string>();
+const titles = new Map<string, string>();
 const positions = new Map<string, { x: number; y: number }>();
 let host: HTMLElement | null = null;
 let offsetSeed = 0;
 
 export function initPanels(container: HTMLElement): void {
   host = container;
+  container.addEventListener(
+    "pointerdown",
+    (ev) => {
+      // a drop-down list is the browser's own, and swallows the release
+      pressed = !(ev.target instanceof Element && ev.target.closest("select"));
+    },
+    true,
+  );
+  window.addEventListener("blur", release);
+  window.addEventListener("pointerup", release, true);
+  window.addEventListener("pointercancel", release, true);
 }
 
 export interface PanelOptions {
   id: string;
   title: string;
+  /** key of the title, for a panel that stays open when the language changes */
+  titleKey?: string;
   /** fills the body; called again on every refresh */
   render: (body: HTMLElement) => void;
   /** preferred width in pixels */
@@ -45,6 +65,11 @@ export interface PanelOptions {
    * at the drawing and so must not sit on top of it.
    */
   dock?: "center" | "top-right";
+  /**
+   * One of the lists kept beside the drawing: opening it closes the others,
+   * which would lie exactly under it, unless they have been moved out of the way.
+   */
+  side?: boolean;
 }
 
 export function isPanelOpen(id: string): boolean {
@@ -65,16 +90,87 @@ export function closeAllPanels(): void {
 
 /** Redraws the contents of the open panels: language change, document edit. */
 export function refreshPanels(): void {
-  for (const [id, panel] of panels) {
-    const render = renderers.get(id);
-    if (!render) continue;
-    panel.body.replaceChildren();
-    try {
-      render(panel.body);
-    } catch (err) {
-      console.error(`[harness] panel "${id}" threw`, err);
-    }
+  for (const id of panels.keys()) refreshPanel(id);
+}
+
+/**
+ * Redraws one panel, and leaves whoever is using it where they were.
+ *
+ * The contents are built again from nothing, so the control in use is thrown
+ * away with the rest: the new one standing in its place is given the focus, and
+ * a field marked `data-keep` gets back what was being typed in it.
+ */
+export function refreshPanel(id: string): void {
+  const panel = panels.get(id);
+  const render = renderers.get(id);
+  if (!panel || !render) return;
+  // Clicking a button right after typing in a field fires the field's change
+  // between the press and the release. Redrawn there and then, the button goes
+  // from under the pointer and the click is lost, so it waits for the release.
+  if (pressed) {
+    waiting.add(id);
+    return;
   }
+  const titleKey = titles.get(id);
+  if (titleKey) panel.title.textContent = t(titleKey);
+
+  const active = document.activeElement;
+  const held = active instanceof HTMLElement && panel.body.contains(active) ? signature(active) : null;
+  const typed = new Map<string, string>();
+  for (const el of panel.body.querySelectorAll<HTMLInputElement>("input[data-keep]"))
+    typed.set(el.id, el.value);
+  const scrolled = panel.body.scrollTop;
+
+  panel.body.replaceChildren();
+  try {
+    render(panel.body);
+  } catch (err) {
+    console.error(`[harness] panel "${id}" threw`, err);
+  }
+
+  for (const el of panel.body.querySelectorAll<HTMLInputElement>("input[data-keep]")) {
+    el.value = typed.get(el.id) ?? "";
+  }
+  panel.body.scrollTop = scrolled;
+  if (held === null) return;
+  for (const el of panel.body.querySelectorAll<HTMLElement>("button, input, select")) {
+    if (signature(el) !== held) continue;
+    el.focus({ preventScroll: true });
+    break;
+  }
+}
+
+/** What a control is, said in a way that is the same for the one that replaces it. */
+function signature(el: HTMLElement): string {
+  const card = el.closest("section[aria-label]")?.getAttribute("aria-label") ?? "";
+  const name = el.id || el.getAttribute("aria-label") || el.closest("label")?.textContent || el.textContent;
+  return [card, el.tagName, name].join("|");
+}
+
+/** A pointer is down on a panel, and the panels that asked to be redrawn meanwhile. */
+let pressed = false;
+const waiting = new Set<string>();
+
+function release(): void {
+  if (!pressed) return;
+  pressed = false;
+  // after the click, which comes right behind the release
+  window.setTimeout(() => {
+    const ids = [...waiting];
+    waiting.clear();
+    for (const id of ids) refreshPanel(id);
+  }, 0);
+}
+
+const following = new Set<string>();
+
+/** Redraws a panel whenever the drawing changes in a way it could show. */
+export function followDocument(app: AppContext, id: string): void {
+  if (following.has(id)) return;
+  following.add(id);
+  app.store.on("doc", ({ reason }) => {
+    if (isPanelOpen(id) && !NOTHING_NEW.has(reason)) refreshPanel(id);
+  });
 }
 
 const renderers = new Map<string, (body: HTMLElement) => void>();
@@ -83,6 +179,13 @@ const renderers = new Map<string, (body: HTMLElement) => void>();
 export function openPanel(options: PanelOptions): void {
   if (!host) return;
   renderers.set(options.id, options.render);
+  if (options.titleKey) titles.set(options.id, options.titleKey);
+  if (options.side) {
+    atSide.add(options.id);
+    for (const other of [...panels.keys()]) {
+      if (other !== options.id && atSide.has(other) && !positions.has(other)) closePanel(other);
+    }
+  }
 
   const existing = panels.get(options.id);
   if (existing) {

@@ -109,6 +109,8 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   let wireDrag: WireDrag | null = null;
   let pan: PanState | null = null;
   let lastClick = { time: 0, x: 0, y: 0 };
+  /** a press that puts out the lit net if it turns out to be a click */
+  let putsOut: { pointerId: number; x: number; y: number } | null = null;
 
   const attrOf = (target: EventTarget | null, kind: string): string | null => {
     const el = target instanceof Element ? target.closest(`[data-sch="${kind}"]`) : null;
@@ -130,6 +132,15 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     schematic.focusedWire = id;
     schematic.requestRedraw();
     opts.onFocusChange();
+  };
+
+  /** Lets go of the wire in hand; a lit net only goes out on a click, so it can be panned along. */
+  const letGo = (ev: PointerEvent): void => {
+    if (!schematic.net) {
+      focusWire(null);
+      return;
+    }
+    putsOut = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY };
   };
 
   const releaseCapture = (pointerId: number): void => {
@@ -318,7 +329,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     if (box && ev.button === 0) {
       const selection = selectionForBox(box);
       store.select(selection);
-      focusWire(null);
+      letGo(ev);
       if (second) {
         lastClick.time = 0;
         if (selection) opts.onReveal?.(selection);
@@ -348,7 +359,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
 
     if (ev.button === 0) {
       store.select(null);
-      focusWire(null);
+      letGo(ev);
     }
     pan = { pointerId: ev.pointerId, sx: ev.clientX, sy: ev.clientY, ...startPan(schematic) };
     svg.setPointerCapture(ev.pointerId);
@@ -387,6 +398,14 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const endPointer = (ev: PointerEvent, aborted: boolean): void => {
+    if (putsOut?.pointerId === ev.pointerId) {
+      const from = putsOut;
+      putsOut = null;
+      const still =
+        Math.abs(ev.clientX - from.x) < DRAG_THRESHOLD_PX &&
+        Math.abs(ev.clientY - from.y) < DRAG_THRESHOLD_PX;
+      if (still && !aborted) focusWire(null);
+    }
     if (wireDrag && wireDrag.pointerId === ev.pointerId) {
       const held = wireDrag;
       wireDrag = null;
