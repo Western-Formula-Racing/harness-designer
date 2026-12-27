@@ -944,6 +944,11 @@ export const en = {
     "Double-click the <b>Type</b> line of a cavity table to choose its connector and get its pins. The arrow beside it shows the connector from the wire side: click a pin to find its row and its net.",
 
   /* ---------------- where a wire goes ---------------- */
+  "saves.title": "Save in the saves folder",
+  "saves.name": "Name of the file",
+  "saves.taken": "There is already a {name} in the saves folder. Overwrite it with this drawing?",
+  "saves.open": "Open from the saves folder",
+  "saves.elsewhere": "+ A file from somewhere else…",
   "wireTo.joined": "Joined by branches",
   "wireTo.others": "Elsewhere on the drawing",
   "wireTo.all": "On the drawing",

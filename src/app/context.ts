@@ -222,7 +222,10 @@ export type SidebarSection = (container: HTMLElement, selection: Selection | nul
  * browser's own storage and saving is a download, as it always was.
  */
 export interface FileApi {
-  /** the browser can keep a link to a file (Chromium); elsewhere Save is a download and none of this shows */
+  /**
+   * a file can be written in place: by the browser (Chromium), or in the `saves` folder when the page is run from
+   * the project. Elsewhere Save is a download and none of this shows
+   */
   readonly supported: boolean;
   /** a file on disk is linked to the drawing */
   readonly attached: boolean;

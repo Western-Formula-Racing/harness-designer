@@ -955,6 +955,11 @@ export const it = {
     "Doppio clic sulla riga <b>Tipo</b> di una tabella cavità per scegliere il connettore e averne i pin. La freccia accanto mostra il connettore dal lato fili: un clic su un pin ne trova la riga e la rete.",
 
   /* ---------------- dove va un filo ---------------- */
+  "saves.title": "Salva nella cartella saves",
+  "saves.name": "Nome del file",
+  "saves.taken": "Nella cartella saves c\u2019è già {name}. Sovrascriverlo con questo disegno?",
+  "saves.open": "Apri dalla cartella saves",
+  "saves.elsewhere": "+ Un file da un\u2019altra parte…",
   "wireTo.joined": "Uniti dai rami",
   "wireTo.others": "Altrove nel disegno",
   "wireTo.all": "Nel disegno",

@@ -24,7 +24,8 @@ import { renderReport } from "./ui/report";
 import { renderPluginsPanel } from "./ui/pluginsPanel";
 import { createPluginHost } from "./plugins/host";
 import { builtinExporters } from "./io/exporters";
-import { DOC_KEY, adoptAutosaveFrom, safeGet, safeSet } from "./io/storage";
+import { LINK_KEY, parseLink } from "./io/filelink";
+import { DOC_KEY, adoptAutosaveFrom, safeGet, safeRemove, safeSet } from "./io/storage";
 import { announceDocSaved, watchOtherTabs } from "./io/tabs";
 import { readDocFile } from "./io/file";
 import { createFileSession } from "./io/filesession";
@@ -32,6 +33,7 @@ import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } fro
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
 import { collapse, expand } from "./ui/collapse";
+import { pickFrom } from "./ui/catalog";
 import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
@@ -103,7 +105,30 @@ const file = createFileSession({
   dialogs,
   t,
   openWithoutLink: () => fileInput.click(),
+  linkChanged: () => keepLink(),
+  pickSave: async (names) => {
+    const choice = await pickFrom(app, {
+      title: t("saves.open"),
+      items: names.map((name) => ({ key: name, name: name.replace(/\.json$/i, ""), detail: "" })),
+      current: file.name ?? "",
+      clearable: false,
+      newLabel: t("saves.elsewhere"),
+    });
+    if (choice?.type === "pick") return { name: choice.key };
+    return choice?.type === "new" ? "elsewhere" : null;
+  },
 });
+
+/** which file the drawing left in this browser belonged to, read before anything is saved over it */
+const lastLink = parseLink(safeGet(LINK_KEY));
+
+/** Keeps the link beside the drawing: see filelink.ts for why the two go together. */
+function keepLink(): void {
+  const link = file.link();
+  if (link === undefined) return;
+  if (link) safeSet(LINK_KEY, JSON.stringify(link));
+  else safeRemove(LINK_KEY);
+}
 
 const app: AppContext = {
   store,
@@ -253,6 +278,7 @@ store.setPersister((doc) => {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     const result = safeSet(DOC_KEY, JSON.stringify(doc));
+    keepLink();
     // the other tabs share the same storage, so they have to be told the
     // latest autosave is no longer theirs
     if (result === "ok") announceDocSaved();
@@ -505,6 +531,7 @@ fileInput.addEventListener("change", () => {
       // the fit is the business of the load listener, which knows which of the
       // two views is on screen and can fit one that is not yet
       store.load(parsed, { reason: "open" });
+      file.openedAs(picked.name);
       toast.show(t("toast.opened"));
     })
     .catch((err: unknown) => {
@@ -543,6 +570,7 @@ function initialDoc(): unknown {
 }
 
 store.load(initialDoc(), { reason: "init" });
+void file.restore(lastLink);
 app.refreshUi();
 requestAnimationFrame(fitViewsIfNeeded);
 

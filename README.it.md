@@ -89,7 +89,14 @@ tasto destro.
 
 ### Dove tenere i disegni
 
-Salvali nella cartella `saves`. Git ignora tutto quello che contiene, quindi scaricare una nuova versione non li tocca.
+Salvali nella cartella `saves`. Il primo **Salva** chiede un nome, poi ogni modifica va da sola in quello stesso file,
+anche dopo aver ricaricato la pagina o chiuso il browser.
+
+- **Chrome ed Edge** salvano in qualunque cartella. Riaprendo la pagina il browser può chiedere di nuovo il permesso.
+- **Safari e Firefox** salvano nella cartella `saves`, se il programma è avviato con `npm run dev` o `npm run preview`.
+  Su un sito pubblicato possono solo scaricare una copia.
+
+Git ignora tutto quello che contiene, quindi scaricare una nuova versione non li tocca.
 Sono solo sul tuo computer: tienine una copia altrove.
 
 ### La destinazione di un filo

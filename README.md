@@ -90,7 +90,14 @@ right-click menu.
 
 ### Keeping your drawings
 
-Save them in the `saves` folder. Git ignores everything in it, so pulling a new version never touches them. They are
+Save them in the `saves` folder. The first **Save** asks for a name, and from then on every change goes to that same
+file by itself, also after the page is reloaded or the browser closed.
+
+- **Chrome and Edge** can save to any folder. After reopening the page the browser may ask once more for permission.
+- **Safari and Firefox** save in the `saves` folder, as long as the app is run with `npm run dev` or `npm run preview`.
+  On a published site they can only download a copy.
+
+Git ignores everything in it, so pulling a new version never touches them. They are
 only on your computer, so keep a copy somewhere else.
 
 ### The destination of a wire
