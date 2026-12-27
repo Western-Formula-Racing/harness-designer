@@ -22,26 +22,27 @@ every branch it runs through lit along the harness._
 
 ## What it does
 
-| Feature                     | Description                                                                                                                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Formboard drawing**       | Double-line bundles, junction boots, termination symbols, inline labels for fuses, conduit and tape                                                                                                                       |
-| **Square or free layout**   | Branches held horizontal and vertical with the corner forming itself, or drawn freehand, with bend points wherever the harness turns                                                                                      |
-| **Wires inside the bundle** | Select a branch or a connector and the wires running through it are drawn from the cavity tables, each on its own lane, in its own colour                                                                                 |
-| **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                             |
-| **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                |
-| **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                            |
-| **Housings, terminations**  | Housing and termination tables; a cavity table picks its housing, each cavity its contact, and the counts keep themselves                                                                                                 |
-| **Automatic linking**       | Fill in a destination and the matching cavity at the far end fills itself, colour and section included                                                                                                                    |
-| **Joints**                  | Two connectors mated: the wire ends there and another begins, so the colour may change and the checks allow it                                                                                                            |
-| **Consistency check**       | Mismatched cross-references, missing cavities, one-way links and disagreeing wire properties, each clickable                                                                                                              |
-| **Two-ends rule**           | The same colour across three or more connectors is flagged as the wiring mistake it is. Exempt: the wires of a colour that meet at one splice, black as ground, and the colours the drawing leaves out in the Check panel |
-| **Wire list**               | Generated from the tables, mirrored pairs collapsed, cut lengths summed, exportable as CSV                                                                                                                                |
-| **Bilingual**               | Italian and English, switchable at runtime, colour names included                                                                                                                                                         |
-| **Plugins**                 | Commands, validation rules, exporters, connector symbols and colour names, without recompiling                                                                                                                            |
-| **Command palette**         | `Ctrl+K` for every action and its shortcut                                                                                                                                                                                |
-| **Light and dark**          | The sheet stays light in both, because that is what gets printed                                                                                                                                                          |
-| **Touch ready**             | Pinch, drag and an offcanvas menu on tablets and phones                                                                                                                                                                   |
-| **Single file**             | One HTML file that opens on a double click, with no server at all                                                                                                                                                         |
+| Feature                     | Description                                                                                                                                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Formboard drawing**       | Double-line bundles, junction boots, termination symbols, inline labels for fuses, conduit and tape                                                                                                                                       |
+| **Square or free layout**   | Branches held horizontal and vertical with the corner forming itself, or drawn freehand, with bend points wherever the harness turns                                                                                                      |
+| **Wires inside the bundle** | Select a branch or a connector and the wires running through it are drawn from the cavity tables, each on its own lane, in its own colour                                                                                                 |
+| **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                                             |
+| **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                                |
+| **Nets**                    | Give a net a name and a colour once, and every pin on it takes that colour. Connect a whole net in one press, and light it up in both views                                                                                               |
+| **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                                            |
+| **Housings, terminations**  | Housing and termination tables; a cavity table picks its housing, each cavity its contact, and the counts keep themselves                                                                                                                 |
+| **Automatic linking**       | Fill in a destination and the matching cavity at the far end fills itself, colour and section included                                                                                                                                    |
+| **Joints**                  | Two connectors mated: the wire ends there and another begins, so the colour may change and the checks allow it                                                                                                                            |
+| **Consistency check**       | Mismatched cross-references, missing cavities, one-way links and disagreeing wire properties, each clickable                                                                                                                              |
+| **Two-ends rule**           | The same colour across three or more connectors is flagged as the wiring mistake it is. Exempt: wires on a net, the wires of a colour that meet at one splice, black as ground, and the colours the drawing leaves out in the Check panel |
+| **Wire list**               | Generated from the tables, mirrored pairs collapsed, cut lengths summed, exportable as CSV                                                                                                                                                |
+| **Bilingual**               | Italian and English, switchable at runtime, colour names included                                                                                                                                                                         |
+| **Plugins**                 | Commands, validation rules, exporters, connector symbols and colour names, without recompiling                                                                                                                                            |
+| **Command palette**         | `Ctrl+K` for every action and its shortcut                                                                                                                                                                                                |
+| **Light and dark**          | The sheet stays light in both, because that is what gets printed                                                                                                                                                                          |
+| **Touch ready**             | Pinch, drag and an offcanvas menu on tablets and phones                                                                                                                                                                                   |
+| **Single file**             | One HTML file that opens on a double click, with no server at all                                                                                                                                                                         |
 
 ## Quick start
 
@@ -95,6 +96,35 @@ To = "C3"  +  PIN = "3"    split across two
 
 Fill one end in and the other fills itself. If the target cavity already points somewhere else the
 conflict is reported and nothing is overwritten: silently losing a link is worse than not creating one.
+
+### Nets
+
+A net is a set of pins that are one electrical point: `24V`, `GND`, `CAN_H`. The list belongs to the drawing,
+with whatever names and colours you give it.
+
+1. Press `N` or **Nets** in the bar, type a name and press **Add**. Click the swatch to pick its colour. The
+   first net also adds a **Net** column to every cavity table.
+2. Double-click a cell in the **Net** column and pick the net. The wire takes the net's colour, and so does
+   everything the pin is already wired to, through splices and mated connectors.
+3. Choose how the net is joined and press **Connect**. Only the missing wires are added.
+
+| Joined as          | What Connect makes                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| **Splice**         | One wire for two pins. For three or more, a splice at the best junction, and every wire cut there                  |
+| **Separate wires** | One wire to each pin from the pin you choose, for example a fuse box                                               |
+| **Daisy chain**    | Each connector wired to the next, in the order you set. Use this for CAN, which should not be spliced to one point |
+
+- **Highlight a net**: click its name in a cavity table, one of its wires in the schematic, or **Highlight** in
+  the panel. Everything else dims. A dashed line is a wire still missing. `Esc` or a click on empty space puts
+  it out. The highlight is never exported or printed.
+- **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
+  net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
+- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
+- **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined.
+- **Check** reports nets wired together, nets not fully connected, and colours that differ.
+- **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
+  divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
+  the splice is `0 mm`, because the splice sits in the bundle.
 
 ## Plugins
 

@@ -179,6 +179,9 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
     result = connectNet(doc, name, afresh);
   }, "connect-net");
   app.focusNet(name);
+  // the schematic arranges itself by what is wired to what, so new wires can
+  // move it right out of the window
+  app.schematic.fitView();
   if (result) report(app, name, result);
 }
 

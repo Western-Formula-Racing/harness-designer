@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Nets.** A drawing keeps a list of nets, each with a name and a colour of its own choosing (`N`, or Nets in
+  the bar). A pin is put on one from the Net column of its cavity table, and its wire takes the net's colour,
+  along with everything it is wired to. Changing a net's name or colour changes it everywhere.
+- **Connect a net.** The missing wires are made in one step: at a splice, as separate wires from one pin, or as
+  a daisy chain. Rewire makes them all again, after asking.
+- **Net highlight.** A whole net is lit in both views from its name in a table, one of its wires in the
+  schematic, or the panel, with a dashed line where a wire is missing.
+- **Colours that differ from the net** are marked with a turned corner, and one click puts the net's back.
+- **Two wires in one cavity**, written as two rows, are read as two wires: the check no longer reports a wrong
+  cross-reference, and moving, colouring or deleting one leaves the other alone.
+- The check reports nets wired together, nets not fully wired, and colours that are not the net's.
+- The wire list and its CSV have a Net column at the end when any wire is on a net.
+
+### Changed
+
+- **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
+- New cavity tables have a Net column.
+- The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.
+
 ## [1.4.0]
 
 ### Changed

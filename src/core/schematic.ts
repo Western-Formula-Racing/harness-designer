@@ -248,7 +248,7 @@ function buildBoxes(doc: HarnessDoc): SchemBox[] {
       const func = cell(row, cols.func);
       pins.push({
         cavity,
-        label: func || cell(row, cols.dest),
+        label: func || net || cell(row, cols.dest),
         color: cell(row, cols.color),
         section: cell(row, cols.section),
         net,
