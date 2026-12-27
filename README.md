@@ -151,6 +151,8 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   the shield at each end.
 - **Check** reports wires that go to different places, the wrong number of wires, and shields grounded at neither end
   or at both.
+- **Rewiring a net** takes its wires out of their cables, since they may no longer run between the same connectors. Put
+  them back afterwards.
 - The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
 
 ### Drawing to scale

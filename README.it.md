@@ -148,6 +148,8 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   fare dello schermo a ogni capo.
 - **La verifica** segnala fili che vanno in posti diversi, un numero di fili sbagliato, e schermi a massa a nessun capo
   o a entrambi.
+- **Ricollegare una rete** toglie i suoi fili dai cavi, perché possono non andare più fra gli stessi connettori.
+  Rimettili dopo.
 - La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
 ### Disegno in scala
