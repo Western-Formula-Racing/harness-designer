@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDoc } from "@/core/doc";
 import { connectNet } from "@/core/netconnect";
+import { netsByName } from "@/core/nets";
 import { clearRow, deleteFromSheet } from "@/core/rewire";
 import { syncDerived } from "@/core/settle";
 import type { HarnessDoc } from "@/core/types";
@@ -75,5 +76,18 @@ describe("deleting a splice on the sheet", () => {
     const doc = star({ C1: [{ cav: "1", to: "C2", pin: "1" }], C2: [{ cav: "1", to: "C1", pin: "1" }] });
     deleteFromSheet(doc, "node", "nC2");
     expect(goes(doc, "C1")).toEqual(["C2.1"]);
+  });
+});
+
+describe("the list of nets", () => {
+  it("is by name, whatever the case, with numbers in order, and does not reorder the file", () => {
+    const nets = ["TSSI OK", "APPS 10", "can H", "APPS 2"].map((name) => ({
+      name,
+      color: "",
+      join: "splice",
+    }));
+    const doc = normalizeDoc({ nets });
+    expect(netsByName(doc).map((n) => n.name)).toEqual(["APPS 2", "APPS 10", "can H", "TSSI OK"]);
+    expect(doc.nets!.map((n) => n.name)).toEqual(nets.map((n) => n.name));
   });
 });

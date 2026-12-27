@@ -16,6 +16,7 @@ import {
   NET_JOINS,
   addNet,
   addNetColumn,
+  netsByName,
   adoptNets,
   assignNet,
   deleteNet,
@@ -468,7 +469,7 @@ function render(app: AppContext, body: HTMLElement): void {
     ),
   );
   const graph = buildNetGraph(app.doc);
-  for (const net of app.doc.nets ?? []) {
+  for (const net of netsByName(app.doc)) {
     const state = netState(app.doc, net.name, graph);
     if (state) body.append(renderNet(app, state, graph));
   }

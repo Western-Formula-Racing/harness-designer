@@ -26,7 +26,7 @@ import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
 import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
 import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
-import { netKey, netsAt, rowNet } from "@/core/nets";
+import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
@@ -441,7 +441,7 @@ function openNetMenu(app: AppContext, table: Table, row: number, col: number, re
   const { t } = app;
   openChoiceMenu(app, table, row, col, rect, {
     header: t("menu.netPick"),
-    choices: (app.doc.nets ?? []).map((net) => ({
+    choices: netsByName(app.doc).map((net) => ({
       value: net.name,
       label: net.name,
       ...(net.color ? { note: net.color } : {}),
