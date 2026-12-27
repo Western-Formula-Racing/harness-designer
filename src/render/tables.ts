@@ -80,6 +80,14 @@ export interface FoundMarks {
   current: string | null;
 }
 
+/** What the nets have to say about the rows of a table. */
+export interface NetMarks {
+  /** rows whose colour is not the one of their net */
+  overrides?: ReadonlySet<number>;
+  /** rows on the net that is lit */
+  lit?: ReadonlySet<number>;
+}
+
 export function drawTable(
   table: Table,
   meta: DocMeta,
@@ -92,6 +100,7 @@ export function drawTable(
   currentKey?: string,
   /** no connector on the sheet answers to this table */
   orphan = false,
+  nets: NetMarks = {},
 ): void {
   const g = el(
     "g",
@@ -249,6 +258,9 @@ export function drawTable(
     if (inError) {
       el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().errorFill }, g);
     }
+    if (nets.lit?.has(rowIndex)) {
+      el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().selection, "fill-opacity": 0.28 }, g);
+    }
     for (let c = 0; c < widths.length; c++) {
       cellHits.push({ x, y, w: widths[c] ?? MIN_COL, r: rowIndex, c });
       const w = widths[c] ?? MIN_COL;
@@ -280,6 +292,7 @@ export function drawTable(
           },
           g,
         );
+        if (nets.overrides?.has(rowIndex)) overrideMark(x + w, y, g);
         // No name over the swatch. It only ever fitted on single colours, so
         // the column came out half labelled and half not, and the eye read the
         // difference as meaning something it did not.
@@ -373,6 +386,24 @@ export function drawTable(
       g,
     );
   }
+}
+
+/**
+ * The mark of a colour that is not its net's: a corner turned over on the cell,
+ * outlined so that it shows on whatever colour is under it.
+ */
+export function overrideMark(right: number, top: number, parent: Element): void {
+  el(
+    "path",
+    {
+      d: `M${right - 10},${top + 0.5} L${right - 0.5},${top + 0.5} L${right - 0.5},${top + 10} Z`,
+      fill: palette().foundFill,
+      stroke: palette().foundEdge,
+      "stroke-width": 1,
+      "pointer-events": "none",
+    },
+    parent,
+  );
 }
 
 /** Conventional row indices used by the hit areas: title and headers. */

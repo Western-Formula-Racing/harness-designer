@@ -60,7 +60,7 @@ describe("nets in the drawing", () => {
   });
 
   it("leaves a drawing with no Net column exactly as it was", () => {
-    const doc = sampleDoc(t as never);
+    const doc = sampleDoc(t);
     const before = JSON.stringify(normalizeDoc(doc));
     const again = normalizeDoc(JSON.parse(before));
     syncNets(again);

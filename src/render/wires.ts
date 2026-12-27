@@ -116,9 +116,15 @@ function outOfSight(
   return x1 < v.x - pad || x0 > v.x + v.w + pad || y1 < v.y - pad || y0 > v.y + v.h + pad;
 }
 
+/** Wires asked for one by one, by the two endpoints the wire list gives them: `A.1 B.2`. */
+export interface WireSet {
+  wires: ReadonlySet<string>;
+}
+
 /** The wires a selection is asking about, or an empty list when it asks about nothing. */
-function wiresFor(doc: HarnessDoc, sel: Selection | null, routes: RoutedWire[]): RoutedWire[] {
+function wiresFor(doc: HarnessDoc, sel: Selection | WireSet | null, routes: RoutedWire[]): RoutedWire[] {
   if (!sel) return [];
+  if ("wires" in sel) return routes.filter(({ wire }) => sel.wires.has(`${wire.from} ${wire.to}`));
 
   if (sel.type === "segment") {
     return routes.filter((r) => r.path.includes(sel.id));
@@ -825,7 +831,7 @@ export function filletedPath(points: readonly Point[], radius: number): string {
  */
 export function drawWirePreview(
   doc: HarnessDoc,
-  sel: Selection | null,
+  sel: Selection | WireSet | null,
   parent: SVGGElement,
   sight: Sight | null = null,
 ): number {

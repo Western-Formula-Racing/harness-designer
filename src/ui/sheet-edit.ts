@@ -9,6 +9,7 @@ import {
   isAutoLinkEnabled,
   isCavityTable,
   nodeForTable,
+  ownerName,
   renameNode,
   segmentEnds,
   tableColumns,
@@ -20,7 +21,9 @@ import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
 import { HEAD_ROW, ROW_H, TITLE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
 import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
+import { netKey, netsAt, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
+import { assignNetTo, assignNewNet } from "./nets";
 import { WIRE_TYPES } from "@/core/wiretype";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
@@ -136,6 +139,11 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     openSizeMenu(app, table, row, col, rect);
     return true;
   }
+  // the net is picked from the drawing's own list
+  if (row >= 0 && col === columns.net && isCavityTable(table)) {
+    openNetMenu(app, table, row, col, rect);
+    return true;
+  }
   // and so is the wire type
   if (row >= 0 && col === columns.type) {
     openTypeMenu(app, table, row, col, rect);
@@ -214,7 +222,23 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
     app.toast.error(app.t(refused === "taken" ? "toast.titleTaken" : "toast.titleUnlinked", { name: owner }));
     return;
   }
-  if (changed && row >= 0) runAutoLink(app, id, row, !hadWire);
+  if (!changed || row < 0) return;
+  runAutoLink(app, id, row, !hadWire);
+  warnIfNetsJoined(app, id, row);
+}
+
+/** A wire just written may join two nets: said at once, and not only when the drawing is checked. */
+function warnIfNetsJoined(app: AppContext, tableId: string, row: number): void {
+  const table = findTable(app.store.doc, tableId);
+  const cells = table?.rows[row];
+  if (!table || !cells) return;
+  const cols = tableColumns(table);
+  if (!rowNet(cells, cols.net) || cols.cavity === undefined) return;
+  const names = netsAt(
+    app.store.doc,
+    `${ownerName(app.store.doc, table)}.${(cells[cols.cavity] ?? "").trim()}`,
+  );
+  if (names.length > 1) app.toast.error(app.t("toast.netsJoined", { list: names.join(" + ") }));
 }
 
 /** Mutual linking after a row is edited, along with its feedback. */
@@ -299,24 +323,33 @@ function openChoiceMenu(
     choices: readonly Choice[];
     other: string;
     clear: string;
+    /** what picking does, when it is more than writing the cell */
+    pick?: (value: string) => void;
+    /** and the same for the entry that is not on the list */
+    pickOther?: () => void;
     /** whether the cell already holds this choice, when spelling it differently is still the same */
     holds?: (choice: Choice, written: string) => boolean;
   },
 ): void {
   const now = readCell(table, row, col).trim();
   const holds = options.holds ?? ((choice: Choice, written: string): boolean => written === choice.value);
+  const pick = options.pick ?? ((value: string): void => commitCell(app, table.id, row, col, value));
   const items: MenuItem[] = [{ header: options.header }];
   for (const choice of options.choices) {
     items.push({
       label: `${holds(choice, now) ? "● " : "○ "}${choice.label}`,
       ...(choice.note ? { shortcut: choice.note } : {}),
-      run: () => commitCell(app, table.id, row, col, choice.value),
+      run: () => pick(choice.value),
     });
   }
   items.push({ separator: true });
   items.push({
     label: options.other,
     run: () => {
+      if (options.pickOther) {
+        options.pickOther();
+        return;
+      }
       const fresh = findTable(app.store.doc, table.id);
       if (fresh) editCellText(app, fresh, row, col, rect);
     },
@@ -324,7 +357,7 @@ function openChoiceMenu(
   items.push({
     label: options.clear,
     disabled: now === "",
-    run: () => commitCell(app, table.id, row, col, ""),
+    run: () => pick(""),
   });
 
   const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
@@ -347,6 +380,24 @@ function openSizeMenu(app: AppContext, table: Table, row: number, col: number, r
     clear: t("menu.sizeClear"),
     // "2.5 mm²", "0,75" and "18 AWG" are the sizes they say, however they are spelled
     holds: (choice, written) => !!parseSize(written, own) && sameSize(written, own, choice.value, own),
+  });
+}
+
+/** The nets of the drawing, each with its colour, and a way to make another. */
+function openNetMenu(app: AppContext, table: Table, row: number, col: number, rect: Rect): void {
+  const { t } = app;
+  openChoiceMenu(app, table, row, col, rect, {
+    header: t("menu.netPick"),
+    choices: (app.doc.nets ?? []).map((net) => ({
+      value: net.name,
+      label: net.name,
+      ...(net.color ? { note: net.color } : {}),
+    })),
+    other: t("menu.netNew"),
+    clear: t("menu.netClear"),
+    pick: (name) => assignNetTo(app, table.id, row, name),
+    pickOther: () => void assignNewNet(app, table.id, row),
+    holds: (choice, written) => netKey(choice.value) === netKey(written),
   });
 }
 

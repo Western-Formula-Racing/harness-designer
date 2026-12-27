@@ -3,7 +3,8 @@ import "./styles/app.css";
 import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
 import { Store } from "./core/store";
-import { normalizeDoc } from "./core/doc";
+import { findTable, normalizeDoc, tableColumns } from "./core/doc";
+import { rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
 import type { HarnessDoc, Issue, Point, Selection } from "./core/types";
 import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t } from "./i18n";
@@ -31,6 +32,7 @@ import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
+import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
 import { renderPluginGuide } from "./ui/pluginGuide";
 import { initTheme, onThemeChange, resolvedTheme } from "./ui/theme";
@@ -113,6 +115,14 @@ const app: AppContext = {
   exporters: [...builtinExporters()],
   sidebarSections: [] as SidebarSection[],
   version: APP_VERSION,
+  get focusedNet(): string | null {
+    return schematic.net?.name ?? null;
+  },
+  focusNet(name: string | null): void {
+    schematic.focusedWire = null;
+    lightNet(name);
+    syncHighlight();
+  },
   get doc(): HarnessDoc {
     return store.doc;
   },
@@ -275,6 +285,16 @@ const syncHighlight = (): void => {
   renderer.requestRedraw();
 };
 
+/** Lights a net in both views at once, or puts out the one that is lit. */
+const lightNet = (name: string | null): void => {
+  const lit = name ? schematic.netHighlight(name) : null;
+  if (!lit && !schematic.net) return;
+  schematic.net = lit;
+  renderer.net = lit;
+  drawViews();
+  refreshNets();
+};
+
 /** Fits each view the first moment it is both waiting for it and on screen. */
 const fitViewsIfNeeded = (): void => {
   if (boardToFit && showsBoard()) {
@@ -291,7 +311,15 @@ store.on("doc", ({ reason }) => {
   // A redraw is not a rebuild. Panning, picking or changing tool alters nothing
   // the schematic is made of, and rebuilding it would route every wire in the
   // harness again on a frame that only had to move the view.
-  if (reason !== "view" && reason !== "selection" && reason !== "tool") schematic.invalidate();
+  if (reason !== "view" && reason !== "selection" && reason !== "tool") {
+    schematic.invalidate();
+    // what is lit is worked out from the drawing, which has just changed
+    if (schematic.net) {
+      const lit = schematic.netHighlight(schematic.net.name);
+      schematic.net = lit;
+      renderer.net = lit;
+    }
+  }
   drawViews();
   // the check report goes stale the moment the drawing changes
   if (isPanelOpen(PANEL.report)) lastIssues = undefined;
@@ -300,6 +328,8 @@ store.on("load", ({ reason }) => {
   closeInlineEditor();
   schematic.invalidate();
   schematic.focusedWire = null;
+  schematic.net = null;
+  renderer.net = null;
   renderer.highlight = null;
   // a reload is the same drawing, a little different: the view stays where it is
   if (reason !== "reload") {
@@ -312,7 +342,9 @@ store.on("load", ({ reason }) => {
 // picking something on the sheet is a different question from the wire in hand:
 // two answers lit at once in both views would be two, not one
 store.on("selection", ({ selection }) => {
-  if (!selection || !schematic.focusedWire) return;
+  if (!selection) return;
+  if (schematic.net) lightNet(null);
+  if (!schematic.focusedWire) return;
   schematic.focusedWire = null;
   schematic.requestRedraw();
   syncHighlight();
@@ -354,6 +386,14 @@ attachInteraction({
   hint,
   t,
   notify: (message: string) => toast.show(message),
+  // clicking the name of a net in a pin-out lights that net; anywhere else puts it out
+  onPick: (target, ev) => {
+    const hit = target?.type === "table" ? editTargetFrom(ev.target as Element | null) : null;
+    const table = hit ? findTable(store.doc, hit.selection.id) : undefined;
+    const row = hit?.row !== undefined && hit.row >= 0 ? table?.rows[hit.row] : undefined;
+    const col = table ? tableColumns(table).net : undefined;
+    app.focusNet(row && col !== undefined && hit?.col === col ? rowNet(row, col) || null : null);
+  },
   onContextMenu: (target: Selection | null, world_: Point, ev: MouseEvent) => {
     const hit = editTargetFrom(ev.target as Element | null);
     const cell = hit?.row !== undefined && hit.col !== undefined ? { row: hit.row, col: hit.col } : undefined;
@@ -376,7 +416,12 @@ attachSchematicInteraction({
   store,
   schematic,
   svg: schematicSvg,
-  onFocusChange: syncHighlight,
+  // a wire is picked to see where it goes, and on a net that is the whole net
+  onFocusChange: () => {
+    const wire = schematic.model().wires.find((w) => w.id === schematic.focusedWire);
+    lightNet(wire?.net || null);
+    syncHighlight();
+  },
   menuFor: (target) => schematicMenuItems(app, target),
   notify: (message, kind) => (kind === "error" ? toast.error(message) : toast.show(message)),
   askDetails: (conflict) =>

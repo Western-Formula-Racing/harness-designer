@@ -85,6 +85,8 @@ export function attachInteraction(opts: {
   onContextMenu: (target: Selection | null, world: Point, ev: MouseEvent) => void;
   /** double click on the sheet: opens in-place editing for the element hit */
   onEdit?: (ev: MouseEvent) => void;
+  /** something was picked, or the empty sheet was: `null` */
+  onPick?: (target: Selection | null, ev: PointerEvent) => void;
   /** a short message for the person: a drop that could not be nudged clear */
   notify?: (message: string) => void;
 }): () => void {
@@ -348,6 +350,7 @@ export function attachInteraction(opts: {
     const target = selectionFromTarget(ev.target);
     if (!target) {
       store.select(null);
+      opts.onPick?.(null, ev);
       pan = { pointerId: ev.pointerId, sx: ev.clientX, sy: ev.clientY, vx: store.view.x, vy: store.view.y };
       svg.setPointerCapture(ev.pointerId);
       return;
@@ -362,6 +365,7 @@ export function attachInteraction(opts: {
     }
 
     store.select(target);
+    opts.onPick?.(target, ev);
     const base = { pointerId: ev.pointerId, id: target.id, sx: ev.clientX, sy: ev.clientY, live: false };
     if (target.type === "node") {
       const n = findNode(store.doc, target.id);

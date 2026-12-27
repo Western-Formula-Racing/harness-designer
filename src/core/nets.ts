@@ -380,3 +380,11 @@ export function netState(doc: HarnessDoc, name: string, graph = buildNetGraph(do
   }
   return { net, pins, islands: netIslands(graph, pins, joinedInside(net, pins)), overrides };
 }
+
+/** The nets named by a pin and everything it is joined to: more than one is a short. */
+export function netsAt(doc: HarnessDoc, pinId: string): string[] {
+  if (!doc.nets?.length) return [];
+  const graph = buildNetGraph(doc);
+  const root = graph.rootOf(pinId);
+  return netsOf([...graph.pins.values()].filter((p) => graph.rootOf(p.id) === root));
+}

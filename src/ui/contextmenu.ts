@@ -54,6 +54,7 @@ import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
+import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
 import type { AppContext } from "@/app/context";
@@ -135,9 +136,18 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
     return [{ label: t("menu.zoomToFit"), shortcut: "F", run: () => app.schematic.fitView() }];
   }
   const node = target.nodeId ? findNode(app.doc, target.nodeId) : undefined;
+  const net = target.net;
+  const netItems: MenuItem[] = net
+    ? [
+        { header: t("menu.netHeader", { net }) },
+        { label: t("menu.netHighlight"), run: () => app.focusNet(net) },
+        { separator: true },
+      ]
+    : [];
   // a name with no node on the sheet is a splice unless it has a cavity table to be the connector's
   const splice = node ? node.style === "splice" : !target.hasTable;
   return [
+    ...netItems,
     { header: target.name },
     {
       label: t(splice ? "menu.deleteSplice" : "menu.deleteConnector"),
@@ -785,6 +795,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
   if (table && isCatalog(table)) return catalogItems(app, id, row, col);
 
   if (table && table.kind !== "title") {
+    if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
     // actions on the cell that was hit: these used to live in the side grid
     if (row !== undefined && col !== undefined) {
       items.push({

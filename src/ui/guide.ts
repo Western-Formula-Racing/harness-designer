@@ -11,6 +11,7 @@ const LINES = [
   "guide.branch",
   "guide.drag",
   "guide.rewire",
+  "guide.nets",
   "guide.copy",
   "guide.keys",
   "guide.views",

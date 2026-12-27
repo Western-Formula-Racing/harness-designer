@@ -1,0 +1,500 @@
+/**
+ * The nets of the drawing, in a floating panel, and the ways a pin is put on one.
+ *
+ * The panel is where a net is made, named, coloured and wired. It docks to the
+ * corner because it is used while looking at the drawing: picking a net in it
+ * lights that net up in both views.
+ */
+import type { AppContext } from "@/app/context";
+import { wireColorKey } from "@/core/colors";
+import { cloneDoc, findTable, tableColumns } from "@/core/doc";
+import { chainOrder, connectNet, isWired } from "@/core/netconnect";
+import type { ConnectResult } from "@/core/netconnect";
+import { buildNetGraph } from "@/core/netgraph";
+import {
+  NET_JOINS,
+  addNet,
+  addNetColumn,
+  assignNet,
+  deleteNet,
+  farRow,
+  findNet,
+  netKey,
+  netState,
+  renameNet,
+  resetOverrides,
+  setNetColor,
+} from "@/core/nets";
+import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
+import type { HarnessDoc, NetJoin } from "@/core/types";
+import { openColorPicker, swatch } from "./colorpicker";
+import { icon } from "./icons";
+import type { MenuItem } from "./menu";
+import { isPanelOpen, openPanel, refreshPanels } from "./panel";
+import { widenTables } from "./separate";
+import { setTip } from "./tooltip";
+
+const PANEL_ID = "nets";
+let watching = false;
+
+/* ---------------- pins ---------------- */
+
+/** Cavity tables that have nowhere to say which net a pin is on. */
+const tablesWithoutNet = (doc: HarnessDoc): number =>
+  doc.tables.filter((table) => {
+    if (table.kind !== "table") return false;
+    const cols = tableColumns(table);
+    return cols.cavity !== undefined && cols.dest !== undefined && cols.net === undefined;
+  }).length;
+
+/** Gives every cavity table a Net column, moving over the tables the wider ones would lie on. */
+export function addNetColumns(app: AppContext): void {
+  let n = 0;
+  app.store.edit((doc) => {
+    n = widenTables(doc, app.renderer, app.store.snapEnabled, () =>
+      addNetColumn(doc, app.t("table.head.net")),
+    ).widened.length;
+  }, "net-column");
+  app.toast.show(app.t(n ? "toast.netColumnAdded" : "toast.netColumnNone", { n }));
+}
+
+/** Puts a row of a cavity table on a net, and says when that leaves two nets wired together. */
+export function assignNetTo(app: AppContext, tableId: string, row: number, name: string): void {
+  let result: AssignResult = { pins: 0, joinedTo: [] };
+  app.store.edit((doc) => {
+    const table = findTable(doc, tableId);
+    if (table && tableColumns(table).net === undefined) {
+      widenTables(doc, app.renderer, app.store.snapEnabled, () =>
+        addNetColumn(doc, app.t("table.head.net"), tableId),
+      );
+    }
+    result = assignNet(doc, tableId, row, name);
+  }, "net");
+  if (result.joinedTo.length) {
+    app.toast.error(app.t("toast.netJoined", { net: name, other: result.joinedTo.join(", ") }));
+  } else if (result.pins > 1) {
+    app.toast.show(
+      name.trim()
+        ? app.t("toast.netAssigned", { n: result.pins, net: findNet(app.doc, name)?.name ?? name })
+        : app.t("toast.netCleared", { n: result.pins }),
+    );
+  }
+}
+
+/** Asks for the name of a new net and puts the row on it. */
+export async function assignNewNet(app: AppContext, tableId: string, row: number): Promise<void> {
+  const name = await app.dialogs.prompt({ title: app.t("nets.new"), label: app.t("nets.name") });
+  if (name?.trim()) assignNetTo(app, tableId, row, name);
+}
+
+/** What the right-click menu of a cavity offers about its net. */
+export function netMenuItems(app: AppContext, tableId: string, row: number): MenuItem[] {
+  const { t } = app;
+  const table = findTable(app.doc, tableId);
+  const cells = table?.rows[row];
+  if (!table || !cells) return [];
+  const cols = tableColumns(table);
+  if (cols.cavity === undefined || cols.dest === undefined) return [];
+  const net = findNet(app.doc, cols.net === undefined ? "" : (cells[cols.net] ?? ""));
+  if (!net) return [];
+  const items: MenuItem[] = [
+    { header: t("menu.netHeader", { net: net.name }) },
+    { label: t("menu.netHighlight"), run: () => app.focusNet(net.name) },
+  ];
+  if (net.color && cols.color !== undefined) {
+    const { color } = cols;
+    items.push({
+      label: t("menu.netColor", { color: net.color }),
+      disabled: (cells[color] ?? "") === net.color,
+      // an empty colour cell takes the net's, and the other end of the wire with it
+      run: () => clearColor(app, tableId, row),
+    });
+  }
+  items.push({ separator: true });
+  return items;
+}
+
+/** Empties the colour of a wire on a net at both ends, which gives it back the net's. */
+function clearColor(app: AppContext, tableId: string, row: number): void {
+  app.store.edit((doc) => {
+    const graph = buildNetGraph(doc);
+    const table = findTable(doc, tableId);
+    const own = table?.rows[row];
+    const color = table ? tableColumns(table).color : undefined;
+    if (!own || color === undefined) return;
+    own[color] = "";
+    const pin = [...graph.pins.values()].find((p) => p.rows.includes(own));
+    const far = pin ? farRow(graph, pin, own) : undefined;
+    if (far?.pin.ct.cols.color !== undefined) far.row[far.pin.ct.cols.color] = "";
+  }, "net-color");
+}
+
+/* ---------------- wiring ---------------- */
+
+/** Says what connecting a net did, or why it did nothing. */
+function report(app: AppContext, name: string, result: ConnectResult): void {
+  const { t } = app;
+  const parts = [t("toast.netWired", { net: name, n: result.added })];
+  if (result.splices.length) parts.push(t("toast.netSplice", { list: result.splices.join(", ") }));
+  if (result.split.length) parts.push(t("toast.netSplit", { list: result.split.join(", ") }));
+  if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));
+  app.toast.show(parts.join(" "), result.split.length || result.left > 1 ? { duration: 9000 } : {});
+}
+
+/**
+ * Wires what is missing on a net. It is tried on a copy first: when the wires
+ * already there would have to go, the person is asked, and nothing is touched
+ * until the answer is yes.
+ */
+export async function connectNetFlow(app: AppContext, name: string, afresh = false): Promise<void> {
+  const { t } = app;
+  const trial = connectNet(cloneDoc(app.doc), name);
+  if (!afresh && !trial.blocked && !trial.added) {
+    const few = (netState(app.doc, name)?.pins.length ?? 0) < 2;
+    app.toast.show(
+      few
+        ? t("toast.netFewPins", { net: name })
+        : trial.left > 1
+          ? t("toast.netLeft", { n: trial.left })
+          : t("toast.netDone", { net: name }),
+    );
+    return;
+  }
+  if (afresh || trial.blocked) {
+    const again = connectNet(cloneDoc(app.doc), name, true);
+    const ok = await app.dialogs.confirm({
+      title: t("dialog.rewireNet.title", { net: name }),
+      body: t(trial.blocked ? "dialog.rewireNet.blocked" : "dialog.rewireNet.body", {
+        removed: again.removed,
+        added: again.added,
+      }),
+      confirmLabel: t("dialog.rewireNet.confirm"),
+      danger: true,
+    });
+    if (!ok) return;
+    afresh = true;
+  }
+  let result: ConnectResult | undefined;
+  app.store.edit((doc) => {
+    result = connectNet(doc, name, afresh);
+  }, "connect-net");
+  app.focusNet(name);
+  if (result) report(app, name, result);
+}
+
+/* ---------------- panel ---------------- */
+
+function smallButton(label: string, onClick: () => void, options: { disabled?: boolean; tip?: string } = {}) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn--small btn--outline";
+  b.textContent = label;
+  b.disabled = options.disabled ?? false;
+  if (options.tip) setTip(b, options.tip);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function iconButton(name: string, tip: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn--icon btn--small";
+  b.append(icon(name, 13));
+  b.setAttribute("aria-label", tip);
+  setTip(b, tip);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+/** The colour of a net, as the button that changes it. */
+function colorButton(app: AppContext, name: string, color: string, onPick: (color: string) => void) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "netcolor";
+  b.append(swatch(color, 24, 14));
+  const label = app.t("nets.color", { net: name, color: color || app.t("defaults.none") });
+  b.setAttribute("aria-label", label);
+  setTip(b, label);
+  b.addEventListener("click", () => {
+    openColorPicker({
+      anchor: b,
+      value: color,
+      // the free field reports every letter typed, and half a name is no colour:
+      // taken as one it would clear the net's and lose track of which wires had it
+      onPick: (value) => {
+        if (!value.trim() || wireColorKey(value)) onPick(value);
+      },
+    });
+  });
+  return b;
+}
+
+function nameField(value: string, label: string, commit: (value: string) => boolean): HTMLInputElement {
+  const el = document.createElement("input");
+  el.type = "text";
+  el.value = value;
+  el.autocomplete = "off";
+  el.spellcheck = false;
+  el.setAttribute("aria-label", label);
+  el.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      el.blur();
+    } else if (ev.key === "Escape") {
+      ev.stopPropagation();
+      el.value = value;
+      el.blur();
+    }
+  });
+  el.addEventListener("change", () => {
+    if (el.value.trim() !== value && !commit(el.value)) el.value = value;
+  });
+  return el;
+}
+
+function select(
+  options: readonly { value: string; label: string }[],
+  value: string,
+  label: string,
+  onChange: (value: string) => void,
+): HTMLSelectElement {
+  const el = document.createElement("select");
+  el.setAttribute("aria-label", label);
+  for (const o of options) el.append(new Option(o.label, o.value, false, o.value === value));
+  el.addEventListener("change", () => onChange(el.value));
+  return el;
+}
+
+const line = (...children: (HTMLElement | string)[]): HTMLElement => {
+  const div = document.createElement("div");
+  div.className = "netcard__line";
+  div.append(...children);
+  return div;
+};
+
+function renderOrder(app: AppContext, state: NetState): HTMLElement {
+  const { net, pins } = state;
+  const order = chainOrder(app.doc, net, [...new Set(pins.map((p) => p.connector))]);
+  const list = document.createElement("ol");
+  list.className = "netcard__order";
+  order.forEach((connector, i) => {
+    const item = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = connector;
+    const move = (by: number): void => {
+      const next = [...order];
+      next.splice(i, 1);
+      next.splice(i + by, 0, connector);
+      app.store.edit((doc) => {
+        const target = findNet(doc, net.name);
+        if (target) target.order = next;
+      }, "net-order");
+    };
+    const up = smallButton("↑", () => move(-1), { disabled: i === 0 });
+    up.setAttribute("aria-label", app.t("nets.orderUp", { name: connector }));
+    const down = smallButton("↓", () => move(1), { disabled: i === order.length - 1 });
+    down.setAttribute("aria-label", app.t("nets.orderDown", { name: connector }));
+    item.append(text, up, down);
+    list.append(item);
+  });
+  return list;
+}
+
+function renderNet(app: AppContext, state: NetState): HTMLElement {
+  const { t } = app;
+  const { net, pins, islands, overrides } = state;
+  const lit = app.focusedNet !== null && netKey(app.focusedNet) === netKey(net.name);
+
+  const card = document.createElement("section");
+  card.className = "netcard" + (lit ? " is-lit" : "");
+  card.setAttribute("aria-label", net.name);
+
+  const rename = (next: string): boolean => {
+    let problem: RenameProblem | null = null;
+    app.store.edit((doc) => {
+      problem = renameNet(doc, net.name, next);
+    }, "net-rename");
+    if (problem) app.toast.error(t(`toast.netName.${problem as RenameProblem}`, { name: next.trim() }));
+    else if (lit) app.focusNet(next);
+    return !problem;
+  };
+  const remove = async (): Promise<void> => {
+    if (pins.length) {
+      const ok = await app.dialogs.confirm({
+        title: t("dialog.deleteNet.title", { net: net.name }),
+        body: t("dialog.deleteNet.body", { n: pins.length }),
+        confirmLabel: t("props.delete"),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    app.store.edit((doc) => deleteNet(doc, net.name), "net-delete");
+  };
+  const focus = smallButton(t(lit ? "nets.unlight" : "nets.light"), () =>
+    app.focusNet(lit ? null : net.name),
+  );
+  focus.setAttribute("aria-pressed", String(lit));
+  card.append(
+    line(
+      colorButton(app, net.name, net.color, (color) =>
+        app.store.edit((doc) => setNetColor(doc, net.name, color), "net-color"),
+      ),
+      nameField(net.name, t("nets.name"), rename),
+      focus,
+      iconButton("trash", t("nets.delete", { net: net.name }), () => void remove()),
+    ),
+  );
+
+  const open = islands.length > 1;
+  const status = document.createElement("span");
+  status.className = "small" + (open ? " netcard__open" : "");
+  status.textContent = !pins.length
+    ? t("nets.unused")
+    : pins.length === 1
+      ? t("nets.onePin")
+      : open
+        ? t("nets.open", { n: pins.length, parts: islands.length })
+        : t("nets.wired", { n: pins.length });
+  card.append(
+    line(
+      select(
+        NET_JOINS.map((join) => ({ value: join, label: t(`nets.join.${join}`) })),
+        net.join,
+        t("nets.join"),
+        (join) =>
+          app.store.edit((doc) => {
+            const target = findNet(doc, net.name);
+            if (target) target.join = join as NetJoin;
+          }, "net-join"),
+      ),
+      status,
+    ),
+  );
+
+  if (net.join === "separate" && pins.length > 1) {
+    card.append(
+      line(
+        t("nets.from"),
+        select(
+          [{ value: "", label: t("nets.fromAuto") }, ...pins.map((p) => ({ value: p.id, label: p.id }))],
+          pins.some((p) => p.id === net.from) ? (net.from ?? "") : "",
+          t("nets.from"),
+          (from) =>
+            app.store.edit((doc) => {
+              const target = findNet(doc, net.name);
+              if (!target) return;
+              if (from) target.from = from;
+              else delete target.from;
+            }, "net-from"),
+        ),
+      ),
+    );
+  }
+  if (net.join === "daisy" && pins.length > 1) card.append(renderOrder(app, state));
+
+  if (overrides) {
+    card.append(
+      line(
+        t("nets.overrides", { n: overrides }),
+        smallButton(t("nets.reset"), () =>
+          app.store.edit((doc) => void resetOverrides(doc, net.name), "net-reset"),
+        ),
+      ),
+    );
+  }
+
+  if (pins.length > 1) {
+    const actions = line(
+      smallButton(t("nets.connect"), () => void connectNetFlow(app, net.name), {
+        disabled: !open,
+        tip: t(`nets.connect.tip.${net.join}`),
+      }),
+    );
+    if (pins.some(isWired)) {
+      actions.append(
+        smallButton(t("nets.rewire"), () => void connectNetFlow(app, net.name, true), {
+          tip: t("nets.rewire.tip"),
+        }),
+      );
+    }
+    card.append(actions);
+  }
+  return card;
+}
+
+function render(app: AppContext, body: HTMLElement): void {
+  const { t } = app;
+  const intro = document.createElement("p");
+  intro.className = "small muted";
+  intro.textContent = t("nets.intro");
+  body.append(intro);
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = t("nets.newName");
+  input.setAttribute("aria-label", t("nets.newName"));
+  const create = (): void => {
+    const name = input.value.trim();
+    if (!name) return;
+    if (findNet(app.doc, name)) {
+      app.toast.error(t("toast.netName.taken", { name }));
+      return;
+    }
+    const first = !app.doc.nets?.length;
+    app.store.edit((doc) => {
+      addNet(doc, name);
+      // with no Net column there would be nowhere to put a pin on the net just made
+      if (first) {
+        widenTables(doc, app.renderer, app.store.snapEnabled, () => addNetColumn(doc, t("table.head.net")));
+      }
+    }, "net-add");
+    document.querySelector<HTMLInputElement>("#nets-new")?.focus();
+  };
+  input.id = "nets-new";
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") create();
+  });
+  body.append(line(input, smallButton(t("nets.add"), create)));
+
+  const without = tablesWithoutNet(app.doc);
+  if (without && app.doc.nets?.length) {
+    body.append(
+      line(
+        t("nets.noColumn", { n: without }),
+        smallButton(t("nets.addColumn"), () => addNetColumns(app)),
+      ),
+    );
+  }
+
+  const graph = buildNetGraph(app.doc);
+  for (const net of app.doc.nets ?? []) {
+    const state = netState(app.doc, net.name, graph);
+    if (state) body.append(renderNet(app, state));
+  }
+}
+
+export function openNets(app: AppContext): void {
+  openPanel({
+    id: PANEL_ID,
+    title: app.t("nets.title"),
+    width: 360,
+    dock: "top-right",
+    render: (body) => {
+      body.classList.add("nets");
+      render(app, body);
+    },
+  });
+  if (!watching) {
+    watching = true;
+    app.store.on("doc", ({ reason }) => {
+      if (!isPanelOpen(PANEL_ID)) return;
+      if (reason === "view" || reason === "selection" || reason === "tool" || reason === "move") return;
+      refreshPanels();
+    });
+  }
+}
+
+/** The panel shows which net is lit, so it is drawn again when that changes. */
+export function refreshNets(): void {
+  if (isPanelOpen(PANEL_ID)) refreshPanels();
+}

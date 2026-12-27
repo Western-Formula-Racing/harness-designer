@@ -73,7 +73,7 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
  * when it is unknown, so a blank in that column reads as "measure it", never as
  * zero.
  */
-const wireCells = (r: WireRow): string[] => [
+const wireCells = (r: WireRow, nets: boolean): string[] => [
   String(r.index),
   r.from,
   r.to,
@@ -81,10 +81,14 @@ const wireCells = (r: WireRow): string[] => [
   r.color,
   r.section,
   r.lengthMm === undefined ? "" : formatLengthMm(r.lengthMm),
+  ...(nets ? [r.net ?? ""] : []),
 ];
 
+/** Whether any wire is on a net, which is what gives the list a column for them. */
+export const namesNets = (rows: readonly WireRow[]): boolean => rows.some((r) => !!r.net);
+
 /** Wire list rows in the sheet's own table format. */
-export const wireListRows = (rows: WireRow[]): string[][] => rows.map(wireCells);
+export const wireListRows = (rows: WireRow[]): string[][] => rows.map((r) => wireCells(r, namesNets(rows)));
 
 /**
  * Wire list as CSV with `;` separator and a leading BOM, which is what a
@@ -93,7 +97,8 @@ export const wireListRows = (rows: WireRow[]): string[][] => rows.map(wireCells)
 export function wireListCsv(rows: WireRow[], headings: string[]): string {
   const escape = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const lines = [headings.map(escape).join(";")];
-  for (const r of rows) lines.push(wireCells(r).map(escape).join(";"));
+  const nets = namesNets(rows);
+  for (const r of rows) lines.push(wireCells(r, nets).map(escape).join(";"));
   return "\uFEFF" + lines.join("\r\n");
 }
 

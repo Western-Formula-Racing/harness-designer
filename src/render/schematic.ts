@@ -23,12 +23,15 @@ import {
 } from "@/core/schematic";
 import type { Schematic, SchemBox, SchemJoint, SchemWire } from "@/core/schematic";
 import { clamp } from "@/core/geometry";
+import { netHighlight } from "@/core/netview";
+import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { Point, Rect, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { palette, wireHalo } from "./palette";
-import { sameView } from "./renderer";
+import { NET_DIM, sameView } from "./renderer";
 import { el, ellipsize, text, textWidth } from "./svg";
+import { overrideMark } from "./tables";
 import { filletedPath } from "./wires";
 
 /**
@@ -102,6 +105,7 @@ interface EndDot {
 export class SchematicRenderer {
   /** Wire picked in this view: it is not a document element, so it lives here. */
   focusedWire: string | null = null;
+  net: NetHighlight | null = null;
   /** The wire being dragged, if one is. */
   ghost: SchemGhost | null = null;
 
@@ -137,6 +141,10 @@ export class SchematicRenderer {
   model(): Schematic {
     if (!this.cached) this.cached = buildSchematic(this.store.doc);
     return this.cached;
+  }
+
+  netHighlight(name: string): NetHighlight | null {
+    return netHighlight(this.store.doc, this.model(), name);
   }
 
   /** Everything lit on the formboard by what is picked here. */
@@ -205,8 +213,14 @@ export class SchematicRenderer {
     }
 
     const lit = schematicHighlight(model, this.store.selection, this.store.doc);
-    if (this.focusedWire) lit.wires.add(this.focusedWire);
-    const focused = lit.wires.size > 0 || lit.boxes.size > 0;
+    const net = this.net;
+    if (net) {
+      lit.boxes.clear();
+      lit.wires.clear();
+      for (const id of net.wires) lit.wires.add(id);
+      for (const id of net.boxes) lit.boxes.add(id);
+    } else if (this.focusedWire) lit.wires.add(this.focusedWire);
+    const focused = !!net || lit.wires.size > 0 || lit.boxes.size > 0;
 
     const gWires = el("g", {}, world);
     const gBoxes = el("g", {}, world);
@@ -235,7 +249,9 @@ export class SchematicRenderer {
       land(wire.to.box, wire.to.pin, endOf(wire, 1));
     }
     for (const box of model.boxes) {
-      this.drawBox(box, ends.get(box.id) ?? [], gBoxes, lit.boxes.has(box.id), wired);
+      const on = lit.boxes.has(box.id);
+      const parent = net && !on ? el("g", { opacity: NET_DIM + 0.1 }, gBoxes) : gBoxes;
+      this.drawBox(box, ends.get(box.id) ?? [], parent, on, wired);
     }
     for (const joint of model.joints) {
       this.drawJoint(joint, gTop, lit.boxes.has(joint.a) || lit.boxes.has(joint.b));
@@ -243,7 +259,25 @@ export class SchematicRenderer {
     // a lit wire is drawn a second time over the boxes: what is being followed
     // must not disappear behind the connectors it passes
     for (const wire of model.wires) {
-      if (lit.wires.has(wire.id)) this.drawWire(wire, gTop, false, true);
+      if (!lit.wires.has(wire.id)) continue;
+      // the wire that was clicked, among the rest of its net, is the one Delete acts on
+      this.drawWire(wire, gTop, false, true, !!net && wire.id === this.focusedWire);
+    }
+    for (const line of net?.missing ?? []) {
+      el(
+        "line",
+        {
+          x1: line.from.x,
+          y1: line.from.y,
+          x2: line.to.x,
+          y2: line.to.y,
+          stroke: palette().foundEdge,
+          "stroke-width": 1.8,
+          "stroke-dasharray": "3 5",
+          "stroke-linecap": "round",
+        },
+        gTop,
+      );
     }
     if (this.ghost) this.drawGhost(this.ghost, model, gTop);
   }
@@ -378,6 +412,19 @@ export class SchematicRenderer {
         );
       }
       const row = el("g", { "data-sch": "pin", "data-id": box.id, "data-pin": index }, g);
+      // the whole row answers to the pointer and not only the letters on it
+      el(
+        "rect",
+        {
+          x: 1,
+          y: y - PIN_H / 2,
+          width: box.w - 2,
+          height: PIN_H,
+          fill: this.net?.pins.has(`${box.id}:${index}`) ? palette().selection : "transparent",
+          "fill-opacity": 0.28,
+        },
+        row,
+      );
       const cavityW = Math.max(12, textWidth(pin.cavity, 10.5, true));
       text(7, y + 3.6, pin.cavity, { "font-size": 10.5, "font-weight": 700, fill: palette().textDim }, row);
       const labelX = 11 + cavityW;
@@ -386,6 +433,7 @@ export class SchematicRenderer {
         text(labelX, y + 3.6, ellipsize(pin.label, 11, room), { "font-size": 11, fill: palette().text }, row);
       }
       this.drawSwatch(pin.color, box.w - SWATCH_W - 6, y - SWATCH_H / 2, row);
+      if (pin.override) overrideMark(box.w - 3, y - PIN_H / 2 + 1, row);
 
       // a cavity with no wire shows where one could be started when the pointer
       // is over its box; the two sides, because the wire may leave by either
@@ -624,7 +672,7 @@ export class SchematicRenderer {
 
   /* ---------------- wires ---------------- */
 
-  private drawWire(wire: SchemWire, parent: SVGGElement, dimmed: boolean, lit = false): void {
+  private drawWire(wire: SchemWire, parent: SVGGElement, dimmed: boolean, lit = false, picked = false): void {
     if (wire.points.length < 2) return;
     const d = filletedPath(wire.points, CORNER_R);
     const bands = wire.bands ?? [];
@@ -634,7 +682,12 @@ export class SchematicRenderer {
     if (lit) {
       el(
         "path",
-        { ...shape, stroke: palette().selection, "stroke-width": WIRE_W + 5, opacity: 0.45 },
+        {
+          ...shape,
+          stroke: palette().selection,
+          "stroke-width": WIRE_W + (picked ? 8 : 5),
+          opacity: picked ? 0.75 : 0.45,
+        },
         parent,
       );
     }
