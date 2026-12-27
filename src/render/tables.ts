@@ -1,7 +1,10 @@
 import { tableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
+import { hasTypeLine } from "@/core/connectorpins";
+import { connectorType } from "@/core/connectortypes";
 import type { DocMeta, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
+import { drawFace, faceHeight, typeLabel } from "./connectorface";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { palette } from "./palette";
 
@@ -37,6 +40,31 @@ export function tableColumnWidths(t: Table): number[] {
   return widths;
 }
 
+/** Where each part of a table starts, down from its corner; a part it has not got takes no room. */
+interface Bands {
+  /** the line saying what connector it is, or null */
+  type: number | null;
+  /** the picture under that line */
+  face: number;
+  head: number;
+  rows: number;
+  end: number;
+}
+
+function bands(table: Table, width: number): Bands {
+  const type = table.title ? ROW_H : 0;
+  const typed = hasTypeLine(table);
+  const face = type + (typed ? ROW_H : 0);
+  const head = face + faceHeight(table, width);
+  const rows = head + (table.head?.length ? ROW_H : 0);
+  return { type: typed ? type : null, face, head, rows, end: rows + table.rows.length * ROW_H };
+}
+
+/** The end of the Type line that opens and closes the picture. */
+const TOGGLE_W = 24;
+
+const hasFace = (table: Table): boolean => !!connectorType(table.connector?.type);
+
 export function titleBlockLayout(
   meta: DocMeta,
   t: Translate,
@@ -64,14 +92,13 @@ export function tableSize(table: Table, meta: DocMeta, t: Translate): { w: numbe
     return { w: layout.W, h: layout.H };
   }
   const w = tableColumnWidths(table).reduce((a, b) => a + b, 0);
-  const rows = (table.title ? 1 : 0) + (table.head?.length ? 1 : 0) + table.rows.length;
-  return { w, h: ROW_H * rows };
+  return { w, h: bands(table, w).end };
 }
 
 /**
  * What Find has turned up, for the sheet to mark.
  *
- * Keys are the ones `cellKey` gives (`t` for the title, `h:2` for a heading,
+ * Keys are the ones `cellKey` gives (`t` for the title, `y` for the Type line, `h:2` for a heading,
  * `r:3:1` for a cell). `current` is the one match the person is looking at, in
  * the form `tableId|key`, drawn stronger than the rest.
  */
@@ -80,12 +107,16 @@ export interface FoundMarks {
   current: string | null;
 }
 
-/** What the nets have to say about the rows of a table. */
-export interface NetMarks {
+/** What is marked in a table besides what Find found, and what it is drawn for. */
+export interface TableMarks {
   /** rows whose colour is not the one of their net */
   overrides?: ReadonlySet<number>;
   /** rows on the net that is lit */
   lit?: ReadonlySet<number>;
+  /** the cavity that was picked */
+  picked?: string;
+  /** drawn for a file or for paper, where there is nothing to press */
+  exporting?: boolean;
 }
 
 export function drawTable(
@@ -100,7 +131,7 @@ export function drawTable(
   currentKey?: string,
   /** no connector on the sheet answers to this table */
   orphan = false,
-  nets: NetMarks = {},
+  nets: TableMarks = {},
 ): void {
   const g = el(
     "g",
@@ -119,8 +150,10 @@ export function drawTable(
 
   const widths = tableColumnWidths(table);
   const W = widths.reduce((a, b) => a + b, 0);
-  const { h: H } = tableSize(table, meta, t);
+  const at = bands(table, W);
+  const H = at.end;
   const colorCol = colorColumn(table);
+  const cavityCol = tableColumns(table).cavity;
   let y = 0;
 
   /** Marks one cell Find matched; behind the text, so the text stays readable. */
@@ -215,6 +248,12 @@ export function drawTable(
     y += ROW_H;
   }
 
+  if (at.type !== null) {
+    drawTypeLine(table, W, at.type, t, g, nets.exporting ?? false, mark);
+    drawFace(table, W, at.face, t, g, nets);
+    y = at.head;
+  }
+
   if (table.head?.length) {
     el(
       "rect",
@@ -258,8 +297,14 @@ export function drawTable(
     if (inError) {
       el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().errorFill }, g);
     }
-    if (nets.lit?.has(rowIndex)) {
-      el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().selection, "fill-opacity": 0.28 }, g);
+    const picked = !!nets.picked && (row[cavityCol ?? -1] ?? "").trim() === nets.picked;
+    if (nets.lit?.has(rowIndex) || picked) {
+      const strength = picked ? 0.5 : 0.28;
+      el(
+        "rect",
+        { x: 0, y, width: W, height: ROW_H, fill: palette().selection, "fill-opacity": strength },
+        g,
+      );
     }
     for (let c = 0; c < widths.length; c++) {
       cellHits.push({ x, y, w: widths[c] ?? MIN_COL, r: rowIndex, c });
@@ -314,11 +359,7 @@ export function drawTable(
   let x = 0;
   for (let c = 0; c < widths.length - 1; c++) {
     x += widths[c] ?? MIN_COL;
-    el(
-      "line",
-      { x1: x, y1: table.title ? ROW_H : 0, x2: x, y2: y, stroke: palette().tableLine, "stroke-width": 0.7 },
-      g,
-    );
+    el("line", { x1: x, y1: at.head, x2: x, y2: y, stroke: palette().tableLine, "stroke-width": 0.7 }, g);
   }
 
   // Per-cell hit areas, on top of everything else: they are what lets a cell be
@@ -344,7 +385,7 @@ export function drawTable(
   }
   // headers: same thing, with row -1 to tell them apart
   if (table.head?.length) {
-    const headY = table.title ? ROW_H : 0;
+    const headY = at.head;
     let hx = 0;
     table.head.forEach((_h, c) => {
       const w = widths[c] ?? MIN_COL;
@@ -389,6 +430,106 @@ export function drawTable(
 }
 
 /**
+ * The line saying what connector the table is of, with the arrow that opens the
+ * picture. On paper the arrow is left out, and a type nobody has picked is a dash.
+ */
+function drawTypeLine(
+  table: Table,
+  W: number,
+  top: number,
+  t: Translate,
+  g: Element,
+  exporting: boolean,
+  mark: (key: string, x: number, top: number, w: number) => void,
+): void {
+  const id = table.connector?.type ?? "";
+  const type = connectorType(id);
+  const toggle = hasFace(table) && !exporting;
+  el(
+    "rect",
+    {
+      x: 0,
+      y: top,
+      width: W,
+      height: ROW_H,
+      fill: palette().bundleInner,
+      stroke: palette().tableBorder,
+      "stroke-width": 0.8,
+    },
+    g,
+  );
+  const label = t("connector.type");
+  mark("y", 0, top, W);
+  const x = 5 + textWidth(label, FONT) + 7;
+  text(5, top + ROW_H - 5, label, { "font-size": FONT, fill: palette().textDim }, g);
+  // a type this copy does not know is shown as the file has it
+  const value = type ? typeLabel(type, t) : id || (exporting ? "–" : t("connector.choose"));
+  text(
+    x,
+    top + ROW_H - 5,
+    ellipsize(value, FONT, W - x - (toggle ? TOGGLE_W : 5), !!type),
+    {
+      "font-size": FONT,
+      ...(type ? { "font-weight": 600 } : {}),
+      fill: type ? palette().text : palette().textDim,
+    },
+    g,
+  );
+  const hit = el(
+    "rect",
+    {
+      x: 0,
+      y: top,
+      width: toggle ? W - TOGGLE_W : W,
+      height: ROW_H,
+      fill: "transparent",
+      "data-ent": "table",
+      "data-id": table.id,
+      "data-row": TYPE_ROW,
+      "data-col": 0,
+      style: "cursor:pointer",
+    },
+    g,
+  );
+  // the whole of it, since a narrow table cuts it short
+  if (!exporting) hit.setAttribute("data-tip", `${type ? `${value}. ` : ""}${t("connector.typeTip")}`);
+  if (!toggle) return;
+
+  const open = !!table.connector?.open;
+  const [cx, cy] = [W - TOGGLE_W / 2, top + ROW_H / 2];
+  el(
+    "path",
+    {
+      d: open
+        ? `M${cx - 4.5},${cy - 2.5}L${cx},${cy + 2.5}L${cx + 4.5},${cy - 2.5}`
+        : `M${cx - 2.5},${cy - 4.5}L${cx + 2.5},${cy}L${cx - 2.5},${cy + 4.5}`,
+      fill: "none",
+      stroke: palette().text,
+      "stroke-width": 1.6,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    },
+    g,
+  );
+  el(
+    "rect",
+    {
+      x: W - TOGGLE_W,
+      y: top,
+      width: TOGGLE_W,
+      height: ROW_H,
+      fill: "transparent",
+      "data-ent": "table",
+      "data-id": table.id,
+      "data-toggle": "face",
+      "data-tip": t(open ? "connector.hide" : "connector.show"),
+      style: "cursor:pointer",
+    },
+    g,
+  );
+}
+
+/**
  * The mark of a colour that is not its net's: a corner turned over on the cell,
  * outlined so that it shows on whatever colour is under it.
  */
@@ -406,7 +547,8 @@ export function overrideMark(right: number, top: number, parent: Element): void 
   );
 }
 
-/** Conventional row indices used by the hit areas: title and headers. */
+/** Conventional row indices used by the hit areas: type line, title and headers. */
+export const TYPE_ROW = -3;
 export const TITLE_ROW = -2;
 export const HEAD_ROW = -1;
 
@@ -435,16 +577,15 @@ export function cellAt(table: Table, point: { x: number; y: number }): { row: nu
     col = c;
   }
 
-  let y = 0;
-  if (table.title) {
-    if (local.y < ROW_H) return { row: TITLE_ROW, col };
-    y += ROW_H;
+  const at = bands(table, W);
+  if (table.title && local.y < ROW_H) return { row: TITLE_ROW, col };
+  if (at.type !== null && local.y < at.face) {
+    // the arrow at its end is a button and not something to edit
+    return hasFace(table) && local.x > W - TOGGLE_W ? null : { row: TYPE_ROW, col: 0 };
   }
-  if (table.head?.length) {
-    if (local.y < y + ROW_H) return { row: HEAD_ROW, col };
-    y += ROW_H;
-  }
-  const row = Math.floor((local.y - y) / ROW_H);
+  if (local.y < at.head) return null;
+  if (local.y < at.rows) return { row: HEAD_ROW, col };
+  const row = Math.floor((local.y - at.rows) / ROW_H);
   return row >= 0 && row < table.rows.length ? { row, col } : null;
 }
 
@@ -468,11 +609,11 @@ export function cellRect(
 
   if (row === TITLE_ROW) return { x: table.x, y: table.y, w: W, h: ROW_H };
 
-  const headOffset = table.title ? ROW_H : 0;
-  if (row === HEAD_ROW) return { x: table.x + x, y: table.y + headOffset, w: width, h: ROW_H };
+  const at = bands(table, W);
+  if (row === TYPE_ROW) return { x: table.x, y: table.y + (at.type ?? 0), w: W, h: ROW_H };
+  if (row === HEAD_ROW) return { x: table.x + x, y: table.y + at.head, w: width, h: ROW_H };
 
-  const bodyOffset = headOffset + (table.head?.length ? ROW_H : 0);
-  return { x: table.x + x, y: table.y + bodyOffset + row * ROW_H, w: width, h: ROW_H };
+  return { x: table.x + x, y: table.y + at.rows + row * ROW_H, w: width, h: ROW_H };
 }
 
 export function drawTitleBlock(meta: DocMeta, t: Translate, g: Element): void {

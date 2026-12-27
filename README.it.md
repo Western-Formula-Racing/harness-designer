@@ -99,6 +99,41 @@ Verso = "C3"  +  PIN = "3"    divisa in due
 Compili un capo e l'altro si compila da sé. Se la cavità di arrivo punta già altrove il conflitto viene
 segnalato e non si sovrascrive nulla: perdere un collegamento in silenzio è peggio che non crearlo.
 
+### Tipi di connettore e piedinatura
+
+La riga **Tipo** di una tabella cavità dice che connettore è. Il tipo dà alla tabella i suoi pin, con i nomi che usa
+il costruttore.
+
+1. Doppio clic sulla riga **Tipo** e scegli il connettore. Basta qualche parola: `dtm 4 spina`, `hdp 24-47 maschio`.
+2. Premi la freccia in fondo alla riga per vedere il connettore nella tabella.
+3. Clic su un pin per trovarne la riga e accenderne la rete, o su una riga per trovarne il pin.
+
+- La figura è sempre il **lato fili**, quello da cui entrano i fili, come lo vedi quando crimpi e inserisci.
+- Un pin è pieno del colore del suo filo. Uno vuoto è un foro tratteggiato, con un anello colorato quando aspetta un
+  filo di quel colore; in uno pieno l’anello è il tracciante. Due fili in un pin ne prendono metà ciascuno. Passa sopra
+  un pin per leggerne la rete e dove va il filo.
+- Cambiando tipo restano i pin che i due connettori hanno in comune. Se ne sparirebbe uno in uso, viene chiesto prima.
+  Se il nuovo connettore li chiama tutti in altro modo, come `RED` e `BLK` per 1 e 2, puoi rinominarli, fili
+  compresi, per colore del filo nel Powerpole e in ordine negli altri: controlla l’elenco prima di accettare.
+- Aprire la figura sposta la tabella che coprirebbe, chiuderla la rimette al suo posto.
+- La **Verifica** segnala i pin che il connettore non ha e le metà accoppiate che non si innestano, per esempio una
+  chiave A in una chiave B.
+- Una tabella di prima dei tipi non ha la riga Tipo: clic destro e _Tipo di connettore…_.
+- La figura fa parte del disegno: se è aperta viene salvata, esportata e stampata.
+
+| Connettore         | Tipi                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| TE Superseal 1.0   | 26 (3-1437290-7) e 34 (4-1437290-0), i due che si innestano nel connettore da scheda 6437288-3                   |
+| Molex Ultra-Fit    | 16 (172258-3116), che si accoppia con 172298-1116                                                                |
+| Molex CMC          | 48 (64320-1319 e 64320-3319), che si accoppia con 500762-0483                                                    |
+| Deutsch DTM        | 2, 3, 4, 6, 8 e 12, spina e presa; 8 e 12 con chiavi da A a D                                                    |
+| Deutsch HDP20      | Le 19 disposizioni del catalogo, corpi 18 e 24, da 6 a 47 cavità, con contatti femmina o maschio                 |
+| M12                | 5, codifica A, femmina e maschio                                                                                 |
+| D-sub              | DB9, femmina e maschio                                                                                           |
+| Anderson Powerpole | 2, rosso e nero, con le cavità `RED` e `BLK`. I due si uniscono in un verso o nell’altro, quindi conta il colore |
+
+I tipi sono dati in `src/core/connectortypes.ts`: un altro connettore è un’altra voce lì.
+
 ### Reti
 
 Una rete è un insieme di pin che sono un solo punto elettrico: `24V`, `GND`, `CAN_H`. L'elenco appartiene al

@@ -29,6 +29,8 @@ export interface RendererApi {
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null;
   /** the net that is lit, in both views; null when none is */
   net: NetHighlight | null;
+  /** the cavity picked in a table or in the picture of its connector, marked in both */
+  pin: { table: string; cavity: string } | null;
   /** cells Find matched, marked on the tables; null when nothing is being searched for */
   found: FoundMarks | null;
   /** redraw deferred to the next frame: safe to call on every event */
@@ -105,6 +107,8 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** starts on cancel: the question follows another one that Enter answers */
+  cautious?: boolean;
 }
 
 export interface PromptOptions {

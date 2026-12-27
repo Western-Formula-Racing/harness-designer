@@ -4,6 +4,7 @@ import { CATALOG_KINDS, catalogWidth } from "./catalog";
 import { normalizeDefaults } from "./defaults";
 import { normalizeExemptColors } from "./exempt";
 import { normalizeCables } from "./cables";
+import { normalizeConnector } from "./connectortypes";
 import { normalizeNets } from "./nets";
 import { syncDerived } from "./settle";
 import { normalizeScale } from "./scale";
@@ -207,6 +208,8 @@ export function normalizeDoc(input: unknown): HarnessDoc {
     const symbols =
       kind === "housings" || kind === "terminations" ? normalizeSymbols(src.symbols) : undefined;
     if (symbols) table.symbols = symbols;
+    const connector = kind === "table" ? normalizeConnector(src.connector) : undefined;
+    if (connector) table.connector = connector;
     doc.tables.push(table);
   }
 

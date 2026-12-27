@@ -112,6 +112,7 @@ export class Renderer implements RendererApi {
   branchPreviewTo: Point | null = null;
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null = null;
   net: NetHighlight | null = null;
+  pin: { table: string; cavity: string } | null = null;
   /** what Find has turned up in the tables, while the Find panel is open */
   found: FoundMarks | null = null;
 
@@ -257,7 +258,12 @@ export class Renderer implements RendererApi {
         exporting ? undefined : this.found?.tables.get(table.id),
         current?.startsWith(table.id + "|") ? current.slice(table.id.length + 1) : undefined,
         !exporting && isOrphanTable(doc, table),
-        { overrides: overrides.get(table.id), lit: net?.rows.get(table.id) },
+        {
+          overrides: overrides.get(table.id),
+          lit: net?.rows.get(table.id),
+          picked: !exporting && this.pin?.table === table.id ? this.pin.cavity : undefined,
+          exporting,
+        },
       );
     }
     const litSegment = (id: string): boolean => !!net?.segments.has(id);

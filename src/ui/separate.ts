@@ -301,6 +301,54 @@ export function widenTables(
   };
 }
 
+/** A table that was moved to make room, and where it was. */
+export interface Moved {
+  id: string;
+  from: Point;
+  to: Point;
+}
+
+/**
+ * Lets one table get taller or wider without it ending up on something. What it
+ * would now lie on gives way when it is a table; when it is a connector or the
+ * bundle, which stay where they are, the table itself does. Whatever moves goes
+ * to the nearest place that is clear of everything, the bundle included, and a
+ * table that already lay on something is not what this is about.
+ */
+export function growTable(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  snap: boolean,
+  tableId: string,
+  change: () => void,
+): Moved[] {
+  const boxOf = (id: string): Rect | null => renderer.entityBBox({ type: "table", id });
+  const before = boxOf(tableId);
+  change();
+  const after = boxOf(tableId);
+  if (!before || !after || (after.h <= before.h && after.w <= before.w)) return [];
+  const newlyOn = (rect: Rect): boolean => overlaps(after, rect) && !overlaps(before, rect);
+
+  const items = sheetItems(doc, renderer, snap);
+  const fixed = [...items.filter((i) => i.kind === "node").map((i) => i.rect), ...bundleRects(doc, renderer)];
+  const givingWay = fixed.some(newlyOn)
+    ? [tableId]
+    : items
+        .filter((i) => i.kind === "table" && i.ref !== tableId && newlyOn(i.rect))
+        .sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+        .map((i) => i.ref);
+
+  const moved: Moved[] = [];
+  for (const id of givingWay) {
+    const table = findTable(doc, id);
+    if (!table) continue;
+    const from = { x: table.x, y: table.y };
+    settleNewTable(doc, renderer, snap, id);
+    if (table.x !== from.x || table.y !== from.y) moved.push({ id, from, to: { x: table.x, y: table.y } });
+  }
+  return moved;
+}
+
 /**
  * `moveApart`, except that an item whose free place is farther than
  * `MAX_WIDEN_NUDGE` stays where it is. It then counts as something the others must

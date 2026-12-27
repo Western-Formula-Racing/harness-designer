@@ -3,7 +3,7 @@ import { Store } from "@/core/store";
 import { findNode, findTable, normalizeDoc } from "@/core/doc";
 import type { AppContext, RendererApi } from "@/app/context";
 import type { Rect } from "@/core/types";
-import { MAX_NUDGE, separateOverlaps, settleSheetDrop } from "@/ui/separate";
+import { MAX_NUDGE, separateOverlaps, settleSheetDrop, growTable } from "@/ui/separate";
 import { placeTable } from "@/ui/insert";
 import { setViewMode } from "@/ui/viewmode";
 
@@ -172,5 +172,56 @@ describe("dropping a mated pair", () => {
   it("nudges only the one dragged alone", () => {
     const { gap, moved } = drop(true);
     expect([moved, gap[0] === 30 && gap[1] === 0]).toEqual([true, false]);
+  });
+});
+
+describe("growTable", () => {
+  const grow = (extra: Record<string, unknown>, to: number) => {
+    const store = new Store();
+    store.load(
+      normalizeDoc({
+        tables: [
+          { id: "t", x: 0, y: 200, title: "C1", rows: [["1"]] },
+          { id: "under", x: 0, y: 320, title: "C2", rows: [["1"]] },
+          { id: "beside", x: 300, y: 320, title: "C3", rows: [["1"]] },
+        ],
+        ...extra,
+      }),
+    );
+    let h = 100;
+    const renderer = {
+      entityBBox: ({ type, id }: { type: string; id: string }) => {
+        if (type === "node") {
+          const n = findNode(store.doc, id)!;
+          return { x: n.x - 20, y: n.y - 20, w: 40, h: 40 };
+        }
+        const table = findTable(store.doc, id)!;
+        return { x: table.x, y: table.y, w: 200, h: id === "t" ? h : 100 };
+      },
+    } as unknown as RendererApi;
+    const moved = growTable(store.doc, renderer, true, "t", () => void (h = to));
+    return { moved, at: (id: string) => findTable(store.doc, id)! };
+  };
+
+  it("moves only what the table now lies on, clear of everything, and says from where", () => {
+    const { moved, at } = grow({}, 300);
+    expect(moved.map((m) => [m.id, m.from])).toEqual([["under", { x: 0, y: 320 }]]);
+    const { x, y } = at("under");
+    expect(moved[0]!.to).toEqual({ x, y });
+    expect(y >= 500 || x + 200 <= 0 || x >= 500).toBe(true);
+    expect(at("t")).toMatchObject({ x: 0, y: 200 });
+    expect(at("beside")).toMatchObject({ x: 300, y: 320 });
+  });
+
+  it("gives way itself to a connector", () => {
+    const nodes = [{ id: "n", kind: "connector", name: "C9", x: 100, y: 480 }];
+    const { moved } = grow({ nodes }, 300);
+    expect(moved.map((m) => m.id)).toEqual(["t"]);
+  });
+
+  it("moves nothing when the table gets shorter, whatever it lies on already", () => {
+    const nodes = [{ id: "n", kind: "connector", name: "C9", x: 100, y: 290 }];
+    expect(grow({ nodes }, 60).moved).toEqual([]);
+    expect(grow({ nodes }, 110).moved).toEqual([]);
   });
 });

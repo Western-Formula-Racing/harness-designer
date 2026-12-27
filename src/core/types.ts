@@ -128,6 +128,19 @@ export interface Table {
    * keyed by its name. An entry with none is drawn with the generic one.
    */
   symbols?: Record<string, string>;
+  /**
+   * What connector a cavity table is the pin-out of, which is what its Type line
+   * says and what gives it its pins. Absent, as in every drawing made before
+   * there were types, the table has no Type line.
+   */
+  connector?: TableConnector;
+}
+
+export interface TableConnector {
+  /** id of the connector type, or empty while none has been picked */
+  type: string;
+  /** the picture of its face is shown in the table */
+  open?: boolean;
 }
 
 export interface DocMeta {

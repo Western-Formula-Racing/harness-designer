@@ -34,6 +34,7 @@ let watching = false;
 function selectionFor(app: AppContext, hit: FindTarget): Selection | null {
   switch (hit.kind) {
     case "title":
+    case "type":
     case "head":
     case "cell":
       return { type: "table", id: hit.table };

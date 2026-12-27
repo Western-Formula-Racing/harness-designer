@@ -52,6 +52,7 @@ import {
   pickFreeTable,
 } from "./catalog";
 import { pickFreeColor } from "./colorpicker";
+import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
@@ -66,7 +67,8 @@ import type { EntityType, HarnessDoc, Point, Selection } from "@/core/types";
 /** The cell the right click landed on, when the target is a table. */
 export interface MenuCell {
   row: number;
-  col: number;
+  /** absent for a pin in the picture of a connector, which is a row and no one cell of it */
+  col?: number;
 }
 
 export function contextMenuItems(
@@ -288,6 +290,7 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
     if (what === "connector") {
       const linked = tableForNode(app.doc, id);
       if (linked) {
+        items.push(...connectorTypeItems(app, linked));
         items.push({ label: t("menu.housing"), run: () => void assignHousing(app, linked.id) });
         items.push({
           label: t("menu.selectLinkedTable"),
@@ -421,8 +424,8 @@ async function makeSplice(app: AppContext, id: string): Promise<void> {
  * A connector is what its cavity table says it is: the table gives it its name
  * and, through the housing and terminations it names, the way it is drawn. So
  * making one means picking the table it is to have, from those that belong to
- * nothing yet, or starting a new one. A new one asks for its housing straight
- * away, because that is the next thing it needs.
+ * nothing yet, or starting a new one. A new one asks for its type straight
+ * away, because that is what gives it its pins.
  */
 async function makeConnector(app: AppContext, id: string): Promise<void> {
   const node = findNode(app.doc, id);
@@ -467,7 +470,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
       target.kind = "connector";
       if (target.style === "splice" || target.style === "none") target.style = "plug";
       if (!target.name) target.name = nextName(doc, "C");
-      const table = cavityTableFor(app.t, target);
+      const table = cavityTableFor(app.t, target, app.doc.wireUnit);
       table.x = snapTo(table.x, app.store.snapEnabled);
       table.y = snapTo(table.y, app.store.snapEnabled);
       far = placeTable(app, doc, table);
@@ -478,7 +481,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
   if (!changed || !created) return;
   app.store.select({ type: "table", id: created });
   if (far) tellPlacedFar(app, created);
-  await assignHousing(app, created);
+  await assignConnectorType(app, created);
 }
 
 async function renameFlow(app: AppContext, id: string): Promise<void> {
@@ -800,11 +803,13 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
     // actions on the cell that was hit: these used to live in the side grid
-    if (row !== undefined && col !== undefined) {
-      items.push({
-        label: t("menu.editCell"),
-        run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
-      });
+    if (row !== undefined) {
+      if (col !== undefined) {
+        items.push({
+          label: t("menu.editCell"),
+          run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+        });
+      }
       if (row >= 0) {
         items.push({ header: t("props.table.rowMenu", { n: row + 1 }) });
         items.push({ label: t("props.table.insertAbove"), run: () => insertRow(app, id, row) });
@@ -821,16 +826,19 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
         });
         items.push({ label: t("props.table.deleteRow"), danger: true, run: () => deleteRow(app, id, row) });
       }
-      items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
-      items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
-      items.push({
-        label: t("props.table.deleteColumn", { n: col + 1 }),
-        danger: true,
-        run: () => deleteColumn(app, id, col),
-      });
+      if (col !== undefined) {
+        items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
+        items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
+        items.push({
+          label: t("props.table.deleteColumn", { n: col + 1 }),
+          danger: true,
+          run: () => deleteColumn(app, id, col),
+        });
+      }
       items.push({ separator: true });
     }
 
+    if (isCavityTable(table)) items.push(...connectorTypeItems(app, table));
     // what a connector is made of is picked from the catalogues, not typed
     if (isCavityTable(table)) {
       items.push({
