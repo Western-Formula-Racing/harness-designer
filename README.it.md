@@ -87,7 +87,22 @@ spostano insieme; tieni premuto _Maiusc_ per trascinarne uno solo.
 **Non c'è una barra laterale**: le proprietà si modificano dove sono disegnate, il resto sta nel menù del
 tasto destro.
 
+### Dove tenere i disegni
+
+Salvali nella cartella `saves`. Git ignora tutto quello che contiene, quindi scaricare una nuova versione non li tocca.
+Sono solo sul tuo computer: tienine una copia altrove.
+
 ### La destinazione di un filo
+
+Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
+
+- Prima vengono i connettori a cui questo è unito dai rami, con quanti pin hanno liberi, poi gli altri del disegno. Una
+  giunzione o un capocorda non ha pin: basta sceglierlo.
+- Se il filo è su una rete, i pin liberi della stessa rete vengono prima. Un pin che ha già un filo è in grigio e dice
+  dove va.
+- Si scrivono insieme tutti e due i capi. Scegliere un altro posto sposta il filo, e **Nessun filo** lo toglie da
+  entrambe le tabelle.
+- Doppio clic su **PIN** per cambiare solo il pin. **Scrivi…** apre la cella per scriverci dentro.
 
 Si scrive in due modi, entrambi capiti:
 
@@ -189,17 +204,15 @@ disegno, con i nomi e i colori che gli dai tu.
 
 ### Valori predefiniti
 
-**Predefiniti** nella barra imposta sezione, colore del filo e terminazione del disegno. Sono salvati nel suo file.
+**Predefiniti** nella barra imposta sezione e colore del filo del disegno. Sono salvati nel suo file.
 
 - Li ha subito ogni pin **in uso**, con una rete o un filo, in ogni tabella. I pin liberi restano vuoti, perché ogni
-  contatto e ogni filo di una tabella viene contato.
+  filo di una tabella viene contato.
 - **Una rete può avere una sezione sua**: scrivila nella sua scheda in **Reti**, per esempio 14 AWG per `24V`. Vale al posto
   di quella del disegno.
 - Cambiare un valore cambia i pin che lo usavano. Una cella in cui hai scritto altro resta, e una sezione che non è quella
   della rete ha un angolo piegato.
 - Per lasciare vuota una cella, scrivi un trattino.
-- La terminazione predefinita si sceglie dalla tabella delle terminazioni. Occhielli e faston sono esclusi: sono già il
-  contatto.
 
 ### Doppini e cavi schermati
 

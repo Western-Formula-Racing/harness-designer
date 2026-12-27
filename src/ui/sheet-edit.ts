@@ -33,6 +33,7 @@ import { assignConnectorType } from "./connectortype";
 import { assignNetTo, assignNewNet } from "./nets";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
+import { connectorOfRow, openWirePinMenu, openWireToMenu } from "./wireto";
 import { openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 
@@ -178,6 +179,17 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
     openCableMenu(app, below, ends, readCell(table, row, col));
     return true;
+  }
+
+  // where the wire goes is picked: the connector, and then its pin
+  if (row >= 0 && isCavityTable(table) && (col === columns.dest || col === columns.destPin)) {
+    const type = (): void => {
+      const fresh = findTable(app.store.doc, id);
+      if (fresh) editCellText(app, fresh, row, col, rect);
+    };
+    const at = { tableId: id, row, rect, type };
+    const to = col === columns.destPin ? connectorOfRow(app.doc, id, row) : "";
+    if ((to && openWirePinMenu(app, at, to)) || openWireToMenu(app, at)) return true;
   }
 
   return editCellText(app, table, row, col, rect);

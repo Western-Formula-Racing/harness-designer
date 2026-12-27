@@ -397,9 +397,9 @@ describe("the tables a new drawing is given", () => {
     expect(table.head?.slice(-2)).toEqual(["Quantity", "Where Used"]);
   });
 
-  it("gives a cavity table a termination column that is recognised as such", () => {
+  it("gives a cavity table its columns, with no termination among them", () => {
     const cols = tableColumns(cavityTable(t, 0, 0));
-    expect(cols.termination).toBeDefined();
+    expect(cols.termination).toBeUndefined();
     expect(cols.cavity).toBe(0);
     expect(cols.dest).toBeDefined();
   });
@@ -562,10 +562,10 @@ describe("the templates in both languages", () => {
   };
 
   for (const [name, tr] of Object.entries(translators)) {
-    it(`recognises the termination column of its own cavity table in ${name}`, () => {
+    it(`recognises the columns of its own cavity table in ${name}`, () => {
       const table = cavityTable(tr, 0, 0);
       const cols = tableColumns(table);
-      expect(cols.termination).toBeDefined();
+      expect(cols.termination).toBeUndefined();
       expect(cols.cavity).toBe(0);
       expect(cols.dest).toBeDefined();
       expect(isCavityTable(table)).toBe(true);

@@ -1,0 +1,197 @@
+/**
+ * Saying where a wire goes by picking it: the connector from a list, and then
+ * the pin. Nothing is written until both are known, so leaving half way leaves
+ * the drawing as it was, and what is written is what dragging the wire in the
+ * schematic would have, both ends included.
+ */
+import type { AppContext } from "@/app/context";
+import { cloneDoc, cell, destLabel, findTable, ownerName, resolveDest, tableColumns } from "@/core/doc";
+import { netsAt } from "@/core/nets";
+import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
+import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";
+import type { HarnessDoc, Rect } from "@/core/types";
+import { pinsFor, wireTargets } from "@/core/wiretargets";
+import type { TargetPin, WireTarget } from "@/core/wiretargets";
+import { openMenu } from "./menu";
+import type { MenuItem } from "./menu";
+
+/** Asks which details a wire takes when its two cavities describe it differently, or whether to splice them. */
+export const askWireDetails = (
+  app: Pick<AppContext, "dialogs" | "t">,
+  conflict: DetailsConflict,
+  splice: boolean,
+): Promise<Prefer | "splice" | null> => {
+  const { t } = app;
+  return app.dialogs.choose<Prefer | "splice">({
+    title: t("dialog.wireDetails.title"),
+    body: t("dialog.wireDetails.body", { start: conflict.start, target: conflict.target }),
+    rows: [
+      ["", conflict.start, conflict.target],
+      ...conflict.differences.map((d) => [d.label, d.start, d.target]),
+    ],
+    choices: [
+      { label: t("dialog.wireDetails.start", { name: conflict.start }), value: "start" },
+      { label: t("dialog.wireDetails.target", { name: conflict.target }), value: "target" },
+      ...(splice ? [{ label: t("dialog.wireDetails.splice"), value: "splice" as const }] : []),
+    ],
+  });
+};
+
+/** The cell a list was opened from. */
+export interface WireCell {
+  tableId: string;
+  row: number;
+  rect: Rect;
+  /** opens the cell to be typed in instead */
+  type: () => void;
+}
+
+/** What the row says now: its own pin, and where its wire goes. */
+function rowEnds(doc: HarnessDoc, at: WireCell): { from: string; to: string } | null {
+  const table = findTable(doc, at.tableId);
+  const row = table?.rows[at.row];
+  if (!table || !row) return null;
+  const cols = tableColumns(table);
+  const from = `${ownerName(doc, table)}.${cell(row, cols.cavity)}`;
+  return parseEnd(from)?.cavity ? { from, to: destLabel(row, cols) } : null;
+}
+
+const show = (app: AppContext, at: WireCell, items: MenuItem[]): void => {
+  const below = app.renderer.worldToScreen({ x: at.rect.x, y: at.rect.y + at.rect.h });
+  openMenu(below.x, below.y, items);
+};
+
+/** The list of connectors for the To cell. False when the row cannot be wired this way, and has to be typed. */
+export function openWireToMenu(app: AppContext, at: WireCell): boolean {
+  const { t } = app;
+  const now = rowEnds(app.doc, at);
+  if (!now) return false;
+  const { joined, others } = wireTargets(app.doc, at.tableId);
+  if (!joined.length && !others.length) return false;
+  const current = parseEnd(now.to)?.connector;
+  const entry = (target: WireTarget): MenuItem => ({
+    label: `${target.name === current ? "● " : "○ "}${target.name}`,
+    ...(target.usable
+      ? target.hasPins
+        ? { shortcut: t("wireTo.free", { free: target.free, total: target.total }) }
+        : {}
+      : { shortcut: t("wireTo.badName"), disabled: true }),
+    run: () => {
+      if (target.hasPins) openWirePinMenu(app, at, target.name);
+      else void wireRow(app, at, target.name);
+    },
+  });
+  const items: MenuItem[] = [];
+  if (joined.length) items.push({ header: t("wireTo.joined") }, ...joined.map(entry));
+  if (joined.length && others.length) items.push({ separator: true });
+  if (others.length) {
+    items.push({ header: t(joined.length ? "wireTo.others" : "wireTo.all") }, ...others.map(entry));
+  }
+  items.push(
+    { separator: true },
+    { label: t("wireTo.type"), run: at.type },
+    { label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) },
+  );
+  show(app, at, items);
+  return true;
+}
+
+/** The pins of one connector. The PIN cell opens it for the connector in To. */
+export function openWirePinMenu(app: AppContext, at: WireCell, connector: string): boolean {
+  const { t } = app;
+  const now = rowEnds(app.doc, at);
+  const { net, sameNet, rest } = pinsFor(app.doc, at.tableId, at.row, connector);
+  if (!now || (!sameNet.length && !rest.length)) return false;
+  const entry = (pin: TargetPin): MenuItem => {
+    const end = `${connector}.${pin.cavity}`;
+    const mine = end === now.to;
+    const busy = !!pin.to && !mine;
+    const note = [pin.net, busy ? `→ ${pin.to}` : ""].filter(Boolean).join(" ");
+    return {
+      label: `${mine ? "● " : "○ "}${pin.cavity}`,
+      ...(note ? { shortcut: note } : {}),
+      disabled: busy,
+      run: () => void wireRow(app, at, end),
+    };
+  };
+  const items: MenuItem[] = [];
+  if (sameNet.length) {
+    items.push({ header: t("wireTo.sameNet", { name: connector, net }) }, ...sameNet.map(entry));
+    if (rest.length) items.push({ separator: true });
+  }
+  if (rest.length) items.push({ header: t("wireTo.pins", { name: connector }) }, ...rest.map(entry));
+  items.push(
+    { separator: true },
+    { label: t("wireTo.back"), run: () => void openWireToMenu(app, at) },
+    { label: t("wireTo.type"), run: at.type },
+  );
+  show(app, at, items);
+  return true;
+}
+
+/** The connector the row's wire goes to, for the PIN cell. */
+export function connectorOfRow(doc: HarnessDoc, tableId: string, row: number): string {
+  const table = findTable(doc, tableId);
+  const cells = table?.rows[row];
+  if (!table || !cells) return "";
+  const cols = tableColumns(table);
+  return resolveDest(cells, cols)?.connector ?? parseEnd(cell(cells, cols.dest))?.connector ?? "";
+}
+
+/** Text that names no place a wire could be is not a wire to be moved: it gives way to one. */
+function clearText(doc: HarnessDoc, at: WireCell): void {
+  const table = findTable(doc, at.tableId);
+  const row = table?.rows[at.row];
+  if (!table || !row) return;
+  const cols = tableColumns(table);
+  for (const col of [cols.dest, cols.destPin]) if (col !== undefined && row.length > col) row[col] = "";
+}
+
+/** Sends the wire of a row somewhere, or makes the one it has go there instead. */
+async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void> {
+  const { t } = app;
+  const now = rowEnds(app.doc, at);
+  if (!now || now.to === to) return;
+  const old = parseEnd(now.to) ? now.to : "";
+  const op: WireOp = old
+    ? { kind: "move", ends: [now.from, old], moving: 1 }
+    : { kind: "new", from: now.from };
+  const change = (doc: HarnessDoc, prefer?: Prefer): RewireOutcome => {
+    if (op.kind === "move") return moveWireEnd(doc, op.ends, op.moving, to, prefer);
+    clearText(doc, at);
+    return connectEnds(doc, op.from, to, prefer);
+  };
+
+  // tried on a copy first, so that a refusal is not preceded by a question, or followed by an undo step
+  const outcome = change(cloneDoc(app.doc));
+  if (!outcome.ok) {
+    if (outcome.reason === "unchanged") return;
+    const other = outcome.reason === "occupied" ? outcome.other : "";
+    app.toast.error(t(`toast.rewire.${outcome.reason}`, { to, other }));
+    return;
+  }
+  const conflict = detailsConflict(app.doc, op, to);
+  let prefer: Prefer | undefined;
+  if (conflict) {
+    const asked = JSON.stringify(app.doc);
+    const choice = await askWireDetails(app, conflict, false);
+    // what was agreed to is what the question said, and nothing that has changed since
+    if (!choice || choice === "splice" || JSON.stringify(app.doc) !== asked) return;
+    prefer = choice;
+  }
+  app.store.edit((doc) => void change(doc, prefer), "rewire");
+
+  const joined = netsAt(app.doc, now.from);
+  if (joined.length > 1) app.toast.error(t("toast.netsJoined", { list: joined.join(" + ") }));
+  else app.toast.show(t(old ? "toast.rewire.moved" : "toast.rewire.made", { from: now.from, to }));
+}
+
+/** Takes the wire of a row out, at both of its ends. */
+function unwireRow(app: AppContext, at: WireCell): void {
+  const now = rowEnds(app.doc, at);
+  if (!now?.to) return;
+  app.store.edit((doc) => {
+    if (!parseEnd(now.to) || !disconnectWire(doc, [now.from, now.to])) clearText(doc, at);
+  }, "rewire");
+  app.toast.show(app.t("toast.wireDeleted", { from: now.from, to: now.to }));
+}

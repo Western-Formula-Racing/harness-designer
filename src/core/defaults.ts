@@ -22,9 +22,7 @@ export function normalizeDefaults(raw: unknown): WireDefaults | undefined {
     color: text(src["color"]),
     size: text(src["size"]),
   };
-  const termination = text(src["termination"]);
-  if (termination) defaults.termination = termination;
-  return defaults.color || defaults.size || termination ? defaults : undefined;
+  return defaults.color || defaults.size ? defaults : undefined;
 }
 
 export type DefaultsPatch = Partial<WireDefaults>;

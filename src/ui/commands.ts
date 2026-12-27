@@ -39,7 +39,7 @@ import { wireRowsWithLength } from "@/core/routing";
 import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
 import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, printDrawing } from "@/io/exporters";
-import { deleteCatalogFlow, insertCatalog, startingCatalogs } from "@/ui/catalog";
+import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalog";
 import { anyTable, setAllCollapsed } from "@/ui/collapse";
 import { insertTable, viewCenter } from "@/ui/insert";
 import { openFind } from "@/ui/find";
@@ -674,12 +674,7 @@ export function registerBuiltinCommands(app: AppContext): void {
     {
       id: "insert.housings",
       titleKey: "cmd.insertHousings",
-      run: (a) => insertCatalog(a, "housings"),
-    },
-    {
-      id: "insert.terminations",
-      titleKey: "cmd.insertTerminations",
-      run: (a) => insertCatalog(a, "terminations"),
+      run: (a) => insertHousings(a),
     },
     {
       id: "insert.notes",

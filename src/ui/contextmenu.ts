@@ -52,7 +52,6 @@ import { projectT, snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { heldClipping, pasteHeldAt } from "./clipboard";
 import {
-  addTerminationColumn,
   assignHousing,
   assignTermination,
   createEntry,
@@ -869,9 +868,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
         run: () => void assignHousing(app, id),
       });
       const termination = tableColumns(table).termination;
-      if (termination === undefined) {
-        items.push({ label: t("menu.addTerminationColumn"), run: () => addTerminationColumn(app, id) });
-      } else if (row !== undefined && row >= 0 && col === termination) {
+      if (termination !== undefined && row !== undefined && row >= 0 && col === termination) {
         items.push({ label: t("menu.termination"), run: () => void assignTermination(app, id, row) });
       }
       items.push({ separator: true });
