@@ -463,7 +463,6 @@ export const nodeDegree = (doc: HarnessDoc, nodeId: string): number => segmentsO
 
 export const isTerminalNode = (doc: HarnessDoc, nodeId: string): boolean => nodeDegree(doc, nodeId) <= 1;
 
-/** Next free name with a given prefix (C1, C2, …). */
 /**
  * A free name for a splice: not one a node has, and not one the tables still
  * use either. A splice deleted from the sheet leaves its name in the cells of
@@ -483,6 +482,7 @@ export function nextSpliceName(doc: HarnessDoc): string {
 /** The name a destination starts with: `S1` in `S1`, in `S1 → W1` and in `S1 (spare)`. */
 const leadingName = (dest: string): string => /^([A-Za-z0-9_+-]+)/.exec(dest)?.[1] ?? "";
 
+/** Next free name with a given prefix (C1, C2, …). */
 export function nextName(doc: HarnessDoc, prefix: string): string {
   const taken = new Set(doc.nodes.map((n) => n.name));
   let i = 1;

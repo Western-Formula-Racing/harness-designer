@@ -299,12 +299,16 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
     const { cols, table } = pin.ct;
     const emptied = new Set<string[]>();
     for (const row of pin.rows) {
-      const to = rowTarget(row, pin.ct, graph.hubs, (p) => graph.pins.has(p));
-      if (!to || netKey(rowNet(row, cols.net)) !== key) continue;
-      if (graph.hubs.has(to)) {
+      if (netKey(rowNet(row, cols.net)) !== key) continue;
+      // the name of a splice deleted from the sheet stays written, and goes nowhere
+      const written = destLabel(row, cols);
+      const lost = /^S\d+$/i.test(written) && !styles.has(written);
+      const to = lost ? written : rowTarget(row, pin.ct, graph.hubs, (p) => graph.pins.has(p));
+      if (!to) continue;
+      if (!lost && graph.hubs.has(to)) {
         if (styles.get(to) !== "splice") continue;
         splices.add(to);
-      } else if (!onNet.has(to)) continue;
+      } else if (!lost && !onNet.has(to)) continue;
       gone.add([id, to].sort().join("|"));
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
@@ -490,7 +494,16 @@ export function connectNet(doc: HarnessDoc, name: string, afresh = false): Conne
   // again, so it is tried first: failing half way would leave it unwired.
   const trial = wireNet(cloneDoc(doc), name, true);
   if (!trial.blocked) return wireNet(doc, name, true);
-  return { ...nothing(), left: trial.left, blocked: true, stuck: trial.stuck, unwritable: trial.unwritable };
+  const { stuck, unwritable } = trial;
+  return { ...nothing(), left: islandsLeft(doc, name), blocked: true, stuck, unwritable };
+}
+
+/** How many groups of pins of a net are not joined to each other. */
+function islandsLeft(doc: HarnessDoc, name: string): number {
+  const graph = buildNetGraph(doc);
+  const pins = pinsOnNet(graph, name);
+  const net = findNet(doc, name);
+  return net ? netIslands(graph, pins, joinedInside(net, pins)).length : 0;
 }
 
 function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult {
@@ -526,10 +539,9 @@ function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult 
   }
 
   syncNets(doc);
-  const graph = buildNetGraph(doc);
-  const pins = pinsOnNet(graph, name);
+  const pins = pinsOnNet(buildNetGraph(doc), name);
   result.unwritable = pins.filter((p) => !DEST_RE.test(p.id)).map((p) => p.id);
   result.stuck = [...new Set(result.stuck)];
-  result.left = netIslands(graph, pins, joinedInside(net, pins)).length;
+  result.left = islandsLeft(doc, name);
   return result;
 }

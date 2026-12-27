@@ -197,6 +197,8 @@ dalle voci di menù: `store`, `renderer`, `schematic`, `t`, `dialogs`, `toast`, 
 Da lì passa, per esempio, `app.renderer.contentBBox()` per sapere dove finisce il disegno.
 `app.schematic` è la vista schema: `fitView()`, `zoomBy()`, `centerOnBox(nome)` e `invalidate()` quando
 hai cambiato il documento senza passare da `store` (cosa che comunque non dovresti fare).
+`app.focusNet(nome)` evidenzia una rete nelle due viste e `app.focusedNet` dice quale lo è; `null` la spegne.
+Dopo ogni `api.edit` l'applicazione può completare da sé le celle vuote di Rete e Colore.
 
 ### Regole di buon vicinato
 
@@ -499,6 +501,9 @@ That is where `app.renderer.contentBBox()` comes from, for instance, when you ne
 drawing ends. `app.schematic` is the schematic view: `fitView()`, `zoomBy()`, `centerOnBox(name)` and
 `invalidate()` for when you have changed the document without going through `store` (which you should
 not be doing anyway).
+
+`app.focusNet(name)` lights a net in both views and `app.focusedNet` says which one is lit; `null` puts it out.
+After every `api.edit` the application may fill in empty Net and Colour cells by itself.
 
 ### House rules
 

@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows
   the bar). A pin is put on one from the Net column of its cavity table, and its wire takes the net's colour,
   along with everything it is wired to. Changing a net's name or colour changes it everywhere.
 - **Connect a net.** The missing wires are made in one step: at a splice, as separate wires from one pin, or as
-  a daisy chain. Rewire makes them all again, after asking.
+  a daisy chain. Rewire makes them all again, after asking, and changes nothing if it cannot finish.
 - **Net highlight.** A whole net is lit in both views from its name in a table, one of its wires in the
   schematic, or the panel, with a dashed line where a wire is missing.
 - **Colours that differ from the net** are marked with a turned corner, and one click puts the net's back.
