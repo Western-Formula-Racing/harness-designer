@@ -47,6 +47,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `catalog.ts`        | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
 | `nets.ts`           | Le **reti**: elenco, assegnazione dei pin, colori e colori diversi dalla rete, `syncNets` che dopo ogni modifica riempie le celle vuote                                                                                                                 |
 | `netgraph.ts`       | Che cosa è un solo punto elettrico: pin uniti da fili, giunzioni, capocorda e connettori accoppiati                                                                                                                                                     |
+| `pininfo.ts`        | Che cosa è un pin e a quali connettori va il suo filo, seguito attraverso le giunzioni                                                                                                                                                                  |
 | `netconnect.ts`     | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
 | `netview.ts`        | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
 | `scale.ts`          | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
@@ -187,7 +188,7 @@ doc = {
   nodes:    [{ id, x, y, kind: "junction"|"connector", name, style, refs }],
   segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
-  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open? }, collapsed?: { x, y } }],
+  tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y } }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],

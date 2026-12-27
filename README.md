@@ -122,6 +122,15 @@ the maker uses.
 - A table from before there were types has no Type line: right-click it and pick _Connector type…_.
 - The picture is part of the drawing: it is saved, exported and printed when it is open.
 
+**To see only the connector**, press the small connector button in the table's title. The rows go away and the picture
+stays, and pointing at a pin tells what it is and where it goes: `24V → ECU`. Press the button again to get the
+table back.
+
+- The name is the pin's net, or its Function or Signal cell when it has no net. A wire that goes through a splice is
+  followed to the connectors on the other side.
+- Where it goes is the connector's name on the drawing, so name them `ECU` or `LINPOT` to read that.
+- A red edge means a row has an error. Prints and exports show only the picture too, without the pin-out.
+
 | Connector          | Types                                                                                                             |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | TE Superseal 1.0   | 26 (3-1437290-7) and 34 (4-1437290-0), the two that plug into the header 6437288-3                                |

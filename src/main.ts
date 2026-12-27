@@ -33,7 +33,7 @@ import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } fro
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
 import { collapse, expand } from "./ui/collapse";
-import { pinAt, toggleFace } from "./ui/connectortype";
+import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
 import { refreshNets } from "./ui/nets";
@@ -418,6 +418,7 @@ attachInteraction({
     if (hit?.toggle && table) {
       toggledAt = ev.timeStamp;
       if (hit.toggle === "face") toggleFace(app, table.id);
+      else if (hit.toggle === "view") togglePictureOnly(app, table.id);
       else collapse(app, table.id);
       return;
     }

@@ -121,6 +121,16 @@ il costruttore.
 - Una tabella di prima dei tipi non ha la riga Tipo: clic destro e _Tipo di connettore…_.
 - La figura fa parte del disegno: se è aperta viene salvata, esportata e stampata.
 
+**Per vedere solo il connettore**, premi il pulsantino a forma di connettore nel titolo della tabella. Le righe
+spariscono e resta la figura; passando su un pin si legge che cos'è e dove va: `24V → ECU`. Lo stesso pulsante riporta la
+tabella.
+
+- Il nome è la rete del pin, o la sua cella Funzione o Segnale se non ha una rete. Un filo che passa da una giunzione
+  viene seguito fino ai connettori dall'altra parte.
+- La destinazione è il nome del connettore sul disegno: chiamalo `ECU` o `LINPOT` per leggere quello.
+- Un bordo rosso vuol dire che una riga ha un errore. Anche stampe ed esportazioni mostrano solo la figura, senza la
+  piedinatura.
+
 | Connettore         | Tipi                                                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | TE Superseal 1.0   | 26 (3-1437290-7) e 34 (4-1437290-0), i due che si innestano nel connettore da scheda 6437288-3                   |

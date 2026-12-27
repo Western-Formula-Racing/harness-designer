@@ -61,6 +61,7 @@ import {
   pickFreeTable,
 } from "./catalog";
 import { pickFreeColor } from "./colorpicker";
+import { isPictureOnly } from "@/core/connectorpins";
 import { anyTable, collapse, expand } from "./collapse";
 import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
@@ -823,8 +824,9 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
 
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
-    // actions on the cell that was hit: these used to live in the side grid
-    if (row !== undefined) {
+    // actions on the cell that was hit: these used to live in the side grid.
+    // A pin of a connector shown alone has a row, but not one to be seen moving
+    if (row !== undefined && !isPictureOnly(table)) {
       if (col !== undefined) {
         items.push({
           label: t("menu.editCell"),
@@ -875,7 +877,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
       items.push({ separator: true });
     }
 
-    items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
+    if (!isPictureOnly(table)) items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
     items.push({
       label: t("menu.renameTitle"),
       run: () => editOnSheet(app, { selection: { type: "table", id }, row: TITLE_ROW, col: 0 }),

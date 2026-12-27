@@ -530,7 +530,11 @@ export const connectorType = (id: string | undefined): ConnectorType | undefined
 /** `Table.connector` as a file has it. An id nobody knows is kept: a newer copy of the program may have written it. */
 export function normalizeConnector(raw: unknown): TableConnector | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
-  const { type, open } = raw as Partial<TableConnector>;
+  const { type, open, only } = raw as Partial<TableConnector>;
   if (typeof type !== "string") return undefined;
-  return { type: type.trim(), ...(open === true ? { open: true } : {}) };
+  return {
+    type: type.trim(),
+    ...(open === true ? { open: true } : {}),
+    ...(only === true ? { only: true } : {}),
+  };
 }

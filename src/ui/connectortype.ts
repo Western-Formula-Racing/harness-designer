@@ -3,10 +3,11 @@
  * picture of its face.
  */
 import type { AppContext } from "@/app/context";
-import { pinsLost, renamedPins, setConnectorType } from "@/core/connectorpins";
+import { isCollapsed } from "@/core/collapse";
+import { isPictureOnly, pinsLost, renamedPins, setConnectorType } from "@/core/connectorpins";
 import { connectorType, connectorTypes } from "@/core/connectortypes";
 import type { ConnectorType, Half } from "@/core/connectortypes";
-import { cell, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
+import { cell, findTable, isCavityTable, nodeForTable, ownerName, tableColumns } from "@/core/doc";
 import { rowNet } from "@/core/nets";
 import type { HarnessDoc, Table } from "@/core/types";
 import { typeLabel } from "@/render/connectorface";
@@ -159,6 +160,32 @@ export function toggleFace(app: AppContext, tableId: string): void {
   if (opening && moved.length) madeRoom.set(tableId, moved);
 }
 
+/**
+ * Shows a table as its connector alone, or with its rows again. The two are of
+ * very different sizes, so the edge nearest the connector on the bundle is the
+ * one that stays: the picture is then where the table was from it, and the table
+ * comes back to where it had been.
+ */
+export function togglePictureOnly(app: AppContext, tableId: string): void {
+  resizing(
+    app,
+    tableId,
+    (doc) => {
+      const table = findTable(doc, tableId);
+      if (!table?.connector) return;
+      const before = app.renderer.entityBBox({ type: "table", id: tableId });
+      if (table.connector.only) delete table.connector.only;
+      else table.connector.only = true;
+      const after = app.renderer.entityBBox({ type: "table", id: tableId });
+      const node = nodeForTable(doc, table);
+      if (!before || !after || !node) return;
+      if (before.x + before.w <= node.x) table.x += before.w - after.w;
+      if (before.y + before.h <= node.y) table.y += before.h - after.h;
+    },
+    "connector-view",
+  );
+}
+
 /** The menu entries of a cavity table about its connector type. */
 export function connectorTypeItems(app: AppContext, table: Table): MenuItem[] {
   const t = app.t;
@@ -169,7 +196,14 @@ export function connectorTypeItems(app: AppContext, table: Table): MenuItem[] {
       run: () => void assignConnectorType(app, table.id),
     },
   ];
-  if (type) {
+  if (type && !isCollapsed(table)) {
+    items.push({
+      label: t(isPictureOnly(table) ? "connector.viewTable" : "connector.viewPicture"),
+      run: () => togglePictureOnly(app, table.id),
+    });
+  }
+  // with nothing but the picture there is none to open or close
+  if (type && !isPictureOnly(table)) {
     items.push({
       label: t(table.connector?.open ? "connector.hide" : "connector.show"),
       run: () => toggleFace(app, table.id),
