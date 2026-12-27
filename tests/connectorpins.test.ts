@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { pasteClipping, copySelection } from "@/core/clipboard";
-import { pinStates, pinsLost, setConnectorType } from "@/core/connectorpins";
+import { pinStates, pinsLost, renamedPins, setConnectorType } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import { findTable, normalizeDoc } from "@/core/doc";
+import { DEFAULT_FIND_OPTIONS, findAll, replaceAll } from "@/core/find";
 import { validateDoc } from "@/core/validate";
 import type { HarnessDoc, Table } from "@/core/types";
 import { ROW_H, TITLE_ROW, HEAD_ROW, TYPE_ROW, cellAt, cellRect, tableSize } from "@/render/tables";
@@ -242,6 +243,13 @@ describe("where things are in a table with a Type line", () => {
     },
   );
 
+  it("has no Type line once it has no cavities to set", () => {
+    const table = at({ type: "dtm-4s", open: true });
+    table.head![0] = "Whatever";
+    table.head![6] = "x";
+    expect(height(table)).toBe(ROW_H * 6);
+  });
+
   it("has no cell in the picture or under the arrow", () => {
     const table = at({ type: "dtm-4s", open: true });
     const line = cellRect(table, TYPE_ROW, 0)!;
@@ -252,10 +260,108 @@ describe("where things are in a table with a Type line", () => {
   it("knows the pin of a row and the row of a pin, and its net", () => {
     const table = at({ type: "dtm-4s" });
     table.rows[2]![1] = "24V";
-    expect(pinAt(table, { pin: "3" })).toEqual({ cavity: "3", row: 2, col: 0, net: "24V" });
+    expect(pinAt(table, { pin: "3" })).toEqual({ cavity: "3", row: 2, net: "24V" });
     expect(pinAt(table, { row: 2 })).toMatchObject({ cavity: "3" });
     expect(pinAt(table, { row: HEAD_ROW })).toBeUndefined();
     expect(pinAt(table, { pin: "9" })).toBeUndefined();
     expect(pinAt(at(), { row: 2 })).toBeUndefined();
+  });
+});
+
+describe("two tables of one connector", () => {
+  it("does not cut the wires of the other one when a pin they share goes from this one", () => {
+    const doc = wired();
+    doc.tables.push({ ...tableOf(doc, "C1"), id: "tspare", title: "C1 spare", node: undefined, rows: [] });
+    const spare = findTable(doc, "tspare")!;
+    spare.rows = ["1", "4"].map((c) => [c, "", "", "", "", "", ""]);
+    expect(pinsLost(doc, spare, connectorType("dtm-2s")!)).toEqual([]);
+    setConnectorType(doc, "tspare", "dtm-2s");
+    expect(tableOf(doc, "C2").rows[1]!.slice(5)).toEqual(["C1", "4"]);
+  });
+});
+
+describe("a shield grounded to a pin", () => {
+  it("is a use of the pin, and is left grounded to nothing when the pin goes", () => {
+    const doc = star({ C1: blank("1", "2", "3") });
+    doc.cables = [
+      { name: "K", twisted: false, shielded: true, cores: 2, grounds: [{ end: "C1", to: "C1.3" }] },
+    ];
+    expect(lost(doc, "C1", "dtm-2s")).toEqual(["3"]);
+    setConnectorType(doc, "tC1", "dtm-2s");
+    expect(doc.cables[0]!.grounds).toEqual([{ end: "C1", to: "" }]);
+  });
+});
+
+describe("pins the new type calls something else", () => {
+  it("are matched in order, and only when none of the names is already one of the type's", () => {
+    const doc = star({ C1: blank("1", "2"), C2: blank("1", "2", "3"), C3: blank("RED", "2") });
+    const type = connectorType("powerpole-2")!;
+    expect([...renamedPins(tableOf(doc, "C1"), type)!]).toEqual([
+      ["1", "RED"],
+      ["2", "BLK"],
+    ]);
+    expect(renamedPins(tableOf(doc, "C2"), type)).toBeNull();
+    expect(renamedPins(tableOf(doc, "C3"), type)).toBeNull();
+    expect(renamedPins(tableOf(doc, "C1"), connectorType("dtm-4s")!)).toBeNull();
+  });
+
+  it("go by the colour of the wire where the cavity has one", () => {
+    const type = connectorType("powerpole-2")!;
+    const names = (a: string, b: string): (string | undefined)[] => {
+      const doc = star({
+        C1: [
+          { cav: "1", color: a },
+          { cav: "2", color: b, to: "S1" },
+        ],
+      });
+      const map = renamedPins(tableOf(doc, "C1"), type)!;
+      return [map.get("1"), map.get("2")];
+    };
+    expect(names("black", "red")).toEqual(["BLK", "RED"]);
+    expect(names("white", "red/black")).toEqual(["BLK", "RED"]);
+    expect(names("black", "")).toEqual(["BLK", "RED"]);
+    expect(names("red", "red")).toEqual(["RED", "BLK"]);
+    expect(names("blue", "green")).toEqual(["RED", "BLK"]);
+  });
+
+  it("keep their wires at both ends, the net that starts there and the shield grounded there", () => {
+    const doc = star(
+      {
+        C1: [
+          { cav: "1", net: "24V", to: "C2", pin: "1" },
+          { cav: "2", to: "C2", pin: "2" },
+        ],
+        C2: [
+          { cav: "1", net: "24V", to: "C1", pin: "1" },
+          { cav: "2", to: "C1", pin: "2" },
+        ],
+      },
+      { nets: [{ name: "24V", color: "red", join: "separate", from: "C1.1" }] },
+    );
+    doc.cables = [
+      { name: "K", twisted: false, shielded: true, cores: 2, grounds: [{ end: "C1", to: "C1.2" }] },
+    ];
+    setConnectorType(doc, "tC1", "powerpole-2", true);
+    expect(tableOf(doc, "C1").rows.map((r) => [r[0], r[5], r[6]])).toEqual([
+      ["RED", "C2", "1"],
+      ["BLK", "C2", "2"],
+    ]);
+    expect(tableOf(doc, "C2").rows.map((r) => r.slice(5))).toEqual([
+      ["C1", "RED"],
+      ["C1", "BLK"],
+    ]);
+    expect(doc.nets![0]!.from).toBe("C1.RED");
+    expect(doc.cables[0]!.grounds![0]!.to).toBe("C1.BLK");
+  });
+});
+
+describe("finding a connector by its type", () => {
+  it("finds the name and the part number, and never replaces in them", () => {
+    const doc = star({ C1: blank("1") });
+    setConnectorType(doc, "tC1", "dtm-4s");
+    for (const query of ["DTM", "dtm06-4s"])
+      expect(findAll(doc, query, DEFAULT_FIND_OPTIONS)).toEqual([{ kind: "type", table: "tC1" }]);
+    replaceAll(doc, "DTM", "XXX", DEFAULT_FIND_OPTIONS);
+    expect(tableOf(doc, "C1").connector).toEqual({ type: "dtm-4s" });
   });
 });

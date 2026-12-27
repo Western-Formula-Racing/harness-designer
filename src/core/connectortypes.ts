@@ -52,12 +52,14 @@ export interface ConnectorType {
   key?: string;
   /** what to order */
   part: string;
-  /** other words it may be looked for by */
+  /** its maker, and with an arrow the part it plugs into */
   also?: string;
   /** the type that plugs into it, where that is one of these too */
   mates?: string;
   /** message key of something to know when wiring it */
   note?: string;
+  /** the colour of wire a cavity is meant for, where it is called after one */
+  wires?: Readonly<Record<string, string>>;
   /** cavities, in the order their rows are listed */
   labels: readonly string[];
   face: Face;
@@ -241,7 +243,7 @@ const supersealTypes: ConnectorType[] = [
     id: "superseal-26",
     name: "Superseal 1.0, 26",
     part: "TE 3-1437290-7",
-    also: "AMP 6437288-3 ECU",
+    also: "AMP ↔ 6437288-3",
     labels: numbered(26),
     face: superseal([span(1, 7), span(8, 13), span(14, 19), span(20, 26)]),
   },
@@ -249,7 +251,7 @@ const supersealTypes: ConnectorType[] = [
     id: "superseal-34",
     name: "Superseal 1.0, 34",
     part: "TE 4-1437290-0",
-    also: "AMP 6437288-3 ECU",
+    also: "AMP ↔ 6437288-3",
     labels: numbered(34),
     face: superseal([span(1, 9), span(10, 17), span(18, 25), span(26, 34)]),
   },
@@ -262,7 +264,7 @@ const ultraFit: ConnectorType = {
   id: "ultrafit-16",
   name: "Ultra-Fit 16",
   part: "Molex 172258-3116",
-  also: "172298-1116",
+  also: "↔ 172298-1116",
   labels: numbered(16),
   face: {
     shapes: [
@@ -306,7 +308,7 @@ const cmc48: ConnectorType = {
   id: "cmc-48",
   name: "CMC 48",
   part: "Molex 64320-1319 / 64320-3319",
-  also: "500762-0483 brown",
+  also: "↔ 500762-0483",
   note: "connector.note.cmc",
   // by column, as the cavities are lettered: A1 A2 A3 A4 B1 …
   labels: CMC_COLUMNS.flatMap(([column]) => [1, 2, 3, 4].map((r) => `${column}${r}`)),
@@ -421,6 +423,7 @@ const anderson: ConnectorType = {
   mates: "powerpole-2",
   note: "connector.note.powerpole",
   labels: ["RED", "BLK"],
+  wires: { RED: "red", BLK: "black" },
   face: {
     shapes: [
       { ...shell(roundRect(-80, -40, 80, 80, 6)), tint: "#c62828" },
@@ -449,21 +452,31 @@ function hdpPins(arrangement: string): FacePin[] {
   });
 }
 
-const hdpFace = (pins: readonly FacePin[]): Face => ({
-  shapes: [shell(circle(0, 0, 1.12)), shell(circle(0, 0, 1))],
+/**
+ * The key is at the top of every arrangement in the Deutsch HD30 and HDP20
+ * manual, and stays there when the face is mirrored. It does not show 24-7, so
+ * that one is drawn without.
+ */
+const hdpFace = (pins: readonly FacePin[], keyed: boolean): Face => ({
+  shapes: [
+    shell(circle(0, 0, 1.12)),
+    shell(circle(0, 0, 1)),
+    ...(keyed ? [shell("M-0.09,-1.115V-0.93H0.09V-1.115")] : []),
+  ],
   pins,
   box: box(-1.12, -1.12, 2.24, 2.24),
 });
 
 /** The two arrangements sold only with a suffix that changes what is inside, and what to know about them. */
 const HDP_SUFFIX: Readonly<Record<string, { suffix: string; note?: string }>> = {
-  "24-7": { suffix: "C038" },
+  "24-7": { suffix: "C038", note: "connector.note.hdp247" },
   "24-91": { suffix: "P064", note: "connector.note.hdp2491" },
 };
 
 const hdpTypes: ConnectorType[] = Object.entries(HDP20).flatMap(([size, arrangement]) => {
   const sockets = hdpPins(arrangement);
   const { suffix, note } = HDP_SUFFIX[size] ?? {};
+  const keyed = size !== "24-7";
   const part = (contact: string): string =>
     ["HDP26", "HDP24"].map((b) => `${b}-${size}${contact}${suffix ? `-${suffix}` : ""}`).join(" / ");
   const common = {
@@ -474,14 +487,21 @@ const hdpTypes: ConnectorType[] = Object.entries(HDP20).flatMap(([size, arrangem
   };
   const id = `hdp-${size}`;
   return [
-    { ...common, id: `${id}s`, half: "sockets", part: part("S"), mates: `${id}p`, face: hdpFace(sockets) },
+    {
+      ...common,
+      id: `${id}s`,
+      half: "sockets",
+      part: part("S"),
+      mates: `${id}p`,
+      face: hdpFace(sockets, keyed),
+    },
     {
       ...common,
       id: `${id}p`,
       half: "pins",
       part: part("P"),
       mates: `${id}s`,
-      face: hdpFace(mirrored(sockets)),
+      face: hdpFace(mirrored(sockets), keyed),
     },
   ] satisfies ConnectorType[];
 });

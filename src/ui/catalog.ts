@@ -26,6 +26,7 @@ import type { CatalogField, CatalogKind, EntryValues, Fitted } from "@/core/cata
 import { cell, deleteEntity, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
 import { catalogTable } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
+import { searchList } from "@/core/picksearch";
 import type { HarnessDoc, Table } from "@/core/types";
 import { symbolsWithRole } from "@/render/connectors";
 import { tableSize } from "@/render/tables";
@@ -67,6 +68,8 @@ export interface Pickable {
   key: string;
   name: string;
   detail: string;
+  /** what else it may be looked for by, not shown */
+  words?: string;
 }
 
 interface PickOptions {
@@ -139,12 +142,7 @@ export function pickFrom(app: AppContext, options: PickOptions): Promise<Choice 
       };
 
       search.addEventListener("input", () => {
-        // every word has to be there, in any order: "dtm 4 plug" is "DTM 4 · plug, sockets"
-        const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-        shown = options.items.filter((item) => {
-          const text = `${item.name} ${item.detail}`.toLowerCase();
-          return words.every((word) => text.includes(word));
-        });
+        shown = searchList(options.items, search.value);
         active = 0;
         draw();
       });

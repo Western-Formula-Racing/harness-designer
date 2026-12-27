@@ -1,5 +1,7 @@
 import { findInline, findNode, findSegment, findTable, nodeForTable, renameNode, titleProblem } from "./doc";
-import type { DocMeta, HarnessDoc } from "./types";
+import { hasTypeLine } from "./connectorpins";
+import { connectorType } from "./connectortypes";
+import type { DocMeta, HarnessDoc, Table } from "./types";
 
 /**
  * Find and replace over everything in the drawing that is text somebody typed.
@@ -14,6 +16,7 @@ export type MetaField = (typeof META_FIELDS)[number];
 /** One piece of text in the drawing, addressed by what it belongs to. */
 export type FindTarget =
   | { kind: "title"; table: string }
+  | { kind: "type"; table: string }
   | { kind: "head"; table: string; col: number }
   | { kind: "cell"; table: string; row: number; col: number }
   | { kind: "connector"; node: string }
@@ -45,11 +48,19 @@ export function replaceInText(text: string, query: string, replacement: string, 
   return text.replace(new RegExp(escapeRegExp(query), o.matchCase ? "g" : "gi"), () => replacement);
 }
 
+/** What the Type line of a table and the caption of its picture say, or undefined with no type. */
+function typeText(table: Table | undefined): string | undefined {
+  const type = table && hasTypeLine(table) ? connectorType(table.connector?.type) : undefined;
+  return type && [type.name, type.key, type.part].filter(Boolean).join(" ");
+}
+
 /** What the target says right now, or undefined if what it points at is gone. */
 export function textOf(doc: HarnessDoc, target: FindTarget): string | undefined {
   switch (target.kind) {
     case "title":
       return findTable(doc, target.table)?.title;
+    case "type":
+      return typeText(findTable(doc, target.table));
     case "head":
       return findTable(doc, target.table)?.head?.[target.col];
     case "cell":
@@ -76,6 +87,9 @@ function setText(doc: HarnessDoc, target: FindTarget, value: string): boolean {
       table.title = value;
       return true;
     }
+    // a type is picked, and changing it changes the pins: replacing leaves it alone
+    case "type":
+      return false;
     case "head": {
       const head = findTable(doc, target.table)?.head;
       if (!head || target.col >= head.length) return false;
@@ -127,6 +141,7 @@ export function findAll(doc: HarnessDoc, query: string, options: FindOptions): F
   for (const table of doc.tables) {
     if (table.kind !== "table") continue;
     if (test(table.title)) hits.push({ kind: "title", table: table.id });
+    if (test(typeText(table))) hits.push({ kind: "type", table: table.id });
     table.head?.forEach((heading, col) => {
       if (test(heading)) hits.push({ kind: "head", table: table.id, col });
     });
@@ -272,6 +287,8 @@ export function cellKey(target: FindTarget): string | null {
   switch (target.kind) {
     case "title":
       return "t";
+    case "type":
+      return "y";
     case "head":
       return `h:${target.col}`;
     case "cell":
@@ -282,5 +299,4 @@ export function cellKey(target: FindTarget): string | null {
 }
 
 /** The table a target sits in, if it sits in one. */
-export const tableOfTarget = (target: FindTarget): string | null =>
-  target.kind === "title" || target.kind === "head" || target.kind === "cell" ? target.table : null;
+export const tableOfTarget = (target: FindTarget): string | null => ("table" in target ? target.table : null);

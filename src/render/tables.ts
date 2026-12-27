@@ -1,5 +1,6 @@
 import { tableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
+import { hasTypeLine } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import type { DocMeta, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -52,10 +53,11 @@ interface Bands {
 
 function bands(table: Table, width: number): Bands {
   const type = table.title ? ROW_H : 0;
-  const face = type + (table.connector ? ROW_H : 0);
+  const typed = hasTypeLine(table);
+  const face = type + (typed ? ROW_H : 0);
   const head = face + faceHeight(table, width);
   const rows = head + (table.head?.length ? ROW_H : 0);
-  return { type: table.connector ? type : null, face, head, rows, end: rows + table.rows.length * ROW_H };
+  return { type: typed ? type : null, face, head, rows, end: rows + table.rows.length * ROW_H };
 }
 
 /** The end of the Type line that opens and closes the picture. */
@@ -96,7 +98,7 @@ export function tableSize(table: Table, meta: DocMeta, t: Translate): { w: numbe
 /**
  * What Find has turned up, for the sheet to mark.
  *
- * Keys are the ones `cellKey` gives (`t` for the title, `h:2` for a heading,
+ * Keys are the ones `cellKey` gives (`t` for the title, `y` for the Type line, `h:2` for a heading,
  * `r:3:1` for a cell). `current` is the one match the person is looking at, in
  * the form `tableId|key`, drawn stronger than the rest.
  */
@@ -105,8 +107,8 @@ export interface FoundMarks {
   current: string | null;
 }
 
-/** What the nets have to say about the rows of a table. */
-export interface NetMarks {
+/** What is marked in a table besides what Find found, and what it is drawn for. */
+export interface TableMarks {
   /** rows whose colour is not the one of their net */
   overrides?: ReadonlySet<number>;
   /** rows on the net that is lit */
@@ -129,7 +131,7 @@ export function drawTable(
   currentKey?: string,
   /** no connector on the sheet answers to this table */
   orphan = false,
-  nets: NetMarks = {},
+  nets: TableMarks = {},
 ): void {
   const g = el(
     "g",
@@ -247,7 +249,7 @@ export function drawTable(
   }
 
   if (at.type !== null) {
-    drawTypeLine(table, W, at.type, t, g, nets.exporting ?? false);
+    drawTypeLine(table, W, at.type, t, g, nets.exporting ?? false, mark);
     drawFace(table, W, at.face, t, g, nets);
     y = at.head;
   }
@@ -297,7 +299,12 @@ export function drawTable(
     }
     const picked = !!nets.picked && (row[cavityCol ?? -1] ?? "").trim() === nets.picked;
     if (nets.lit?.has(rowIndex) || picked) {
-      el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().selection, "fill-opacity": 0.28 }, g);
+      const strength = picked ? 0.5 : 0.28;
+      el(
+        "rect",
+        { x: 0, y, width: W, height: ROW_H, fill: palette().selection, "fill-opacity": strength },
+        g,
+      );
     }
     for (let c = 0; c < widths.length; c++) {
       cellHits.push({ x, y, w: widths[c] ?? MIN_COL, r: rowIndex, c });
@@ -433,6 +440,7 @@ function drawTypeLine(
   t: Translate,
   g: Element,
   exporting: boolean,
+  mark: (key: string, x: number, top: number, w: number) => void,
 ): void {
   const id = table.connector?.type ?? "";
   const type = connectorType(id);
@@ -451,6 +459,7 @@ function drawTypeLine(
     g,
   );
   const label = t("connector.type");
+  mark("y", 0, top, W);
   const x = 5 + textWidth(label, FONT) + 7;
   text(5, top + ROW_H - 5, label, { "font-size": FONT, fill: palette().textDim }, g);
   // a type this copy does not know is shown as the file has it
@@ -482,7 +491,8 @@ function drawTypeLine(
     },
     g,
   );
-  if (!exporting) hit.setAttribute("data-tip", t("connector.typeTip"));
+  // the whole of it, since a narrow table cuts it short
+  if (!exporting) hit.setAttribute("data-tip", `${type ? `${value}. ` : ""}${t("connector.typeTip")}`);
   if (!toggle) return;
 
   const open = !!table.connector?.open;

@@ -52,7 +52,8 @@ its place by recording a constraint, a browser quirk or a decision that is not
 obvious from the lines below it.
 
 **Hit-testing** goes through `data-ent` (`node|segment|inline|table`) and
-`data-id` on the SVG elements; table cells also carry `data-row` / `data-col`.
+`data-id` on the SVG elements; table cells also carry `data-row` / `data-col`,
+and in the picture of a connector its pins carry `data-pin`.
 
 **Tooltips use `data-tip`, never `title`.** The native tooltip is slow, cannot
 be styled and never appears on touch. Text in trailing brackets is rendered as a

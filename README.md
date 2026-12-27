@@ -110,9 +110,13 @@ the maker uses.
 3. Click a pin to find its row and light its net, or a row to find its pin.
 
 - The picture is always the **wire side**, the side the wires go in, as you see it when you crimp and insert them.
-- A pin is filled with the colour of its wire, hollow when it has none. A coloured ring in a hollow pin is the colour
-  it is waiting for, and a ring in a filled one is the tracer. Two wires in one pin take half each.
-- Changing the type keeps the pins both connectors have. If a pin in use would go, you are asked first.
+- A pin is filled with the colour of its wire. An empty one is a dashed hole, with a coloured ring when it is waiting
+  for a wire of that colour; a ring in a filled pin is the tracer. Two wires in one pin take half each. Point at a pin
+  to read its net and where its wire goes.
+- Changing the type keeps the pins both connectors have. If a pin in use would go, you are asked first. If the new
+  connector has other names for all of them, such as `RED` and `BLK` for 1 and 2, you are offered to rename them,
+  wires included, by wire colour for the Powerpole and in order for the rest: check the list before you accept.
+- Opening the picture moves aside a table it would cover, and closing it puts that table back.
 - **Check** reports pins the connector does not have and mated halves that do not plug together, such as a key A into
   a key B.
 - A table from before there were types has no Type line: right-click it and pick _Connector type…_.
@@ -124,7 +128,7 @@ the maker uses.
 | Molex Ultra-Fit    | 16 (172258-3116), which mates with 172298-1116                                                                    |
 | Molex CMC          | 48 (64320-1319 and 64320-3319), which mates with 500762-0483                                                      |
 | Deutsch DTM        | 2, 3, 4, 6, 8 and 12, plug and receptacle; 8 and 12 with keys A to D                                              |
-| Deutsch HDP20      | Every arrangement in shells 18 and 24, 6 to 47 cavities, with sockets or with pins                                |
+| Deutsch HDP20      | The 19 arrangements of the catalogue, shells 18 and 24, 6 to 47 cavities, with sockets or with pins               |
 | M12                | 5, A-coded, female and male                                                                                       |
 | D-sub              | DB9, female and male                                                                                              |
 | Anderson Powerpole | 2, red and black, whose cavities are `RED` and `BLK`. The two can be joined either way round, so go by the colour |

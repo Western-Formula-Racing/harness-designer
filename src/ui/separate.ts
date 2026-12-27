@@ -260,36 +260,31 @@ export function separateTables(
  * the bundle is not something the search can see. Those are returned in `stuck`
  * so the person can be told which tables still lie on something. Returns the
  * tables that were widened, how many moved, and the ones left on something.
- *
- * With `axis` as `y` it is the same for tables that get taller, and the ones
- * under them are pushed down.
  */
 export function widenTables(
   doc: HarnessDoc,
   renderer: RendererApi,
   snap: boolean,
   widen: () => string[],
-  axis: "x" | "y" = "x",
 ): { widened: string[]; moved: number; stuck: string[] } {
   const widened = widen();
   const rects = new Map<string, Rect>();
   for (const i of sheetItems(doc, renderer, snap)) if (i.kind === "table") rects.set(i.ref, { ...i.rect });
 
-  const size = axis === "x" ? "w" : "h";
   const pushed = new Set<string>();
   const pending = widened.filter((id) => rects.has(id));
   while (pending.length) {
-    pending.sort((p, q) => rects.get(p)![axis] - rects.get(q)![axis]);
+    pending.sort((p, q) => rects.get(p)!.x - rects.get(q)!.x);
     const id = pending.shift()!;
     const wide = rects.get(id)!;
     for (const [other, rect] of rects) {
-      if (other === id || rect[axis] < wide[axis] || !overlaps(wide, rect)) continue;
-      let by = wide[axis] + wide[size] + OVERLAP_GAP - rect[axis];
+      if (other === id || rect.x < wide.x || !overlaps(wide, rect)) continue;
+      let by = wide.x + wide.w + OVERLAP_GAP - rect.x;
       if (snap) by = Math.ceil(by / GRID) * GRID;
       const table = findTable(doc, other);
       if (!table) continue;
-      table[axis] += by;
-      rect[axis] += by;
+      table.x += by;
+      rect.x += by;
       pushed.add(other);
       if (!pending.includes(other)) pending.push(other);
     }
@@ -304,6 +299,54 @@ export function widenTables(
     moved: new Set([...pushed, ...clearedUp]).size,
     stuck: stuck.map((id) => id.slice("table:".length)),
   };
+}
+
+/** A table that was moved to make room, and where it was. */
+export interface Moved {
+  id: string;
+  from: Point;
+  to: Point;
+}
+
+/**
+ * Lets one table get taller or wider without it ending up on something. What it
+ * would now lie on gives way when it is a table; when it is a connector or the
+ * bundle, which stay where they are, the table itself does. Whatever moves goes
+ * to the nearest place that is clear of everything, the bundle included, and a
+ * table that already lay on something is not what this is about.
+ */
+export function growTable(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  snap: boolean,
+  tableId: string,
+  change: () => void,
+): Moved[] {
+  const boxOf = (id: string): Rect | null => renderer.entityBBox({ type: "table", id });
+  const before = boxOf(tableId);
+  change();
+  const after = boxOf(tableId);
+  if (!before || !after || (after.h <= before.h && after.w <= before.w)) return [];
+  const newlyOn = (rect: Rect): boolean => overlaps(after, rect) && !overlaps(before, rect);
+
+  const items = sheetItems(doc, renderer, snap);
+  const fixed = [...items.filter((i) => i.kind === "node").map((i) => i.rect), ...bundleRects(doc, renderer)];
+  const givingWay = fixed.some(newlyOn)
+    ? [tableId]
+    : items
+        .filter((i) => i.kind === "table" && i.ref !== tableId && newlyOn(i.rect))
+        .sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+        .map((i) => i.ref);
+
+  const moved: Moved[] = [];
+  for (const id of givingWay) {
+    const table = findTable(doc, id);
+    if (!table) continue;
+    const from = { x: table.x, y: table.y };
+    settleNewTable(doc, renderer, snap, id);
+    if (table.x !== from.x || table.y !== from.y) moved.push({ id, from, to: { x: table.x, y: table.y } });
+  }
+  return moved;
 }
 
 /**

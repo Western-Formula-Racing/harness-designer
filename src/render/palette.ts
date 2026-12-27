@@ -41,6 +41,8 @@ export interface DrawingPalette {
   tableLine: string;
   /** outline of the colour swatches */
   swatchBorder: string;
+  /** a wire whose colour nobody has said */
+  wireUnknown: string;
   /** row in error, from the two-ends rule */
   errorFill: string;
   errorStroke: string;
@@ -66,6 +68,7 @@ const PAPER: DrawingPalette = {
   tableBorder: "#5b6773",
   tableLine: "#9aa4b0",
   swatchBorder: "#555555",
+  wireUnknown: "#9aa4b0",
   errorFill: "#ffe3e3",
   errorStroke: "#c62828",
   selection: "#3d8bfd",
@@ -88,6 +91,7 @@ const DARK: DrawingPalette = {
   tableBorder: "#3d4453",
   tableLine: "#333a47",
   swatchBorder: "#8b93a3",
+  wireUnknown: "#667080",
   errorFill: "#3a2126",
   errorStroke: "#ef5b6b",
   selection: "#6d5cff",

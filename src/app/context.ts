@@ -107,6 +107,8 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** starts on cancel: the question follows another one that Enter answers */
+  cautious?: boolean;
 }
 
 export interface PromptOptions {

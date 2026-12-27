@@ -5,16 +5,21 @@
  * The table stays the source, as it is for everything else about wires: the type
  * says which rows there are to be, and the face is read off the rows.
  */
-import { colorsOf } from "./colors";
+import { colorOf, colorsOf } from "./colors";
 import { connectorType } from "./connectortypes";
 import type { ConnectorType } from "./connectortypes";
-import { cell, findTable, isBlankCell, isFreeRow, ownerName, tableColumns } from "./doc";
-import { cavitiesPointingAt, releaseCavity } from "./rewire";
+import { cavityTables, cell, findTable, isBlankCell, isCavityTable, isFreeRow, tableColumns } from "./doc";
+import type { CavityTable } from "./doc";
+import { isPointedAt, releaseCavity, renameCavities } from "./rewire";
+import type { End } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
+
+/** Only a table of cavities has a Type line, whatever is stored: one that lost its Cavity column has no pins to set. */
+export const hasTypeLine = (table: Table): boolean => !!table.connector && isCavityTable(table);
 
 /** The type of a table whose picture is showing, if it is. */
 export const shownType = (table: Table): ConnectorType | undefined =>
-  table.connector?.open ? connectorType(table.connector.type) : undefined;
+  table.connector?.open && hasTypeLine(table) ? connectorType(table.connector.type) : undefined;
 
 /** The pins a table has that the type has not, and the other way round. */
 export function pinsAgainst(table: Table, type: ConnectorType): { extra: string[]; missing: string[] } {
@@ -32,23 +37,76 @@ const hasContent = (row: readonly string[], cavity: number): boolean =>
   row.some((value, col) => col !== cavity && !isBlankCell(value));
 
 /**
+ * Where the wires to a pin of this table lead, or null when they are not this
+ * table's to touch: it belongs to no connector, or a second table of the same
+ * connector has the pin as well and goes on having it.
+ */
+function endOf(doc: HarnessDoc, table: Table, label: string): End | null {
+  const tables = cavityTables(doc);
+  const own = tables.find((ct) => ct.table.id === table.id);
+  if (!own || !label) return null;
+  const shared = tables.some(
+    (ct) =>
+      ct !== own &&
+      ct.owner === own.owner &&
+      ct.table.rows.some((row) => cell(row, ct.cols.cavity) === label),
+  );
+  return shared ? null : { connector: own.owner, cavity: label };
+}
+
+const groundsAt = (doc: HarnessDoc, end: End): boolean =>
+  (doc.cables ?? []).some((c) => c.grounds?.some((g) => g.to === `${end.connector}.${end.cavity}`));
+
+/**
  * The pins that would go if the table were given this type, and that somebody
- * has written something in or wired from another connector. Pins with nothing in
- * them go without a word. A row with content but no pin number is `?`.
+ * has written something in, wired from another connector or grounded a shield
+ * to. Pins with nothing in them go without a word. A row with content but no
+ * pin number is `?`.
  */
 export function pinsLost(doc: HarnessDoc, table: Table, type: ConnectorType): string[] {
   const { cavity } = tableColumns(table);
   if (cavity === undefined) return [];
   const keeps = new Set(type.labels);
-  const connector = ownerName(doc, table);
   const lost = new Set<string>();
   for (const row of table.rows) {
     const label = cell(row, cavity);
-    if (keeps.has(label)) continue;
-    const wired = !!label && !!connector && cavitiesPointingAt(doc, { connector, cavity: label }).length > 0;
-    if (wired || hasContent(row, cavity)) lost.add(label || "?");
+    if (keeps.has(label) || lost.has(label)) continue;
+    const end = endOf(doc, table, label);
+    if (hasContent(row, cavity) || (end && (isPointedAt(doc, end) || groundsAt(doc, end))))
+      lost.add(label || "?");
   }
   return [...lost];
+}
+
+/**
+ * New names for the pins of a table whose type calls none of them what the table
+ * does: a pin-out numbered 1, 2 becoming a connector of cavities RED and BLK.
+ * They are matched by the colour of the wire where the type has cavities for a
+ * colour, and otherwise in order, the first to the first. Null when any name is
+ * already one of the type's, or there are more pins than it has: then the names
+ * mean something, and are not to be changed.
+ */
+export function renamedPins(table: Table, type: ConnectorType): Map<string, string> | null {
+  const { cavity } = tableColumns(table);
+  const labels = [...new Set(table.rows.map((row) => cell(row, cavity)))];
+  if (labels.includes("") || labels.length > type.labels.length) return null;
+  if (labels.some((label) => type.labels.includes(label))) return null;
+
+  const names = new Map<string, string>();
+  const states = pinStates(table);
+  // a pin whose wire is the colour of a cavity goes there, ahead of any order
+  for (const [name, color] of Object.entries(type.wires ?? {})) {
+    const wanted = colorOf(color);
+    const pin = labels.find((label) => {
+      const { wires = [], planned } = states.get(label) ?? {};
+      return !names.has(label) && (wires[0]?.[0] ?? planned?.[0]) === wanted;
+    });
+    if (pin) names.set(pin, name);
+  }
+  const given = new Set(names.values());
+  const free = type.labels.filter((name) => !given.has(name));
+  for (const label of labels) if (!names.has(label)) names.set(label, free.shift()!);
+  return names;
 }
 
 /**
@@ -57,9 +115,11 @@ export function pinsLost(doc: HarnessDoc, table: Table, type: ConnectorType): st
  * has two wires. A pin that goes takes its wire with it: the cavity at the other
  * end lets go too, or it would go on naming a pin that is not there.
  *
+ * With `rename` the pins take the names of the type first, wires and all.
+ *
  * An empty id takes the type away and leaves the rows alone.
  */
-export function setConnectorType(doc: HarnessDoc, tableId: string, typeId: string): boolean {
+export function setConnectorType(doc: HarnessDoc, tableId: string, typeId: string, rename = false): boolean {
   const table = findTable(doc, tableId);
   if (!table) return false;
   const { cavity } = tableColumns(table);
@@ -71,11 +131,14 @@ export function setConnectorType(doc: HarnessDoc, tableId: string, typeId: strin
   const type = connectorType(typeId);
   if (!type) return false;
 
-  const connector = ownerName(doc, table);
+  const names = rename ? renamedPins(table, type) : null;
+  const own: CavityTable | undefined = cavityTables(doc).find((ct) => ct.table.id === tableId);
+  if (names && own) renameCavities(doc, own, names);
+
   const keeps = new Set(type.labels);
-  for (const row of table.rows) {
-    const label = cell(row, cavity);
-    if (label && connector && !keeps.has(label)) releaseCavity(doc, { connector, cavity: label });
+  for (const label of new Set(table.rows.map((row) => cell(row, cavity)))) {
+    const end = keeps.has(label) ? null : endOf(doc, table, label);
+    if (end) releaseCavity(doc, end);
   }
 
   const width = Math.max(table.head?.length ?? 0, cavity + 1, ...table.rows.map((r) => r.length));

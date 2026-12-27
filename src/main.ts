@@ -325,6 +325,8 @@ store.on("doc", ({ reason }) => {
       schematic.net = lit;
       renderer.net = lit;
     }
+    const { pin } = renderer;
+    if (pin && !pinAt(findTable(store.doc, pin.table), { pin: pin.cavity })) renderer.pin = null;
   }
   drawViews();
   // the check report goes stale the moment the drawing changes
@@ -383,6 +385,15 @@ onThemeChange(() => {
 /* ---------------- interaction and commands ---------------- */
 
 registerBuiltinCommands(app);
+
+/**
+ * When the picture of a connector was last opened or closed. That may move the
+ * table, so the second press of a double click on the arrow can land on
+ * something else, which nobody asked to edit.
+ */
+let toggledAt = -Infinity;
+const AFTER_TOGGLE_MS = 500;
+
 attachKeyboard(app);
 attachInteraction({
   store,
@@ -397,6 +408,7 @@ attachInteraction({
     const hit = target?.type === "table" ? editTargetFrom(ev.target as Element | null) : null;
     const table = hit ? findTable(store.doc, hit.selection.id) : undefined;
     if (hit?.toggle && table) {
+      toggledAt = ev.timeStamp;
       toggleFace(app, table.id);
       return;
     }
@@ -424,13 +436,14 @@ attachInteraction({
     const pin = table && hit ? pinAt(table, hit) : undefined;
     // a pin in the picture stands for its row; the Type line is not a cell
     const cell = pin
-      ? { row: pin.row, col: pin.col }
+      ? { row: pin.row }
       : hit?.row !== undefined && hit.row !== TYPE_ROW && hit.col !== undefined
         ? { row: hit.row, col: hit.col }
         : undefined;
     openMenu(ev.clientX, ev.clientY, contextMenuItems(app, target, world_, cell));
   },
   onEdit: (ev: MouseEvent) => {
+    if (ev.timeStamp - toggledAt < AFTER_TOGGLE_MS) return;
     const world_ = renderer.screenToWorld(ev);
     // The first click selects and redraws the sheet, so by the second one the
     // element under the pointer is a different object and the double click
@@ -449,6 +462,7 @@ attachSchematicInteraction({
   svg: schematicSvg,
   // a wire is picked to see where it goes, and on a net that is the whole net
   onFocusChange: () => {
+    renderer.pin = null;
     const wire = schematic.model().wires.find((w) => w.id === schematic.focusedWire);
     lightNet(wire?.net || null);
     syncHighlight();

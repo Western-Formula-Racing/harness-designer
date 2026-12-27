@@ -28,6 +28,8 @@ export interface DialogConfig<T> {
   /** absent means a notice-only window, with the confirm button on its own */
   cancelLabel?: string;
   danger?: boolean;
+  /** starts on cancel, for a question Enter may already be on its way to */
+  cautious?: boolean;
   /** more answers, as buttons between cancel and confirm */
   extra?: { label: string; value: T }[];
   /**
@@ -99,8 +101,10 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
       resolve(value);
     };
 
+    let cancel: HTMLButtonElement | null = null;
     if (config.cancelLabel !== undefined) {
       const cancelButton = document.createElement("button");
+      cancel = cancelButton;
       cancelButton.type = "button";
       cancelButton.className = "btn";
       cancelButton.textContent = config.cancelLabel;
@@ -172,7 +176,7 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     backdrop.append(dialog);
     document.body.append(backdrop);
 
-    const toFocus = initialFocus ?? confirmButton;
+    const toFocus = initialFocus ?? (config.cautious && cancel ? cancel : confirmButton);
     toFocus.focus();
     if (toFocus instanceof HTMLInputElement) toFocus.select();
     // A window opened from a pointer press, a double click on the sheet, has
@@ -207,6 +211,7 @@ export function createDialogs(t: Translate): DialogsApi {
         confirmLabel: options.confirmLabel ?? t("dialog.confirm"),
         cancelLabel: options.cancelLabel ?? t("dialog.cancel"),
         danger: options.danger === true,
+        cautious: options.cautious === true,
         fillBody: (body) => {
           body.textContent = options.body;
           return null;

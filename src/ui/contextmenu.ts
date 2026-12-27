@@ -67,7 +67,8 @@ import type { EntityType, HarnessDoc, Point, Selection } from "@/core/types";
 /** The cell the right click landed on, when the target is a table. */
 export interface MenuCell {
   row: number;
-  col: number;
+  /** absent for a pin in the picture of a connector, which is a row and no one cell of it */
+  col?: number;
 }
 
 export function contextMenuItems(
@@ -469,7 +470,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
       target.kind = "connector";
       if (target.style === "splice" || target.style === "none") target.style = "plug";
       if (!target.name) target.name = nextName(doc, "C");
-      const table = cavityTableFor(app.t, target);
+      const table = cavityTableFor(app.t, target, app.doc.wireUnit);
       table.x = snapTo(table.x, app.store.snapEnabled);
       table.y = snapTo(table.y, app.store.snapEnabled);
       far = placeTable(app, doc, table);
@@ -802,11 +803,13 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
     // actions on the cell that was hit: these used to live in the side grid
-    if (row !== undefined && col !== undefined) {
-      items.push({
-        label: t("menu.editCell"),
-        run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
-      });
+    if (row !== undefined) {
+      if (col !== undefined) {
+        items.push({
+          label: t("menu.editCell"),
+          run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+        });
+      }
       if (row >= 0) {
         items.push({ header: t("props.table.rowMenu", { n: row + 1 }) });
         items.push({ label: t("props.table.insertAbove"), run: () => insertRow(app, id, row) });
@@ -823,13 +826,15 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
         });
         items.push({ label: t("props.table.deleteRow"), danger: true, run: () => deleteRow(app, id, row) });
       }
-      items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
-      items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
-      items.push({
-        label: t("props.table.deleteColumn", { n: col + 1 }),
-        danger: true,
-        run: () => deleteColumn(app, id, col),
-      });
+      if (col !== undefined) {
+        items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
+        items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
+        items.push({
+          label: t("props.table.deleteColumn", { n: col + 1 }),
+          danger: true,
+          run: () => deleteColumn(app, id, col),
+        });
+      }
       items.push({ separator: true });
     }
 

@@ -3,38 +3,103 @@
  * picture of its face.
  */
 import type { AppContext } from "@/app/context";
-import { pinsLost, setConnectorType } from "@/core/connectorpins";
+import { pinsLost, renamedPins, setConnectorType } from "@/core/connectorpins";
 import { connectorType, connectorTypes } from "@/core/connectortypes";
-import type { ConnectorType } from "@/core/connectortypes";
+import type { ConnectorType, Half } from "@/core/connectortypes";
 import { cell, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
 import { rowNet } from "@/core/nets";
 import type { HarnessDoc, Table } from "@/core/types";
 import { typeLabel } from "@/render/connectorface";
 import { pickFrom } from "./catalog";
+import type { Pickable } from "./catalog";
 import type { MenuItem } from "./menu";
-import { widenTables } from "./separate";
+import { growTable } from "./separate";
+import type { Moved } from "./separate";
 
 const nameOf = (app: AppContext, table: Table): string =>
   ownerName(app.doc, table) || (table.title ?? "").trim() || app.t("validate.nodeUnnamed");
 
-/** Changes a table that comes out taller or shorter, moving what is under it out of the way in the same undo step. */
-function resizing(app: AppContext, tableId: string, change: (doc: HarnessDoc) => void, reason: string): void {
-  let stuck: string[] = [];
+/** What opening a picture moved, to be put back when it is closed: a look at a connector is not a change of layout. */
+const madeRoom = new Map<string, Moved[]>();
+
+/** Changes a table that may come out taller, making room for it in the same undo step. */
+function resizing(
+  app: AppContext,
+  tableId: string,
+  change: (doc: HarnessDoc) => void,
+  reason: string,
+): Moved[] {
+  let moved: Moved[] = [];
   app.store.edit((doc) => {
-    const grown = (): string[] => {
-      change(doc);
-      return [tableId];
-    };
-    stuck = widenTables(doc, app.renderer, app.store.snapEnabled, grown, "y").stuck.map(
-      (id) => findTable(doc, id)?.title ?? "",
-    );
+    moved = growTable(doc, app.renderer, app.store.snapEnabled, tableId, () => change(doc));
   }, reason);
-  if (stuck.length) app.toast.show(app.t("toast.connectorStuck", { names: stuck.join(", ") }));
+  if (moved.length) {
+    const names = moved.map(({ id }) => findTable(app.doc, id)?.title || app.t("props.table.title"));
+    app.toast.show(app.t("toast.connectorMoved", { names: names.join(", ") }));
+  }
   app.refreshProps();
+  return moved;
 }
 
-const detailOf = (app: AppContext, type: ConnectorType): string =>
-  [app.t("connector.pins", { n: type.labels.length }), type.part, type.also].filter(Boolean).join(" · ");
+/** Words a half may be looked for by, in whichever language and whichever way of putting it. */
+const HALF_WORDS: Readonly<Record<Half, string>> = {
+  plug: "plug sockets female spina femmina",
+  receptacle: "receptacle pins male presa maschio",
+  female: "female sockets femmina",
+  male: "male pins maschio",
+  sockets: "sockets female femmina",
+  pins: "pins male maschio",
+};
+
+/** A type as the list to pick from shows it and finds it. */
+export const pickable = (app: AppContext, type: ConnectorType): Pickable => ({
+  key: type.id,
+  name: typeLabel(type, app.t),
+  detail: [app.t("connector.pins", { n: type.labels.length }), type.part, type.also]
+    .filter(Boolean)
+    .join(" · "),
+  words: `${type.half ? HALF_WORDS[type.half] : ""} ${type.key ? "key" : ""}`,
+});
+
+/**
+ * Asks before pins in use are renamed or taken away. Null is no; otherwise
+ * whether they are to be renamed.
+ */
+async function askAboutPins(app: AppContext, table: Table, type: ConnectorType): Promise<boolean | null> {
+  const t = app.t;
+  const lost = pinsLost(app.doc, table, type);
+  if (!lost.length) return false;
+  const name = nameOf(app, table);
+  const names = renamedPins(table, type);
+  const cols = tableColumns(table);
+  const ok = await app.dialogs.confirm(
+    names
+      ? {
+          title: t("dialog.connectorRename.title", { name }),
+          body: t("dialog.connectorRename.body", {
+            type: type.name,
+            // with its net, which is what tells whether this is the right pin for it
+            pins: lost
+              .map((pin) => {
+                const row = table.rows.find((r) => cell(r, cols.cavity) === pin);
+                const what = cell(row, cols.net) || cell(row, cols.color);
+                return `${pin}${what ? ` (${what})` : ""} → ${names.get(pin) ?? "?"}`;
+              })
+              .join(", "),
+          }),
+          confirmLabel: t("dialog.connectorRename.ok"),
+          cautious: true,
+        }
+      : {
+          title: t("dialog.connectorType.title", { name, type: type.name }),
+          body: t("dialog.connectorType.body", { type: type.name, pins: lost.join(", ") }),
+          confirmLabel: t("dialog.connectorType.ok"),
+          danger: true,
+          cautious: true,
+        },
+  );
+  return ok ? !!names : null;
+}
 
 /**
  * Asks which connector it is and gives the table its pins. When that would take
@@ -45,14 +110,9 @@ export async function assignConnectorType(app: AppContext, tableId: string): Pro
   const table = findTable(app.doc, tableId);
   if (!table || !isCavityTable(table)) return;
   const current = table.connector?.type ?? "";
-  const name = nameOf(app, table);
   const choice = await pickFrom(app, {
-    title: t("connector.pick", { name }),
-    items: connectorTypes().map((type) => ({
-      key: type.id,
-      name: typeLabel(type, t),
-      detail: detailOf(app, type),
-    })),
+    title: t("connector.pick", { name: nameOf(app, table) }),
+    items: connectorTypes().map((type) => pickable(app, type)),
     current,
     clearable: current !== "",
   });
@@ -63,36 +123,40 @@ export async function assignConnectorType(app: AppContext, tableId: string): Pro
   }
 
   const type = connectorType(choice.key);
-  // the drawing may have changed while the list was open
   const now = findTable(app.doc, tableId);
   if (!type || !now) return;
-  const lost = pinsLost(app.doc, now, type);
-  if (lost.length) {
-    const ok = await app.dialogs.confirm({
-      title: t("dialog.connectorType.title", { name, type: type.name }),
-      body: t("dialog.connectorType.body", { type: type.name, pins: lost.join(", ") }),
-      confirmLabel: t("dialog.connectorType.ok"),
-      danger: true,
-    });
-    if (!ok) return;
-  }
-  resizing(app, tableId, (doc) => void setConnectorType(doc, tableId, type.id), "connector-type");
-  app.toast.show(t("toast.connectorType", { name, type: typeLabel(type, t), n: type.labels.length }));
+  const asked = JSON.stringify(now);
+  const rename = await askAboutPins(app, now, type);
+  // what was agreed to is what the question said, and nothing that has changed since
+  if (rename === null || JSON.stringify(findTable(app.doc, tableId)) !== asked) return;
+  resizing(app, tableId, (doc) => void setConnectorType(doc, tableId, type.id, rename), "connector-type");
+  app.toast.show(
+    t("toast.connectorType", { name: nameOf(app, now), type: typeLabel(type, t), n: type.labels.length }),
+  );
 }
 
 /** Opens the picture of the connector in its table, or closes it. */
 export function toggleFace(app: AppContext, tableId: string): void {
-  resizing(
+  const opening = !findTable(app.doc, tableId)?.connector?.open;
+  const back = opening ? [] : (madeRoom.get(tableId) ?? []);
+  madeRoom.delete(tableId);
+  const moved = resizing(
     app,
     tableId,
     (doc) => {
       const connector = findTable(doc, tableId)?.connector;
       if (!connector) return;
-      if (connector.open) delete connector.open;
-      else connector.open = true;
+      if (opening) connector.open = true;
+      else delete connector.open;
+      for (const { id, from, to } of back) {
+        const table = findTable(doc, id);
+        // one that has been put somewhere since is where it is wanted
+        if (table && table.x === to.x && table.y === to.y) Object.assign(table, from);
+      }
     },
     "connector-face",
   );
+  if (opening && moved.length) madeRoom.set(tableId, moved);
 }
 
 /** The menu entries of a cavity table about its connector type. */
@@ -120,9 +184,10 @@ export function connectorTypeItems(app: AppContext, table: Table): MenuItem[] {
  * what a menu opened on the pin acts on, and its net.
  */
 export function pinAt(
-  table: Table,
+  table: Table | undefined,
   hit: { pin?: string; row?: number },
-): { cavity: string; row: number; col: number; net: string } | undefined {
+): { cavity: string; row: number; net: string } | undefined {
+  if (!table) return undefined;
   const cols = tableColumns(table);
   if (cols.cavity === undefined || !connectorType(table.connector?.type)) return undefined;
   const cavity = hit.pin ?? cell(table.rows[hit.row ?? -1], cols.cavity);
@@ -132,7 +197,6 @@ export function pinAt(
   return {
     cavity,
     row: table.rows.indexOf(first),
-    col: cols.cavity,
     net: rows.map((row) => rowNet(row, cols.net)).find(Boolean) ?? "",
   };
 }

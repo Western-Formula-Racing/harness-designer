@@ -430,23 +430,53 @@ export function connectionCount(doc: HarnessDoc, name: string): number {
   return wires.size;
 }
 
-/** The cavities of other connectors that send a wire to this one. */
-export function cavitiesPointingAt(doc: HarnessDoc, end: End): string[] {
+/** Whether any other cavity sends its wire to this one. */
+export function isPointedAt(doc: HarnessDoc, end: End): boolean {
   const label = endLabel(end);
-  return cavityTables(doc).flatMap((ct) =>
-    ct.table.rows
-      .filter((row) => destLabel(row, ct.cols) === label)
-      .map((row) => `${ct.owner}.${cell(row, ct.cols.cavity)}`),
-  );
+  return cavityTables(doc).some((ct) => ct.table.rows.some((row) => destLabel(row, ct.cols) === label));
 }
 
-/** Makes every cavity that sends a wire to this one let go of it. What they say about their wire stays. */
+/**
+ * Gives cavities of a connector other names, everywhere they are named: its own
+ * rows, the wires that go to them, the net that starts at one and the shield
+ * grounded to one. All at once, so that two names may be exchanged.
+ */
+export function renameCavities(doc: HarnessDoc, own: CavityTable, names: ReadonlyMap<string, string>): void {
+  const connector = own.owner;
+  const renamed = (label: string): string | undefined => {
+    const end = parseEnd(label);
+    const to = end?.connector === connector && end.cavity ? names.get(end.cavity) : undefined;
+    return to && `${connector}.${to}`;
+  };
+  for (const ct of cavityTables(doc)) {
+    ct.table.rows.forEach((row, index) => {
+      const end = parseEnd(renamed(destLabel(row, ct.cols)) ?? "");
+      if (end) writeEnd({ ct, index, row }, end);
+    });
+  }
+  for (const row of own.table.rows) {
+    row[own.cols.cavity] = names.get(cell(row, own.cols.cavity)) ?? row[own.cols.cavity] ?? "";
+  }
+  for (const net of doc.nets ?? []) if (net.from) net.from = renamed(net.from) ?? net.from;
+  for (const { grounds } of doc.cables ?? []) {
+    for (const ground of grounds ?? []) ground.to = renamed(ground.to) ?? ground.to;
+  }
+}
+
+/**
+ * Makes everything that goes to a cavity let go of it: the wires, whose cells
+ * keep what they say about them, and a shield grounded there, which is left
+ * grounded to nothing for the check to report.
+ */
 export function releaseCavity(doc: HarnessDoc, end: End): void {
   const label = endLabel(end);
   for (const ct of cavityTables(doc)) {
     ct.table.rows.forEach((row, index) => {
       if (destLabel(row, ct.cols) === label) clearEnd({ ct, index, row }, true);
     });
+  }
+  for (const { grounds } of doc.cables ?? []) {
+    for (const ground of grounds ?? []) if (ground.to === label) ground.to = "";
   }
 }
 
