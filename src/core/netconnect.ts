@@ -52,6 +52,8 @@ export interface ConnectResult {
   blocked: boolean;
   /** pins whose wires leave no room to add to, when blocked */
   stuck: string[];
+  /** pins that rewiring would leave without a wire they have now, when blocked for that */
+  apart: string[];
   /** pins left out because their name cannot be written as a destination */
   unwritable: string[];
   /** new wires whose two ends give a different size or type, as `A.1 / B.1` */
@@ -66,6 +68,7 @@ const nothing = (): ConnectResult => ({
   left: 0,
   blocked: false,
   stuck: [],
+  apart: [],
   unwritable: [],
   differ: [],
 });
@@ -92,6 +95,8 @@ function secondRow(pin: NetPin): string[] {
   if (cols.destPin !== undefined) row[cols.destPin] = "";
   // the second wire goes somewhere else, so it is in no cable of the first's
   if (cols.cable !== undefined) row[cols.cable] = "";
+  // a colour of its own belongs to the first wire; this one gets the net's
+  if (cols.color !== undefined) row[cols.color] = "";
   table.rows.splice(table.rows.indexOf(last) + 1, 0, row);
   pin.rows.push(row);
   return row;
@@ -287,7 +292,8 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: st
 /**
  * Takes out every wire between pins of the net, and to its splices. A wire to a
  * ring or some other single terminal stays: that is an end of the net and not a
- * way of joining it. Returns how many wires went, and the splices they left.
+ * way of joining it. So does one with something written after the splice, as in
+ * `S1 → W1`, which may be said nowhere else. Returns how many wires went, and the splices they left.
  */
 function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splices: string[] } {
   const graph = buildNetGraph(doc);
@@ -308,7 +314,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       const to = lost ? written : rowTarget(row, pin.ct, graph.hubs, (p) => graph.pins.has(p));
       if (!to) continue;
       if (!lost && graph.hubs.has(to)) {
-        if (styles.get(to) !== "splice") continue;
+        if (styles.get(to) !== "splice" || written !== to) continue;
         splices.add(to);
       } else if (!lost && !onNet.has(to)) continue;
       gone.add([id, to].sort().join("|"));
@@ -322,7 +328,9 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
     const kept = pin.rows.find((r) => !emptied.has(r)) ?? pin.rows[0]!;
     for (const row of emptied) {
       if (row === kept) continue;
-      const adds = row.some((value, i) => !isBlankCell(value) && value.trim() !== cell(kept, i));
+      const adds = row.some(
+        (value, i) => i !== cols.color && !isBlankCell(value) && value.trim() !== cell(kept, i),
+      );
       if (!adds) table.rows.splice(table.rows.indexOf(row), 1);
     }
   }
@@ -495,18 +503,26 @@ export function connectNet(doc: HarnessDoc, name: string, afresh = false): Conne
   if (!afresh) return wireNet(doc, name, false);
   // Taking a working net apart is only worth it if it can be put together
   // again, so it is tried first: failing half way would leave it unwired.
-  const trial = wireNet(cloneDoc(doc), name, true);
-  if (!trial.blocked) return wireNet(doc, name, true);
-  const { stuck, unwritable } = trial;
-  return { ...nothing(), left: islandsLeft(doc, name), blocked: true, stuck, unwritable };
+  const copy = cloneDoc(doc);
+  const { blocked, stuck, unwritable } = wireNet(copy, name, true);
+  // pins with no branch between them, or a name no wire can be written to, may
+  // have a wire all the same: one drawn by hand, that would go and not come back
+  const after = pinGroups(copy, name);
+  const apart = blocked
+    ? []
+    : pinGroups(doc, name)
+        .filter((group) => !after.some((g) => group.every((pin) => g.includes(pin))))
+        .flat();
+  if (!blocked && !apart.length) return wireNet(doc, name, true);
+  return { ...nothing(), left: pinGroups(doc, name).length, blocked: true, stuck, apart, unwritable };
 }
 
-/** How many groups of pins of a net are not joined to each other. */
-function islandsLeft(doc: HarnessDoc, name: string): number {
+/** The pins of a net in the groups they are joined in: one group when it is all wired. */
+function pinGroups(doc: HarnessDoc, name: string): string[][] {
   const graph = buildNetGraph(doc);
   const pins = pinsOnNet(graph, name);
   const net = findNet(doc, name);
-  return net ? netIslands(graph, pins, joinedInside(net, pins)).length : 0;
+  return net ? netIslands(graph, pins, joinedInside(net, pins)).map((g) => g.map((p) => p.id)) : [];
 }
 
 function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult {
@@ -545,6 +561,6 @@ function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult 
   const pins = pinsOnNet(buildNetGraph(doc), name);
   result.unwritable = pins.filter((p) => !DEST_RE.test(p.id)).map((p) => p.id);
   result.stuck = [...new Set(result.stuck)];
-  result.left = islandsLeft(doc, name);
+  result.left = pinGroups(doc, name).length;
   return result;
 }

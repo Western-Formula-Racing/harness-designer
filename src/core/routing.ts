@@ -136,8 +136,8 @@ export function namedNodes(doc: HarnessDoc): Map<string, HNode> {
 export const endpointConnector = (endpoint: string): string =>
   /^\s*([A-Za-z0-9_+-]+)/.exec(endpoint)?.[1] ?? "";
 
-/** A length written as nothing at all: `0`, `0 mm`, `0,0 cm`. */
-const ZERO_RE = /^0+(?:[.,]0+)?\s*[a-z"']*$/i;
+/** A length written as nothing at all, `0 mm` or `0,0 cm`. A bare `0` is as likely a field nobody filled in. */
+const ZERO_RE = /^0+(?:[.,]0+)?\s*(?:[a-z]+|["'])$/i;
 
 /**
  * Length of one branch in millimetres, or `null` when it is not readable.

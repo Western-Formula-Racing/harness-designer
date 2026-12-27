@@ -206,12 +206,12 @@ describe("half a length", () => {
   });
 });
 
-describe("what connecting must never do", () => {
-  const free = (doc: HarnessDoc, name: string, row: number, heading: string, value: string): void => {
-    const table = doc.tables.find((x) => x.title === name)!;
-    table.rows[row]![table.head!.indexOf(heading)] = value;
-  };
+const free = (doc: HarnessDoc, name: string, row: number, heading: string, value: string): void => {
+  const table = doc.tables.find((x) => x.title === name)!;
+  table.rows[row]![table.head!.indexOf(heading)] = value;
+};
 
+describe("what connecting must never do", () => {
   it("take a working net apart when it cannot be put together again", () => {
     const doc = star({ A: [pin], B: [pin], C: [pin], D: [{ ...pin, to: "X1", pin: "9" }] }, net("splice"));
     connectNet(doc, "N");
@@ -279,6 +279,56 @@ describe("what connecting must never do", () => {
   });
 });
 
+describe("wiring afresh what cannot be wired again", () => {
+  it.each(["splice", "separate", "daisy"])("keeps a wire between parts no branch joins (%s)", (join) => {
+    const doc = star({ A: [{ ...pin, to: "B", pin: "1" }], B: [{ ...pin, to: "A", pin: "1" }] }, net(join));
+    // B on a branch of its own, with nothing between it and A
+    doc.nodes.push({ id: "K", x: 900, y: 0, kind: "junction", name: "", style: "plug", refs: "" });
+    doc.segments.find((s) => s.id === "sB")!.b = "K";
+    const before = JSON.stringify(doc);
+    expect(connectNet(doc, "N", true)).toMatchObject({ blocked: true, apart: ["A.1", "B.1"], left: 1 });
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("keeps a wire to a cavity whose name only the PIN column can hold", () => {
+    const doc = star(
+      { A: [{ ...pin, to: "B", pin: "A-1" }], B: [{ cav: "A-1", net: "N", to: "A", pin: "1" }], C: [pin] },
+      net("splice"),
+    );
+    const before = JSON.stringify(doc);
+    expect(connectNet(doc, "N", true)).toMatchObject({ blocked: true, apart: ["A.1", "B.A-1"] });
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("keeps what is written after the name of a splice", () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin] }, net("splice"));
+    connectNet(doc, "N");
+    free(doc, "A", 0, "To", "S1 → W1");
+    connectNet(doc, "N", true);
+    expect([goes(doc, "A"), goes(doc, "B"), goes(doc, "C")]).toEqual([["S1 → W1"], ["S1"], ["S1"]]);
+  });
+
+  it("gives the colour of one wire to no other, however often it is done", () => {
+    const two = [pin, { cav: "2", net: "N" }];
+    const doc = star(
+      { A: [{ ...pin, to: "W1" }, two[1]!], B: two, C: [pin] },
+      net("separate", { from: "A.1" }),
+    );
+    doc.nodes.push({ id: "w", x: 9, y: 9, kind: "connector", name: "W1", style: "ring", refs: "" });
+    connectNet(doc, "N");
+    const blue = (): number => doc.tables.flatMap((x) => x.rows).filter((r) => r.includes("blue")).length;
+    const c = doc.tables.find((x) => x.title === "C")!.rows[0]!;
+    c[2] = "blue";
+    const start = doc.tables.find((x) => x.title === "A")!.rows.find((r) => r[5] === "C.1" || r[5] === "C")!;
+    start[2] = "blue";
+    connectNet(doc, "N", true);
+    const once = JSON.stringify(doc);
+    expect(blue()).toBeLessThanOrEqual(2);
+    connectNet(doc, "N", true);
+    expect(JSON.stringify(doc)).toBe(once);
+  });
+});
+
 describe("a splice the bundle runs on from", () => {
   const through = (): HarnessDoc => {
     const doc = star({ A: [pin], B: [pin], C: [pin], D: [{ cav: "1" }] }, net("splice"));
@@ -311,5 +361,16 @@ describe("a splice the bundle runs on from", () => {
     expect(connectNet(doc, "N", true)).toMatchObject({ removed: 3, added: 2, left: 1 });
     expect(doc.segments).toHaveLength(count);
     expect(doc.nodes.some((n) => n.name === "S1" || n.style === "splice")).toBe(false);
+  });
+});
+
+describe("a branch of no length", () => {
+  it("is nothing to cut at a splice, and a field to fill in where only 0 is written", () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin] }, net("splice"));
+    connectNet(doc, "N");
+    const stub = doc.segments.find((s) => s.len === "0 mm")!;
+    expect(lengths(doc)["A.1>S1"]).toBe(100);
+    stub.len = "0";
+    expect(lengths(doc)["A.1>S1"]).toBeUndefined();
   });
 });

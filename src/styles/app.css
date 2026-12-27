@@ -767,7 +767,7 @@ body {
   flex: none;
 }
 
-/* the nets panel: one card for each net, and the one that is lit stands out */
+/* the nets and cables panels: one card for each, and the net that is lit stands out */
 .nets input,
 .nets select {
   min-width: 0;

@@ -17,6 +17,7 @@ import {
   segmentEnds,
   tableColumns,
   titleProblem,
+  isBlankCell,
 } from "@/core/doc";
 import type { TitleProblem } from "@/core/doc";
 import { lerpPoint } from "@/core/geometry";
@@ -149,7 +150,8 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     return true;
   }
   // the cable belongs to the wire, so a cavity with none has nothing to put in one
-  if (row >= 0 && col === columns.cable && isCavityTable(table)) {
+  const ownCable = !app.doc.cables && !isBlankCell(readCell(table, row, col));
+  if (row >= 0 && col === columns.cable && isCavityTable(table) && !ownCable) {
     const ends = wireOfRow(app, table, row);
     if (!ends) {
       app.toast.show(app.t("toast.cableNoWire"));

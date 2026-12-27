@@ -44,11 +44,16 @@ function ensureColumn(app: AppContext, doc: HarnessDoc): void {
 }
 
 /** Puts a wire in a cable, or takes it out with an empty name. */
-export function assignCable(app: AppContext, ends: readonly [string, string], name: string): void {
+export function assignCable(
+  app: AppContext,
+  ends: readonly [string, string],
+  name: string,
+  kind?: CableKind,
+): void {
   let written = 0;
   app.store.edit((doc) => {
     ensureColumn(app, doc);
-    written = setWireCable(doc, ends, name);
+    written = setWireCable(doc, ends, name, kind);
   }, "cable");
   if (!written) app.toast.error(app.t("toast.cableNone"));
 }
@@ -58,8 +63,7 @@ async function assignNewCable(app: AppContext, ends: readonly [string, string]):
     await app.dialogs.prompt({ title: app.t("cables.new"), label: app.t("cables.name") })
   )?.trim();
   if (!name) return;
-  if (!findCable(app.doc, name)) app.store.edit((doc) => void addCable(doc, name), "cable-add");
-  assignCable(app, ends, name);
+  assignCable(app, ends, name, "twisted");
   openCables(app);
 }
 
@@ -103,10 +107,12 @@ function pinsOf(doc: HarnessDoc, connector: string): string[] {
   return [...new Set(cavities)].map((c) => `${connector}.${c}`);
 }
 
-function renderShield(app: AppContext, state: CableState, ends: readonly [string, string]): HTMLElement[] {
+/** Where the shield is grounded, at each end and at any the cable used to have, to be put right there. */
+function renderShield(app: AppContext, state: CableState): HTMLElement[] {
   const { t } = app;
   const { cable } = state;
-  return [...new Set(ends)].map((end, i) => {
+  const ends = new Set([...(state.ends ?? []), ...(cable.grounds ?? []).map((g) => g.end)]);
+  return [...ends].map((end, i) => {
     const ground = cable.grounds?.find((g) => g.end === end);
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -253,7 +259,7 @@ function renderCable(app: AppContext, state: CableState, loose: readonly WireRow
       ),
     );
   }
-  if (cable.shielded && ends) card.append(...renderShield(app, state, ends));
+  if (cable.shielded) card.append(...renderShield(app, state));
   return card;
 }
 

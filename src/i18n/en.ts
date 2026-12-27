@@ -817,14 +817,11 @@ export const en = {
   "toast.netDiffer": "The two ends give a different size or type, check them: {list}.",
   "toast.netUnwritable":
     "Left out, because a wire cannot be written to them: {list}. Use only letters, digits, - + and _ in connector names, and letters and digits in cavities.",
+  "toast.netApart":
+    "{net} was not changed: rewiring would take away wires that cannot be made again, between {list}. Check that a branch connects them and that their names can be written as a destination.",
   "toast.netStuck":
     "{net} was not changed: these pins already have a wire going somewhere else: {list}. Delete those wires first.",
   "validate.netNoCavity": "{owner}: a row on net {net} has no cavity number, so it is not a pin yet",
-  "cables.found": "The Cable columns already name: {list}.",
-  "cables.adopt": "Use these cables",
-  "wirelist.shieldTo": "shield to {to} at {end}",
-  "wirelist.shieldGround": "shield grounded at {end}",
-  "wirelist.shieldOpen": "shield open at {end}",
   "guide.nets":
     "<b>N</b> opens the nets: give each a name and a colour, put pins on it from the Net column of the tables, and press <b>Connect</b> to make the wires. Click a net's name in a table, or one of its wires in the schematic, to light the whole net; <b>Esc</b> puts it out. A turned corner on a colour means it is not the net's.",
 
@@ -856,6 +853,11 @@ export const en = {
   "topbar.cables.tip": "Twisted pairs, shielded cables and other wires cut as one piece",
   "cmd.cables": "Cables…",
   "cables.title": "Cables",
+  "cables.found": "The Cable columns already name: {list}.",
+  "cables.adopt": "Use these cables",
+  "wirelist.shieldTo": "shield to {to} at {end}",
+  "wirelist.shieldGround": "shield grounded at {end}",
+  "wirelist.shieldOpen": "shield open at {end}",
   "cables.intro":
     "A cable is cut as one piece and runs between two connectors. On a CAN chain, every leg is a cable of its own.",
   "cables.new": "New cable",

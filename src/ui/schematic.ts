@@ -532,6 +532,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const cancelGestures = (): void => {
+    putsOut = null;
     if (drag?.live) store.cancelLive();
     drag = null;
     pan = null;

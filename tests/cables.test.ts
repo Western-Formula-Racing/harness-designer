@@ -127,7 +127,7 @@ describe("putting wires in a cable", () => {
     expect(findCable(store.doc, "new")).toEqual({ name: "NEW", twisted: false, shielded: false, cores: 0 });
   });
 
-  it("goes with a wire that is moved, and stays behind when it is deleted", () => {
+  it("goes with a wire that is moved, and is cleared when it is deleted", () => {
     const doc = bus();
     setWireCable(doc, ["B.1", "C.1"], "CAN2");
     moveWireEnd(doc, ["B.1", "C.1"], 1, "D.1");
@@ -255,7 +255,7 @@ describe("the wire list with cables", () => {
   });
 });
 
-describe("what the reviews of cables turned up", () => {
+describe("copies, shields and columns of its own", () => {
   it("leaves the cable behind when a connector is copied", () => {
     const doc = bus();
     setWireCable(doc, ["A.1", "B.1"], "CAN1");
@@ -281,5 +281,20 @@ describe("what the reviews of cables turned up", () => {
     setGround(doc, "CAN1", "A", "shell");
     setGround(doc, "CAN1", "B", "");
     expect(kind()).toBe("cables.kind.twistedShielded, wirelist.shieldTo shell A, wirelist.shieldGround B");
+  });
+
+  it("leaves a column called Cable alone when wires are moved in a drawing with no cables", () => {
+    const doc = bus();
+    const text = (name: string): string => at(doc, name, 0, "Cable");
+    for (const x of doc.tables) x.rows[0]![x.head!.indexOf("Cable")] = `LAPP ${x.title}`;
+    moveWireEnd(doc, ["A.1", "B.1"], 1, "D.1");
+    disconnectWire(doc, ["A.1", "D.1"]);
+    expect(["A", "B", "D"].map(text)).toEqual(["LAPP A", "LAPP B", "LAPP D"]);
+  });
+
+  it("puts no cable on the list for a wire that is not there", () => {
+    const doc = bus();
+    expect(setWireCable(doc, ["A.1", "C.1"], "X")).toBe(0);
+    expect(doc.cables).toBeUndefined();
   });
 });

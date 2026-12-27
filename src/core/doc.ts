@@ -765,6 +765,8 @@ export function cavityTables(doc: HarnessDoc): CavityTable[] {
     const cols = tableColumns(table);
     const owner = ownerName(doc, table);
     if (cols.cavity === undefined || cols.dest === undefined || !owner) continue;
+    // a drawing with no cables may have a column called that for something of its own
+    if (!doc.cables) delete cols.cable;
     out.push({ table, cols: { ...cols, cavity: cols.cavity, dest: cols.dest }, owner });
   }
   return out;

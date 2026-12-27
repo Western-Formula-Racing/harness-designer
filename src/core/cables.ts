@@ -89,8 +89,9 @@ export function addCable(doc: HarnessDoc, name: string, kind: CableKind = "twist
 
 function* cableRows(doc: HarnessDoc): Generator<{ ct: CavityTable; row: string[]; col: number }> {
   for (const ct of cavityTables(doc)) {
-    if (ct.cols.cable === undefined || !isAutoLinkEnabled(ct.table)) continue;
-    for (const row of ct.table.rows) yield { ct, row, col: ct.cols.cable };
+    const col = tableColumns(ct.table).cable;
+    if (col === undefined || !isAutoLinkEnabled(ct.table)) continue;
+    for (const row of ct.table.rows) yield { ct, row, col };
   }
 }
 
@@ -147,7 +148,7 @@ export function adoptCables(doc: HarnessDoc): void {
   syncCables(doc);
 }
 
-/** The Cable column on every cavity table that lacks one, before the notes and after everything about the wire. */
+/** Adds the Cable column to every cavity table that lacks one, right after the destination. */
 export function addCableColumn(doc: HarnessDoc, heading: string): string[] {
   const added: string[] = [];
   for (const table of doc.tables) {
@@ -165,20 +166,27 @@ export function addCableColumn(doc: HarnessDoc, heading: string): string[] {
  * given by its two endpoints as the tables write them. Returns how many cells
  * were written: none means neither end has a Cable column to write in.
  */
-export function setWireCable(doc: HarnessDoc, ends: readonly [string, string], name: string): number {
-  const cable = isBlankCell(name.trim()) ? undefined : addCable(doc, name, "multi");
+export function setWireCable(
+  doc: HarnessDoc,
+  ends: readonly [string, string],
+  name: string,
+  kind: CableKind = "multi",
+): number {
+  // an empty list is enough for the Cable columns to count as such
+  doc.cables ??= [];
   const graph = buildNetGraph(doc);
-  let written = 0;
+  const cells: { row: string[]; col: number }[] = [];
   for (const [mine, other] of [ends, [ends[1], ends[0]]] as const) {
     const pin = graph.pins.get(mine);
     const col = pin?.ct.cols.cable;
-    if (!pin || col === undefined) continue;
-    const row = pin.rows.find((r) => destLabel(r, pin.ct.cols) === other);
-    if (!row) continue;
-    setCell(row, col, cable?.name ?? "");
-    written++;
+    const row = pin?.rows.find((r) => destLabel(r, pin.ct.cols) === other);
+    if (row && col !== undefined) cells.push({ row, col });
   }
-  return written;
+  // a cable is only put on the list once there is a wire to put in it
+  const cable = isBlankCell(name.trim()) || !cells.length ? undefined : addCable(doc, name, kind);
+  for (const { row, col } of cells) setCell(row, col, cable?.name ?? "");
+  if (!doc.cables.length) delete doc.cables;
+  return cells.length;
 }
 
 export type CableNameProblem = "empty" | "taken";

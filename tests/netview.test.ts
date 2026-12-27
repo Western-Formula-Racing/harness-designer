@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findNode, normalizeDoc } from "@/core/doc";
+import { cavityTables, findNode, normalizeDoc } from "@/core/doc";
 import { wireListHeadings } from "@/core/factories";
 import { connectNet } from "@/core/netconnect";
+import { addNetColumn, adoptNets } from "@/core/nets";
 import { netHighlight } from "@/core/netview";
 import { wireRowsWithLength } from "@/core/routing";
 import { sampleDoc } from "@/core/sample";
@@ -105,17 +106,19 @@ describe("the wire list", () => {
     expect(wireListCsv(rows, wireListHeadings(t)).split("\r\n")[1]).toBe("1;A.1;B.1;;red;;300 mm");
   });
 
-  it("gives the sample the same list and cut lengths with nets as without", () => {
+  it("gives the sample the same cut lengths with its pins on nets as without", () => {
     const plain = sampleDoc(t);
     const before = wireRowsWithLength(plain);
     const doc = sampleDoc(t);
-    for (const table of doc.tables) {
-      if (table.kind !== "table" || !table.head?.some((h) => h.includes("cavity"))) continue;
-      table.head.push("Net");
-      for (const row of table.rows) row.push("");
+    addNetColumn(doc, "Net");
+    // every wire of one colour on a net of its own, the way a drawing gets its nets later
+    for (const { table, cols } of cavityTables(doc)) {
+      for (const row of table.rows) if (row[cols.dest]) row[cols.net!] = `N ${row[cols.color!]}`;
     }
+    adoptNets(doc);
     const after = wireRowsWithLength(normalizeDoc(doc));
-    expect(after).toEqual(before);
+    expect(after.some((w) => w.net)).toBe(true);
+    expect(after.map((w) => ({ ...w, net: undefined }))).toEqual(before);
     expect(before.some((w) => w.lengthMm !== undefined)).toBe(true);
   });
 });

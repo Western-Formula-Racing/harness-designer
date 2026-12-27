@@ -170,7 +170,11 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
   if (afresh || trial.blocked) {
     const again = connectNet(cloneDoc(app.doc), name, true);
     if (again.blocked) {
-      app.toast.error(t("toast.netStuck", { net: name, list: again.stuck.join(", ") }));
+      app.toast.error(
+        again.apart.length
+          ? t("toast.netApart", { net: name, list: again.apart.join(", ") })
+          : t("toast.netStuck", { net: name, list: again.stuck.join(", ") }),
+      );
       return;
     }
     const ok = await app.dialogs.confirm({

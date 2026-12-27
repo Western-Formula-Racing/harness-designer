@@ -828,15 +828,12 @@ export const it = {
   "toast.netDiffer": "I due capi dicono sezione o tipo diversi, controllali: {list}.",
   "toast.netUnwritable":
     "Lasciati fuori, perché non si può scrivere un filo verso di loro: {list}. Nei nomi dei connettori usa solo lettere, cifre, - + e _, nelle cavità lettere e cifre.",
+  "toast.netApart":
+    "{net} non è stata cambiata: ricollegandola si perderebbero fili che non si possono rifare, fra {list}. Controlla che un ramo li unisca e che i loro nomi si possano scrivere come destinazione.",
   "toast.netStuck":
     "{net} non è stata cambiata: questi pin hanno già un filo che va altrove: {list}. Elimina prima quei fili.",
   "validate.netNoCavity":
     "{owner}: una riga sulla rete {net} non ha il numero di cavità, quindi non è ancora un pin",
-  "cables.found": "Le colonne Cavo nominano già: {list}.",
-  "cables.adopt": "Usa questi cavi",
-  "wirelist.shieldTo": "schermo a {to} in {end}",
-  "wirelist.shieldGround": "schermo a massa in {end}",
-  "wirelist.shieldOpen": "schermo aperto in {end}",
   "guide.nets":
     "<b>N</b> apre le reti: dai a ognuna un nome e un colore, mettici i pin dalla colonna Rete delle tabelle e premi <b>Collega</b> per fare i fili. Clic sul nome di una rete in una tabella, o su un suo filo nello schema, per evidenziarla tutta; <b>Esc</b> la spegne. Un angolo piegato su un colore dice che non è quello della rete.",
 
@@ -868,6 +865,11 @@ export const it = {
   "topbar.cables.tip": "Doppini intrecciati, cavi schermati e altri fili tagliati in un pezzo solo",
   "cmd.cables": "Cavi…",
   "cables.title": "Cavi",
+  "cables.found": "Le colonne Cavo nominano già: {list}.",
+  "cables.adopt": "Usa questi cavi",
+  "wirelist.shieldTo": "schermo a {to} in {end}",
+  "wirelist.shieldGround": "schermo a massa in {end}",
+  "wirelist.shieldOpen": "schermo aperto in {end}",
   "cables.intro":
     "Un cavo si taglia in un pezzo solo e va da un connettore a un altro. In una cascata CAN ogni tratto è un cavo a sé.",
   "cables.new": "Nuovo cavo",
