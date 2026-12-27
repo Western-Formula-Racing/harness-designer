@@ -13,12 +13,14 @@ All notable changes to this project are documented here. The format follows
   Powerpole. If changing it would take away pins in use, it asks first.
 - **Collapse a pin table** into a name tag under its connector, with the line at the end of its title. Clicking the
   tag opens it beside the connector, wherever that has moved to. All of them at once from the right-click menu.
-- **Defaults fill every table.** The default size, colour and the new default **termination** go to every pin with a net
+- **Defaults fill every table.** The default size and colour go to every pin with a net
   or a wire, in every table, as soon as they are set. Changing one changes the pins that were using it.
 - **A net can have its own wire size**, used instead of the drawing's. A pin in another size is marked with a turned
   corner and reported by the check.
 - **Connector picture.** An arrow on the Type line shows the connector in its table, from the wire side, each pin in
   the colour of its wire. Clicking a pin finds its row and lights its net; clicking a row finds its pin.
+- **Pick where a wire goes.** The To and PIN cells open a list: the connectors this one is joined to, then their pins,
+  with the free ones on the same net first. Both ends of the wire are written together.
 - **Show only the connector.** A button in the title of a pin table hides its rows and leaves the picture. Pointing at a
   pin tells its net and the connector it goes to, through any splice: `24V → ECU`.
 - Find looks in the Type lines too.
@@ -49,6 +51,8 @@ All notable changes to this project are documented here. The format follows
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
 - **Wire type is gone** from new cavity tables, Defaults and the Insert menu. Opening a drawing takes the column out
   where it is empty; one with something in it stays, as text.
+- **Termination is gone** from cavity tables, Defaults and the Insert menu, and new drawings have no termination table.
+  Opening a drawing takes them out; a column with contacts picked by hand stays.
 - A connector with several cavities is no longer drawn as one of its contacts when a termination is picked.
 - New cavity tables have a Net column and a Type line, and making a connector asks for its type instead of its housing.
 - The search in the lists to pick from finds words in any order, best match first.

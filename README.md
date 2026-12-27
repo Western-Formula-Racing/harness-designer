@@ -33,7 +33,7 @@ every branch it runs through lit along the harness._
 | **Nets**                    | Give a net a name and a colour once, and every pin on it takes that colour. Connect a whole net in one press, and light it up in both views                                                                                               |
 | **Cables**                  | Twisted pairs, shielded and multi-core cables: cut as one piece, with where the shield is grounded                                                                                                                                        |
 | **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                                            |
-| **Housings, terminations**  | Housing and termination tables; a cavity table picks its housing, each cavity its contact, and the counts keep themselves                                                                                                                 |
+| **Housings**                | A housing table; a cavity table picks its housing, and the counts keep themselves                                                                                                                                                         |
 | **Automatic linking**       | Fill in a destination and the matching cavity at the far end fills itself, colour and section included                                                                                                                                    |
 | **Joints**                  | Two connectors mated: the wire ends there and another begins, so the colour may change and the checks allow it                                                                                                                            |
 | **Consistency check**       | Mismatched cross-references, missing cavities, one-way links and disagreeing wire properties, each clickable                                                                                                                              |
@@ -89,6 +89,15 @@ There is **no sidebar**: properties are edited where they are drawn, and everyth
 right-click menu.
 
 ### The destination of a wire
+
+Double-click the **To** cell and pick the connector, then the pin.
+
+- The connectors this one is joined to by branches come first, with how many of their pins are free, and the rest of
+  the drawing after them. A splice or a ring has no pins, so picking it is enough.
+- If the wire is on a net, the free pins on the same net come first. A pin that already has a wire is greyed out and says
+  where it goes.
+- Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.
+- Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.
 
 Written either way, both understood:
 
@@ -191,16 +200,15 @@ with whatever names and colours you give it.
 
 ### Defaults
 
-**Defaults** in the bar sets the wire size, wire colour and termination of the drawing. They are saved in its file.
+**Defaults** in the bar sets the wire size and wire colour of the drawing. They are saved in its file.
 
 - Every pin **in use**, one with a net or a wire, gets them at once, in every table. Unused pins stay empty, since every
-  contact and wire in a table is counted.
+  wire in a table is counted.
 - **A net can have its own size**: type it on the net's card in **Nets**, for example 14 AWG for `24V`. It is used instead of
   the drawing's.
 - Changing a default changes the pins that were using it. A cell you wrote something else in stays, and a size that is
   not its net's has a turned corner.
 - To keep a cell empty, type a dash.
-- The default termination is picked from the termination table. Ring and faston ends are left out: they are the contact.
 
 ### Twisted pairs and shielded cables
 

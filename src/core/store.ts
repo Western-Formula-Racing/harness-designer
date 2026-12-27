@@ -1,4 +1,4 @@
-import { dropEmptyTypeColumns } from "./typecolumn";
+import { dropEmptyTypeColumns, dropTerminations } from "./typecolumn";
 import { syncDerived } from "./settle";
 import { cloneDoc, emptyDoc, normalizeConnectors, normalizeDoc, normalizeMates } from "./doc";
 import type { HarnessDoc, Selection, Viewport } from "./types";
@@ -212,6 +212,9 @@ export class Store {
   load(input: unknown, options: { resetHistory?: boolean; reason?: string } = {}): void {
     const next = normalizeDoc(input);
     dropEmptyTypeColumns(next);
+    // the contact an older file fills its tables with, which is no longer a default
+    const contact = (input as { defaults?: { termination?: unknown } } | null)?.defaults?.termination;
+    dropTerminations(next, typeof contact === "string" ? contact : "");
     if (options.resetHistory !== false) {
       this.undoStack = [];
       this.redoStack = [];

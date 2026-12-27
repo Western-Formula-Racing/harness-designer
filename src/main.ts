@@ -11,7 +11,6 @@ import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t } from "
 import { Renderer } from "./render/renderer";
 import { SchematicRenderer } from "./render/schematic";
 import { attachInteraction } from "./ui/interaction";
-import type { Prefer } from "./core/rewire";
 import { attachSchematicInteraction } from "./ui/schematic";
 import { initViewMode, onViewModeChange, setViewMode, showsBoard, showsSchematic } from "./ui/viewmode";
 import { closeMenu, openMenu } from "./ui/menu";
@@ -33,6 +32,7 @@ import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } fro
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
 import { collapse, expand } from "./ui/collapse";
+import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
@@ -480,20 +480,7 @@ attachSchematicInteraction({
   menuFor: (target) => schematicMenuItems(app, target),
   onCable: (wire, at) => openCableMenu(app, at, [wire.fromLabel, wire.toLabel], wire.cable),
   notify: (message, kind) => (kind === "error" ? toast.error(message) : toast.show(message)),
-  askDetails: (conflict) =>
-    dialogs.choose<Prefer | "splice">({
-      title: t("dialog.wireDetails.title"),
-      body: t("dialog.wireDetails.body", { start: conflict.start, target: conflict.target }),
-      rows: [
-        ["", conflict.start, conflict.target],
-        ...conflict.differences.map((d) => [d.label, d.start, d.target]),
-      ],
-      choices: [
-        { label: t("dialog.wireDetails.start", { name: conflict.start }), value: "start" },
-        { label: t("dialog.wireDetails.target", { name: conflict.target }), value: "target" },
-        { label: t("dialog.wireDetails.splice"), value: "splice" },
-      ],
-    }),
+  askDetails: (conflict) => askWireDetails(app, conflict, true),
   onReveal: (selection) => {
     // asking where a connector is on the sheet, from a view the sheet may not
     // even be next to: it is brought out first, then centred once it has a size

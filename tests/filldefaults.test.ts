@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { renameEntry, unassignEntry } from "@/core/catalog";
-import { catalogOf } from "@/core/catalog";
 import { findTable, normalizeDoc } from "@/core/doc";
 import { changeDefaults, otherSizePins, otherSizeRows, resetNetSize, setNetSize } from "@/core/filldefaults";
 import { assignNet } from "@/core/nets";
@@ -69,9 +67,8 @@ const edit = (doc: HarnessDoc, change: () => void): void => {
 describe("the drawing's defaults", () => {
   it("go to every pin in use of every table, wired or not, and to no other", () => {
     const doc = drawing({ C1: [["1", "24V"], ["2", "GND"], ["3"]], C2: [["1", "24V"], ["2"]] });
-    edit(doc, () => changeDefaults(doc, { size: "22", termination: "Size 20 pin" }));
+    edit(doc, () => changeDefaults(doc, { size: "22" }));
     expect(column(doc, "C1", "AWG")).toEqual(["22", "22", ""]);
-    expect(column(doc, "C1", "Termination")).toEqual(["Size 20 pin", "Size 20 pin", ""]);
     expect(column(doc, "C2", "AWG")).toEqual(["22", ""]);
     edit(doc, () => void assignNet(doc, "tC2", 1, "GND"));
     expect(column(doc, "C2", "AWG")).toEqual(["22", "22"]);
@@ -88,11 +85,9 @@ describe("the drawing's defaults", () => {
         ["3", "24V", "-"],
       ],
     });
-    edit(doc, () => changeDefaults(doc, { size: "22", termination: "Size 20 pin" }));
-    findTable(doc, "tC1")!.rows[1]![4] = "Size 16 pin";
-    edit(doc, () => changeDefaults(doc, { size: "20", termination: "Size 16 pin" }));
+    edit(doc, () => changeDefaults(doc, { size: "22" }));
+    edit(doc, () => changeDefaults(doc, { size: "20" }));
     expect(column(doc, "C1", "AWG")).toEqual(["20", "18", "-"]);
-    expect(column(doc, "C1", "Termination")).toEqual(["Size 16 pin", "Size 16 pin", "Size 16 pin"]);
     edit(doc, () => changeDefaults(doc, { size: "" }));
     expect(column(doc, "C1", "AWG")).toEqual(["20", "18", "-"]);
   });
@@ -106,36 +101,9 @@ describe("the drawing's defaults", () => {
   });
 
   it("are there when the file is opened", () => {
-    const doc = drawing({ C1: [["1", "24V"]] }, { defaults: { size: "22", termination: "Size 20 pin" } });
+    const doc = drawing({ C1: [["1", "24V"]] }, { defaults: { size: "22" } });
     expect(column(doc, "C1", "AWG")).toEqual(["22"]);
     expect(normalizeDoc(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
-  });
-});
-
-describe("the default termination", () => {
-  it("does not turn a connector into a pin, nor give a ring a contact", () => {
-    const doc = drawing({ C1: [["1", "24V"]], R1: [["1", "GND"]] });
-    doc.nodes[1]!.style = "ring";
-    edit(doc, () => changeDefaults(doc, { termination: "Size 20 pin" }));
-    expect(doc.nodes.map((n) => n.style)).toEqual(["plug", "ring"]);
-    expect(column(doc, "R1", "Termination")).toEqual([""]);
-  });
-
-  it("follows its entry when that is renamed, and goes when it is deleted", () => {
-    const doc = drawing({ C1: [["1", "24V"]] }, { defaults: { termination: "Size 20 pin" } });
-    const table = catalogOf(doc, "terminations")!;
-    edit(doc, () => {
-      renameEntry(doc, table, "Size 20 pin", "0460-202");
-      table.rows[0]![0] = "0460-202";
-    });
-    expect(doc.defaults?.termination).toBe("0460-202");
-    expect(column(doc, "C1", "Termination")).toEqual(["0460-202"]);
-    edit(doc, () => {
-      unassignEntry(doc, "terminations", "0460-202");
-      table.rows.shift();
-    });
-    expect(doc.defaults).toBeUndefined();
-    expect(column(doc, "C1", "Termination")).toEqual([""]);
   });
 });
 

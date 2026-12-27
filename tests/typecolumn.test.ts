@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDoc, tableColumns } from "@/core/doc";
-import { dropEmptyTypeColumns } from "@/core/typecolumn";
+import { dropEmptyTypeColumns, dropTerminations } from "@/core/typecolumn";
 import { Store } from "@/core/store";
 import type { HarnessDoc, Table } from "@/core/types";
 
@@ -77,5 +77,58 @@ describe("dropEmptyTypeColumns", () => {
     const store = new Store();
     store.load(docWith(table("a", ["Cavity", "Wire type", "To"], [["1", "", "B.1"]])));
     expect(store.doc.tables[0]!.head).toEqual(["Cavity", "To"]);
+  });
+});
+
+describe("the termination column", () => {
+  const cavity = (value: string): Table =>
+    table(
+      "t",
+      ["Cavity", "AWG", "Termination", "To"],
+      [
+        ["1", "22", value, "C2.1"],
+        ["2", "", "", ""],
+      ],
+    );
+  const catalog = (...rows: string[][]): Table => ({ ...table("k", ["Name"], rows), kind: "terminations" });
+  const open = (input: object): HarnessDoc => {
+    const store = new Store();
+    store.load(input);
+    return store.doc;
+  };
+
+  it("goes when a file is opened, with the table of names it came with", () => {
+    const doc = open({ tables: [cavity(""), catalog(["Ring terminal"], ["Pin 1.0"])] });
+    expect(doc.tables).toHaveLength(1);
+    expect(doc.tables[0]).toMatchObject({
+      head: ["Cavity", "AWG", "To"],
+      rows: [
+        ["1", "22", "C2.1"],
+        ["2", "", ""],
+      ],
+    });
+  });
+
+  it("goes when all it holds is the default the program filled in", () => {
+    const doc = open({
+      defaults: { size: "22", termination: "0460-202-20141" },
+      tables: [cavity("0460-202-20141"), catalog(["0460-202-20141"])],
+    });
+    expect(doc.tables.map((t) => t.head)).toEqual([["Cavity", "AWG", "To"]]);
+    expect(doc.defaults).toEqual({ color: "", size: "22" });
+  });
+
+  it("stays with a contact picked by hand, and so does its table", () => {
+    const doc = open({ tables: [cavity("Faston 6.3"), catalog(["Faston 6.3"])] });
+    expect(doc.tables).toHaveLength(2);
+    expect(doc.tables[0]!.rows[0]).toContain("Faston 6.3");
+  });
+
+  it("leaves a termination table with part numbers written in it", () => {
+    const doc = open({ tables: [cavity(""), catalog(["Pin", "0460-202-20141"])] });
+    expect(doc.tables.map((t) => t.kind)).toEqual(["table", "terminations"]);
+    const again = structuredClone(doc);
+    dropTerminations(doc);
+    expect(doc).toEqual(again);
   });
 });

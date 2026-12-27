@@ -7,7 +7,6 @@
  * one needed is not there yet "+ New" adds it on the spot and picks it, so the
  * person never has to leave what they were doing to go and fill in a table.
  */
-import { editDefaults } from "./separate";
 import type { AppContext } from "@/app/context";
 import {
   addEntry,
@@ -26,12 +25,10 @@ import {
 import type { CatalogField, CatalogKind, EntryValues, Fitted } from "@/core/catalog";
 import { cell, deleteEntity, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
 import { catalogTable } from "@/core/factories";
-import { changeDefaults } from "@/core/filldefaults";
 import { snapTo } from "@/core/geometry";
 import { searchList } from "@/core/picksearch";
 import type { HarnessDoc, Table } from "@/core/types";
 import { symbolsWithRole } from "@/render/connectors";
-import { tableSize } from "@/render/tables";
 import { openDialog } from "./dialogs";
 import { insertTable, placeTable, tellPlacedFar, viewCenter } from "./insert";
 
@@ -43,24 +40,21 @@ function seedsFor(app: AppContext, kind: CatalogKind) {
   return symbolsWithRole(role).map((symbol) => ({ name: app.t(symbol.labelKey), symbol: symbol.id }));
 }
 
-/** Puts the housing or termination table on the sheet, or shows the one that is already there. */
-export function insertCatalog(app: AppContext, kind: CatalogKind): void {
-  const existing = catalogOf(app.doc, kind);
+/** Puts the housing table on the sheet, or shows the one that is already there. */
+export function insertHousings(app: AppContext): void {
+  const existing = catalogOf(app.doc, "housings");
   if (existing) {
     app.store.select({ type: "table", id: existing.id });
-    app.toast.show(app.t(kind === "housings" ? "toast.housingsExist" : "toast.terminationsExist"));
+    app.toast.show(app.t("toast.housingsExist"));
     return;
   }
-  insertTable(app, catalogTable(app.t, kind, 0, 0, seedsFor(app, kind)));
+  startingCatalogs(app).forEach((table) => insertTable(app, table));
 }
 
-/** Each of the two for a new drawing, one under the other. */
-export function startingCatalogs(app: AppContext): Table[] {
-  const housings = catalogTable(app.t, "housings", 0, 0, seedsFor(app, "housings"));
-  const gap = 40;
-  const below = tableSize(housings, app.doc.meta, app.t).h + gap;
-  return [housings, catalogTable(app.t, "terminations", 0, below, seedsFor(app, "terminations"))];
-}
+/** The housing table a new drawing starts with. */
+export const startingCatalogs = (app: AppContext): Table[] => [
+  catalogTable(app.t, "housings", 0, 0, seedsFor(app, "housings")),
+];
 
 /* ============================ choosing ============================ */
 
@@ -480,25 +474,6 @@ export async function assignTermination(app: AppContext, tableId: string, row: n
   sayIfFar(app, far, "terminations");
 }
 
-/** Gives a cavity table the column its terminations are picked in, after the wire's colour and size. */
-export function addTerminationColumn(app: AppContext, tableId: string): void {
-  app.store.edit((doc) => {
-    const table = findTable(doc, tableId);
-    if (!table || !isCavityTable(table) || tableColumns(table).termination !== undefined) return;
-    const cols = tableColumns(table);
-    const after = cols.section ?? cols.color ?? cols.cavity;
-    const at = after === undefined ? (table.head?.length ?? 0) : after + 1;
-    const head = table.head ?? (table.head = []);
-    const width = Math.max(head.length, ...table.rows.map((r) => r.length), 1);
-    while (head.length < width) head.push("");
-    head.splice(at, 0, app.t("table.head.termination"));
-    for (const row of table.rows) {
-      while (row.length < width) row.push("");
-      row.splice(at, 0, "");
-    }
-  }, "termination-column");
-}
-
 /* ============================ deleting ============================ */
 
 /**
@@ -568,28 +543,4 @@ export function pickFreeTable(app: AppContext, tables: readonly Table[]): Promis
     clearable: false,
     newLabel: app.t("catalog.newTable"),
   });
-}
-
-/** Picks the termination that every pin in use has unless it is given another. */
-export async function assignDefaultTermination(app: AppContext): Promise<void> {
-  const choice = await pickEntry(
-    app,
-    "terminations",
-    app.t("catalog.pick.defaultTermination"),
-    app.doc.defaults?.termination ?? "",
-  );
-  if (!choice) return;
-  const entry = choice.type === "new" ? await askEntry(app, "terminations") : null;
-  if (choice.type === "new" && !entry) return;
-  const termination = choice.type === "pick" ? choice.key : (entry?.name ?? "");
-  let far = false;
-  editDefaults(
-    app,
-    (doc) => {
-      if (entry) far = putEntry(app, doc, "terminations", entry);
-      changeDefaults(doc, { termination });
-    },
-    "defaults",
-  );
-  sayIfFar(app, far, "terminations");
 }

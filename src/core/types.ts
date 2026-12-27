@@ -255,8 +255,6 @@ export interface WireDefaults {
   color: string;
   /** wire size, a bare number in the drawing's unit */
   size: string;
-  /** contact crimped on the wire, an entry of the termination table */
-  termination?: string;
 }
 
 /** Metric cross-section, or American Wire Gauge. */

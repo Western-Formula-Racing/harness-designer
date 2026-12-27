@@ -1,14 +1,13 @@
 /**
  * The defaults of the drawing, in a floating panel.
  *
- * Wire size, wire colour and termination: what every pin in use has, in every
+ * Wire size and wire colour: what every pin in use has, in every
  * table, where nothing else is written. Each can be left empty.
  */
 import type { AppContext } from "@/app/context";
 import { changeDefaults } from "@/core/filldefaults";
 import { colorsOf } from "@/core/colors";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
-import { assignDefaultTermination } from "./catalog";
 import { openColorPicker } from "./colorpicker";
 import { datalist, suggested } from "./controls";
 import { editDefaults } from "./separate";
@@ -96,18 +95,6 @@ function render(app: AppContext, body: HTMLElement): void {
     small(t("defaults.clear"), () => set({ color: "" }), !defaults?.color),
   );
   body.append(field(t("defaults.color"), colour));
-
-  const contact = document.createElement("div");
-  contact.className = "stack";
-  const name = document.createElement("span");
-  name.className = "defaults__chip";
-  name.textContent = defaults?.termination || t("defaults.none");
-  contact.append(
-    name,
-    small(t("defaults.choose"), () => void assignDefaultTermination(app)),
-    small(t("defaults.clear"), () => set({ termination: "" }), !defaults?.termination),
-  );
-  body.append(field(t("defaults.termination"), contact));
 }
 
 export function openDefaults(app: AppContext): void {

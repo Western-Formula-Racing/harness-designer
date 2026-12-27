@@ -1,5 +1,5 @@
 /**
- * The defaults at work in the pin tables: the size, colour and termination that
+ * The defaults at work in the pin tables: the size and colour that
  * a pin in use has when nobody has written another.
  *
  * They go into empty cells only, after every edit, so a table made, imported or
@@ -8,7 +8,6 @@
  * empty: whatever is in a row is counted and bought. A dash keeps a cell empty.
  */
 import { colorsOf, wireColorKey } from "./colors";
-import { CONTACT_STYLES, catalogOf, entryRow } from "./catalog";
 import { setDefaults } from "./defaults";
 import type { DefaultsPatch } from "./defaults";
 import {
@@ -18,7 +17,6 @@ import {
   isAutoLinkEnabled,
   isBlankCell,
   isFreeRow,
-  nodeForTable,
   resolveDest,
   rowTowards,
   setCell,
@@ -64,16 +62,9 @@ export function syncDefaults(doc: HarnessDoc): void {
   if (!doc.defaults && !doc.nets?.some((net) => net.size)) return;
   const tables = tablesOf(doc);
   const unit = wireUnitOf(doc);
-  const contact = doc.defaults?.termination ?? "";
-  const catalog = catalogOf(doc, "terminations");
-  // one the termination table no longer has would be counted nowhere
-  const known = !!contact && !!catalog && entryRow(catalog, contact) >= 0;
 
   for (const ct of tables) {
     const { cols, table } = ct;
-    const node = nodeForTable(doc, table);
-    // a ring or a faston is itself the contact
-    const crimped = known && !(node && (node.style === "splice" || CONTACT_STYLES.has(node.style)));
     for (const row of table.rows) {
       if (!rowNet(row, cols.net) && isFreeRow(row, cols)) continue;
       const far = farRow(tables, ct, row);
@@ -91,9 +82,6 @@ export function syncDefaults(doc: HarnessDoc): void {
         const other = far ? cell(far[1], far[0].cols.color) : "";
         setCell(row, cols.color, isBlankCell(other) ? doc.defaults.color : other);
       }
-      if (cols.termination !== undefined && crimped && !written(row, cols.termination)) {
-        setCell(row, cols.termination, contact);
-      }
     }
   }
 }
@@ -109,7 +97,6 @@ export function followingDefaults(doc: HarnessDoc, change: () => void): void {
     return {
       size: defaultSize(doc, net),
       color: netOf(doc, net)?.color ? "" : (doc.defaults?.color ?? ""),
-      contact: doc.defaults?.termination ?? "",
     };
   };
   const before = tablesOf(doc).flatMap((ct) => ct.table.rows.map((row) => ({ ct, row, was: now(ct, row) })));
@@ -124,11 +111,6 @@ export function followingDefaults(doc: HarnessDoc, change: () => void): void {
     const color = cell(row, cols.color);
     if (cols.color !== undefined && to.color && was.color && colorsOf(color)) {
       if (wireColorKey(color) === wireColorKey(was.color)) setCell(row, cols.color, to.color);
-    }
-    if (cols.termination !== undefined && to.contact && was.contact) {
-      if (cell(row, cols.termination).toLowerCase() === was.contact.toLowerCase()) {
-        setCell(row, cols.termination, to.contact);
-      }
     }
   }
 }
