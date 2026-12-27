@@ -87,6 +87,11 @@ spostano insieme; tieni premuto _Maiusc_ per trascinarne uno solo.
 **Non c'è una barra laterale**: le proprietà si modificano dove sono disegnate, il resto sta nel menù del
 tasto destro.
 
+### Dove tenere i disegni
+
+Salvali nella cartella `saves`. Git ignora tutto quello che contiene, quindi scaricare una nuova versione non li tocca.
+Sono solo sul tuo computer: tienine una copia altrove.
+
 ### La destinazione di un filo
 
 Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.

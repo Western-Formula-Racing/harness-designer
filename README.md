@@ -88,6 +88,11 @@ to drag only one of them.
 There is **no sidebar**: properties are edited where they are drawn, and everything else lives in the
 right-click menu.
 
+### Keeping your drawings
+
+Save them in the `saves` folder. Git ignores everything in it, so pulling a new version never touches them. They are
+only on your computer, so keep a copy somewhere else.
+
 ### The destination of a wire
 
 Double-click the **To** cell and pick the connector, then the pin.
