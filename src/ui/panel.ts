@@ -16,7 +16,7 @@ import { icon } from "./icons";
  */
 
 /** Reasons for a change that moves things about and alters nothing a panel shows. */
-const NOTHING_NEW: ReadonlySet<string> = new Set(["view", "selection", "tool", "move", "schematic"]);
+const NOTHING_NEW: ReadonlySet<string> = new Set(["view", "selection", "tool", "move", "moved", "schematic"]);
 
 interface OpenPanel {
   root: HTMLElement;
@@ -38,8 +38,9 @@ export function initPanels(container: HTMLElement): void {
   container.addEventListener(
     "pointerdown",
     (ev) => {
-      // a drop-down list is the browser's own, and swallows the release
-      pressed = !(ev.target instanceof Element && ev.target.closest("select"));
+      // a drop-down list is the browser's own, and swallows the release, and so
+      // is the menu of the right button
+      pressed = ev.button === 0 && !(ev.target instanceof Element && ev.target.closest("select"));
     },
     true,
   );

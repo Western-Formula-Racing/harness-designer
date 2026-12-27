@@ -122,6 +122,7 @@ const app: AppContext = {
     schematic.focusedWire = null;
     lightNet(name);
     syncHighlight();
+    schematic.requestRedraw();
   },
   get doc(): HarnessDoc {
     return store.doc;
@@ -308,9 +309,10 @@ const fitViewsIfNeeded = (): void => {
 };
 
 store.on("doc", ({ reason }) => {
-  // A redraw is not a rebuild. Panning, picking, changing tool or moving a part of the sheet alters nothing
+  // A redraw is not a rebuild. Panning, picking or changing tool alters nothing
   // the schematic is made of, and rebuilding it would route every wire in the
-  // harness again on a frame that only had to move the view.
+  // harness again on a frame that only had to move the view. Its boxes do follow
+  // where the connectors are, but that can wait for the end of the drag.
   if (reason !== "view" && reason !== "selection" && reason !== "tool" && reason !== "move") {
     schematic.invalidate();
     // what is lit is worked out from the drawing, which has just changed

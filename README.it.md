@@ -108,11 +108,11 @@ disegno, con i nomi e i colori che gli dai tu.
    tutto ciò a cui il pin è già collegato, attraverso giunzioni e connettori accoppiati.
 3. Scegli come unire i pin e premi **Collega**. Vengono aggiunti solo i fili che mancano.
 
-| Uniti con         | Che cosa fa Collega                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| **Giunzione**     | Un filo solo per due pin. Da tre in su, una giunzione nel nodo migliore, con ogni filo tagliato lì |
-| **Fili separati** | Un filo per ogni pin da quello che scegli, per esempio una scatola fusibili                        |
-| **In cascata**    | Ogni connettore collegato al successivo, nell'ordine che dai. È il modo giusto per il CAN          |
+| Uniti con         | Che cosa fa Collega                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Giunzione**     | Un filo solo per due pin. Da tre in su, una giunzione nel nodo migliore, con ogni filo tagliato lì                              |
+| **Fili separati** | Un filo per ogni pin dal connettore che scegli, per esempio una scatola fusibili. Prima il pin scelto, poi gli altri suoi       |
+| **In cascata**    | Ogni connettore collegato al successivo, nell'ordine che dai. È il modo giusto per il CAN, che non va giuntato in un punto solo |
 
 - **Evidenziare una rete**: clic sul suo nome in una tabella cavità, su un suo filo nello schema, o su
   **Evidenzia** nel pannello. Il resto si attenua. Una linea tratteggiata è un filo che manca ancora. `Esc` o
@@ -120,8 +120,7 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Cambiare il colore di un solo filo**: scegli un altro colore come sempre. Un angolo piegato dice che è
   diverso dalla rete, e la verifica lo elenca. _Usa il colore della rete_ nel menù del tasto destro lo rimette.
 - **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità.
-- **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. I colori
-  cambiati a mano restano. Se un pin non si può collegare non cambia nulla, e il messaggio dice quale.
+- **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. Un colore cambiato a mano resta al suo pin, a meno che il pin non perda un secondo filo. Se un filo andrebbe perso, o un pin ne ha uno che va altrove, non cambia nulla e il messaggio dice quali pin.
 - **Un disegno che ha già una colonna Rete** resta com'è finché non lo chiedi: apri **Reti** e premi _Usa queste
   reti_. Importare un CSV con una colonna Rete lo fa da sé.
 - **La verifica** segnala reti collegate fra loro, reti non del tutto collegate e colori diversi.

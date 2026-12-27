@@ -32,6 +32,7 @@ import {
   isAutoLinkEnabled,
   isCavityTable,
   spliceNode,
+  isBlankCell,
 } from "@/core/doc";
 import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
 import { adoptNets } from "@/core/nets";
@@ -949,7 +950,8 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     const width = head.length;
     for (const row of table.rows) while (row.length < width) row.push("");
     // importing a pin-out with nets in it is asking for them
-    adoptNets(doc);
+    const { net } = tableColumns(table);
+    if (net !== undefined && table.rows.some((row) => !isBlankCell(row[net] ?? ""))) adoptNets(doc);
   }, "table.csv");
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
 }

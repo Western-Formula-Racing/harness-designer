@@ -32,7 +32,7 @@ import {
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
 import type { HarnessDoc, NetJoin } from "@/core/types";
 import { openColorPicker, swatch } from "./colorpicker";
-import { icon } from "./icons";
+import { iconButton, line, nameField, select, smallButton } from "./controls";
 import type { MenuItem } from "./menu";
 import { followDocument, isPanelOpen, openPanel, refreshPanel } from "./panel";
 import { widenTables } from "./separate";
@@ -170,7 +170,11 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
   if (afresh || trial.blocked) {
     const again = connectNet(cloneDoc(app.doc), name, true);
     if (again.blocked) {
-      app.toast.error(t("toast.netStuck", { net: name, list: again.stuck.join(", ") }));
+      app.toast.error(
+        again.apart.length
+          ? t("toast.netApart", { net: name, list: again.apart.join(", ") })
+          : t("toast.netStuck", { net: name, list: again.stuck.join(", ") }),
+      );
       return;
     }
     const ok = await app.dialogs.confirm({
@@ -198,28 +202,6 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
 
 /* ---------------- panel ---------------- */
 
-function smallButton(label: string, onClick: () => void, options: { disabled?: boolean; tip?: string } = {}) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn btn--small btn--outline";
-  b.textContent = label;
-  b.disabled = options.disabled ?? false;
-  if (options.tip) setTip(b, options.tip);
-  b.addEventListener("click", onClick);
-  return b;
-}
-
-function iconButton(name: string, tip: string, onClick: () => void): HTMLButtonElement {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "btn btn--icon btn--small";
-  b.append(icon(name, 13));
-  b.setAttribute("aria-label", tip);
-  setTip(b, tip);
-  b.addEventListener("click", onClick);
-  return b;
-}
-
 /** The colour of a net, as the button that changes it. */
 function colorButton(app: AppContext, name: string, color: string, onPick: (color: string) => void) {
   const b = document.createElement("button");
@@ -242,49 +224,6 @@ function colorButton(app: AppContext, name: string, color: string, onPick: (colo
   });
   return b;
 }
-
-function nameField(value: string, label: string, commit: (value: string) => boolean): HTMLInputElement {
-  const el = document.createElement("input");
-  el.type = "text";
-  el.value = value;
-  el.autocomplete = "off";
-  el.spellcheck = false;
-  el.setAttribute("aria-label", label);
-  el.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      el.blur();
-    } else if (ev.key === "Escape") {
-      ev.stopPropagation();
-      el.value = value;
-      el.blur();
-    }
-  });
-  el.addEventListener("change", () => {
-    if (el.value.trim() !== value && !commit(el.value)) el.value = value;
-  });
-  return el;
-}
-
-function select(
-  options: readonly { value: string; label: string }[],
-  value: string,
-  label: string,
-  onChange: (value: string) => void,
-): HTMLSelectElement {
-  const el = document.createElement("select");
-  el.setAttribute("aria-label", label);
-  for (const o of options) el.append(new Option(o.label, o.value, false, o.value === value));
-  el.addEventListener("change", () => onChange(el.value));
-  return el;
-}
-
-const line = (...children: (HTMLElement | string)[]): HTMLElement => {
-  const div = document.createElement("div");
-  div.className = "netcard__line";
-  div.append(...children);
-  return div;
-};
 
 function renderOrder(app: AppContext, state: NetState): HTMLElement {
   const { net, pins } = state;

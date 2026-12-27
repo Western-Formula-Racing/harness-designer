@@ -109,11 +109,11 @@ with whatever names and colours you give it.
    everything the pin is already wired to, through splices and mated connectors.
 3. Choose how the net is joined and press **Connect**. Only the missing wires are added.
 
-| Joined as          | What Connect makes                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| **Splice**         | One wire for two pins. For three or more, a splice at the best junction, and every wire cut there                  |
-| **Separate wires** | One wire to each pin from the pin you choose, for example a fuse box                                               |
-| **Daisy chain**    | Each connector wired to the next, in the order you set. Use this for CAN, which should not be spliced to one point |
+| Joined as          | What Connect makes                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| **Splice**         | One wire for two pins. For three or more, a splice at the best junction, and every wire cut there                           |
+| **Separate wires** | One wire to each pin from the connector you choose, for example a fuse box. Its pin you pick is used first, then its others |
+| **Daisy chain**    | Each connector wired to the next, in the order you set. Use this for CAN, which should not be spliced to one point          |
 
 - **Highlight a net**: click its name in a cavity table, one of its wires in the schematic, or **Highlight** in
   the panel. Everything else dims. A dashed line is a wire still missing. `Esc` or a click on empty space puts
@@ -121,8 +121,9 @@ with whatever names and colours you give it.
 - **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
   net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
 - **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
-- **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. Colours
-  you changed by hand stay. If any pin cannot be wired, nothing changes and the message names that pin.
+- **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. A colour
+  you changed by hand stays with its pin, unless the pin loses a second wire. If a wire
+  would be lost for good, or a pin has one that goes somewhere else, nothing changes and the message names the pins.
 - **A drawing that already has a Net column** is left as it is until you ask: open **Nets** and press _Use these
   nets_. Importing a CSV with a Net column does it for you.
 - **Check** reports nets wired together, nets not fully connected, and colours that differ.
