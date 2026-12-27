@@ -18,6 +18,7 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
+import { otherSizeRows } from "@/core/filldefaults";
 import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
@@ -256,6 +257,7 @@ export class Renderer implements RendererApi {
       return dim;
     };
     const overrides = exporting ? new Map<string, Set<number>>() : overrideRows(doc);
+    const otherSizes = exporting ? new Map<string, Set<number>>() : otherSizeRows(doc);
 
     // rows conflicting with the two-ends rule are computed once per draw and
     // apply to every table involved
@@ -274,6 +276,7 @@ export class Renderer implements RendererApi {
         !exporting && isOrphanTable(doc, table),
         {
           overrides: overrides.get(table.id),
+          otherSizes: otherSizes.get(table.id),
           lit: net?.rows.get(table.id),
           picked: !exporting && this.pin?.table === table.id ? this.pin.cavity : undefined,
           exporting,

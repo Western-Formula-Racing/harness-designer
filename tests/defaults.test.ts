@@ -222,7 +222,7 @@ describe("a new wire starts from the defaults", () => {
     expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["", "", ""]);
   });
 
-  it("but not by the linking that follows every edit: a size somebody cleared stays cleared", () => {
+  it("but not by the linking that follows every edit: that is left to what runs after every edit", () => {
     const doc = harness(defaults);
     // a wire to a connector that has no table, its size cleared on purpose
     rowOf(doc, "ta", "1").splice(1, 5, "G1.1", "Power", "Red", "", "");

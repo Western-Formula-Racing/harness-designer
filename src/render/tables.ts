@@ -111,6 +111,8 @@ export interface FoundMarks {
 export interface TableMarks {
   /** rows whose colour is not the one of their net */
   overrides?: ReadonlySet<number>;
+  /** rows whose size is not the one of their net */
+  otherSizes?: ReadonlySet<number>;
   /** rows on the net that is lit */
   lit?: ReadonlySet<number>;
   /** the cavity that was picked */
@@ -153,7 +155,7 @@ export function drawTable(
   const at = bands(table, W);
   const H = at.end;
   const colorCol = colorColumn(table);
-  const cavityCol = tableColumns(table).cavity;
+  const { cavity: cavityCol, section: sizeCol } = tableColumns(table);
   /** put on last, over the hit area of the title */
   let foldAway: SVGGElement | null = null;
   let y = 0;
@@ -358,6 +360,7 @@ export function drawTable(
           { "font-size": FONT, fill: palette().text },
           g,
         );
+        if (c === sizeCol && nets.otherSizes?.has(rowIndex)) overrideMark(x + w, y, g);
       }
       x += w;
     }

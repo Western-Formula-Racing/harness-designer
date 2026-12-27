@@ -19,6 +19,7 @@ import {
   tableColumns,
 } from "./doc";
 import { wireColorKey } from "./colors";
+import { followingDefaults } from "./filldefaults";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
 import type { HarnessDoc, Net, NetJoin } from "./types";
@@ -55,6 +56,8 @@ export function normalizeNets(raw: unknown): Net[] | undefined {
     if (from) net.from = from;
     const order = Array.isArray(src["order"]) ? [...new Set(src["order"].map(text).filter(Boolean))] : [];
     if (order.length) net.order = order;
+    const size = text(src["size"]);
+    if (size) net.size = size;
     out.push(net);
   }
   return out.length ? out : undefined;
@@ -116,13 +119,14 @@ export function syncNets(doc: HarnessDoc): void {
   if (!named) return;
 
   const graph = buildNetGraph(doc);
-  const groups = groupPins(graph);
-  for (const pins of groups.values()) {
-    const names = netsOf(pins);
-    const only = names.length === 1 ? names[0]! : undefined;
-    if (!only) continue;
-    for (const pin of pins) fillNet(pin, only);
-  }
+  followingDefaults(doc, () => {
+    for (const pins of groupPins(graph).values()) {
+      const names = netsOf(pins);
+      const only = names.length === 1 ? names[0]! : undefined;
+      if (!only) continue;
+      for (const pin of pins) fillNet(pin, only);
+    }
+  });
   fillColors(doc, graph);
 }
 
@@ -223,6 +227,15 @@ export interface AssignResult {
  * Mutates the document, so it must be called from inside a store edit.
  */
 export function assignNet(doc: HarnessDoc, tableId: string, rowIndex: number, name: string): AssignResult {
+  let result: AssignResult = { pins: 0, joinedTo: [] };
+  // the size goes the way of the colour: one that came from the old net gives way to the new one's
+  followingDefaults(doc, () => {
+    result = putOnNet(doc, tableId, rowIndex, name);
+  });
+  return result;
+}
+
+function putOnNet(doc: HarnessDoc, tableId: string, rowIndex: number, name: string): AssignResult {
   const wanted = isBlankCell(name.trim()) ? "" : name.trim();
   const ct = cavityTables(doc).find((c) => c.table.id === tableId);
   const own = ct?.table.rows[rowIndex];

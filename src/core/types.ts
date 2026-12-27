@@ -243,14 +243,18 @@ export interface Net {
   from?: string;
   /** connectors in the order a daisy chain visits them; those left out follow at the end */
   order?: string[];
+  /** the size its wires have, a bare number in the drawing's unit; absent, the drawing's default */
+  size?: string;
 }
 
-/** What a new wire starts with; filled into what is empty, never over what is written. */
+/** What a pin in use has where nothing is written; never put over what is. */
 export interface WireDefaults {
   /** colour as a cell writes it */
   color: string;
   /** wire size, a bare number in the drawing's unit */
   size: string;
+  /** contact crimped on the wire, an entry of the termination table */
+  termination?: string;
 }
 
 /** Metric cross-section, or American Wire Gauge. */

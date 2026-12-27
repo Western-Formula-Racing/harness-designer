@@ -1,4 +1,6 @@
-import { cell, ownerName, tableColumns, tableForNode } from "./doc";
+import { connectorType } from "./connectortypes";
+import { setDefaults } from "./defaults";
+import { cell, ownerName, tableColumns, nodeForTable, tableForNode } from "./doc";
 import type { HarnessDoc, Table } from "./types";
 
 /**
@@ -135,6 +137,8 @@ export function totalUsage(doc: HarnessDoc, kind: CatalogKind): Usage {
 
 /** Takes every use of an entry away: a cavity table loses its housing, a cavity its termination. */
 export function unassignEntry(doc: HarnessDoc, kind: CatalogKind, name: string): void {
+  if (kind === "terminations" && same(doc.defaults?.termination ?? "", name))
+    setDefaults(doc, { termination: "" });
   for (const table of cavityLike(doc)) {
     if (kind === "housings") {
       if (table.housing && same(table.housing, name)) delete table.housing;
@@ -149,6 +153,9 @@ export function unassignEntry(doc: HarnessDoc, kind: CatalogKind, name: string):
 /** Renames an entry and everything that points at it, so nothing is left naming a thing that is gone. */
 export function renameEntry(doc: HarnessDoc, table: Table, from: string, to: string): void {
   if (!isCatalog(table) || !from.trim() || same(from, to)) return;
+  if (table.kind === "terminations" && same(doc.defaults?.termination ?? "", from)) {
+    setDefaults(doc, { termination: to });
+  }
   for (const other of cavityLike(doc)) {
     if (table.kind === "housings") {
       if (other.housing && same(other.housing, from)) other.housing = to.trim();
@@ -213,10 +220,21 @@ export function addEntry(table: Table, values: EntryValues, symbol?: string): nu
 
 /* ============================ keeping it true ============================ */
 
+/** Symbols that are one contact on one wire, and not a connector. */
+export const CONTACT_STYLES: ReadonlySet<string> = new Set(["ring", "faston", "pin", "socket"]);
+
+/** Whether a table has more than one cavity, which no single contact has. */
+export const isMultiPin = (table: Table): boolean => {
+  const { cavity } = tableColumns(table);
+  return new Set(table.rows.map((row) => cell(row, cavity)).filter(Boolean)).size > 1;
+};
+
 /**
  * The symbol a connector is drawn with, when its cavity table says what it is
- * made of: the symbol of its housing, or, with none, of the first contact it
- * names. `undefined` when the table says nothing, which leaves the connector
+ * made of: the symbol of its housing, or, with none and a single cavity, of the
+ * contact in it. The contacts of a connector with several say nothing about the
+ * connector, and one drawn as a contact though its type has many pins is put
+ * right. Nor does the default contact, which nobody chose for this end. `undefined` when the table says nothing, which leaves the connector
  * drawn as it was.
  */
 export function symbolFor(doc: HarnessDoc, table: Table): string | undefined {
@@ -225,10 +243,17 @@ export function symbolFor(doc: HarnessDoc, table: Table): string | undefined {
     const at = entryRow(housings, table.housing);
     if (at >= 0) return symbolOf(housings, housings.rows[at]?.[0] ?? "") ?? "plug";
   }
+  if (isMultiPin(table)) {
+    const node = nodeForTable(doc, table);
+    return node && CONTACT_STYLES.has(node.style) && connectorType(table.connector?.type)
+      ? "plug"
+      : undefined;
+  }
   const terminations = catalogOf(doc, "terminations");
   const col = tableColumns(table).termination;
   if (terminations && col !== undefined) {
     for (const row of table.rows) {
+      if (same(cell(row, col), doc.defaults?.termination ?? "")) continue;
       const at = entryRow(terminations, cell(row, col));
       if (at >= 0) return symbolOf(terminations, terminations.rows[at]?.[0] ?? "") ?? "pin";
     }

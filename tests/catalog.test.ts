@@ -228,12 +228,33 @@ describe("how a connector is drawn", () => {
       delete c1.housing;
       c1.rows = [
         ["1", "Nothing", "", ""],
-        ["2", "Ring terminal", "", ""],
+        ["1", "Ring terminal", "", ""],
       ];
     }
     syncCatalogs(doc);
     expect(c1 && symbolFor(doc, c1)).toBe("ring");
     expect(doc.nodes.find((n) => n.id === "n1")?.style).toBe("ring");
+  });
+
+  it("is not turned into one of its contacts when it has several cavities", () => {
+    const doc = drawing();
+    const c1 = doc.tables.find((tb) => tb.id === "c1")!;
+    const node = doc.nodes.find((n) => n.id === "n1")!;
+    delete c1.housing;
+    c1.rows = [
+      ["1", "Ring terminal", "", ""],
+      ["2", "", "", ""],
+    ];
+    node.style = "round";
+    syncCatalogs(doc);
+    expect(node.style).toBe("round");
+    // one that already was, in a connector known to have many pins, is put right
+    node.style = "pin";
+    syncCatalogs(doc);
+    expect(node.style).toBe("pin");
+    c1.connector = { type: "dtm-2s" };
+    syncCatalogs(doc);
+    expect(node.style).toBe("plug");
   });
 
   it("leaves a connector alone when its table says nothing", () => {
