@@ -139,6 +139,18 @@ export interface Table {
    * for when it is opened. Absent, the table is drawn.
    */
   collapsed?: Point;
+  /**
+   * For a wire that goes to a splice, the pins it comes out at, by row. Worked
+   * out after every edit, never read from a file.
+   */
+  beyond?: Record<string, Beyond>;
+}
+
+/** Where a wire comes out past a splice, shared out between the To and the PIN cell. */
+export interface Beyond {
+  /** a connector whose pins are in `pins`, or ends of several, `C1.2, C3.4` */
+  to: string;
+  pins?: string;
 }
 
 export interface TableConnector {

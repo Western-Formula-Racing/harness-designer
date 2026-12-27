@@ -91,7 +91,7 @@ const TERMINALS: Terminal[] = [
     ways: 12,
     title: "ECU-A - Engine control unit, power and network",
     refs: "[3]",
-    table: { x: 560, y: 40 },
+    table: { x: 590, y: 40 },
   },
   {
     name: "ECU-B",
@@ -101,7 +101,7 @@ const TERMINALS: Terminal[] = [
     ways: 16,
     title: "ECU-B - Engine control unit, sensors and actuators",
     refs: "[3]",
-    table: { x: 930, y: 10 },
+    table: { x: 1060, y: 10 },
   },
   { name: "G1", x: 770, y: 1040, style: "ring", refs: "[4]" },
 
@@ -132,7 +132,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "INJ2 - Injector, cylinder 2",
-    table: { x: 1150, y: 1320 },
+    table: { x: 1162, y: 1320 },
   },
   {
     name: "IGN2",
@@ -141,7 +141,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN2 - Ignition coil, cylinder 2",
-    table: { x: 1320, y: 1420 },
+    table: { x: 1364, y: 1420 },
   },
   {
     name: "INJ3",
@@ -150,7 +150,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "INJ3 - Injector, cylinder 3",
-    table: { x: 1510, y: 1340 },
+    table: { x: 1614, y: 1340 },
   },
   {
     name: "IGN3",
@@ -159,7 +159,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN3 - Ignition coil, cylinder 3",
-    table: { x: 1740, y: 1430 },
+    table: { x: 1800, y: 1430 },
   },
   {
     name: "INJ4",
@@ -177,7 +177,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN4 - Ignition coil, cylinder 4",
-    table: { x: 1910, y: 1320 },
+    table: { x: 2066, y: 1320 },
   },
 
   // sensors, with their supply and return splices
@@ -197,7 +197,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "CMP - Camshaft position sensor",
-    table: { x: 1360, y: 180 },
+    table: { x: 1440, y: 180 },
   },
   {
     name: "MAP",
@@ -206,7 +206,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 4,
     title: "MAP - Manifold pressure and intake air temperature",
-    table: { x: 1570, y: 280 },
+    table: { x: 1610, y: 280 },
   },
   { name: "S1", x: 1690, y: 555, style: "splice", refs: "[6]" },
   {
@@ -216,7 +216,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "ECT - Coolant temperature sensor",
-    table: { x: 1800, y: 190 },
+    table: { x: 1904, y: 190 },
   },
   { name: "S2", x: 2160, y: 460, style: "splice", refs: "[6]" },
 
@@ -239,7 +239,7 @@ const TERMINALS: Terminal[] = [
     ways: 6,
     title: "IL-B - Inline pair, sensor side",
     refs: "[8]",
-    table: { x: 2460, y: 670 },
+    table: { x: 2575, y: 670 },
   },
   {
     name: "O2S",

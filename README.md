@@ -102,6 +102,8 @@ Double-click the **To** cell and pick the connector, then the pin.
 - If the wire is on a net, the free pins on the same net come first. A pin that already has a wire is greyed out and says
   where it goes.
 - Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.
+- A wire that goes to a splice shows the pins on the other side of it: **To** `S1 → ECU`, **PIN** `18`. What is in grey is worked
+  out and follows the wiring.
 - To start a pin again, right-click its row and pick **Clear row**. Its wire goes at both ends, and everything in the
   row but the pin number.
 - Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.

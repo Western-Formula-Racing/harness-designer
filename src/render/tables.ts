@@ -1,4 +1,5 @@
 import { isCavityTable, tableColumns } from "@/core/doc";
+import type { TableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
 import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
@@ -24,16 +25,25 @@ function colorColumn(t: Table): number | undefined {
   return tableColumns(t).color;
 }
 
+/** What a cell shows after what is written in it: where the wire comes out past the splice it goes to. */
+function beyondText(t: Table, row: number, col: number, cols: TableColumns): string {
+  const beyond = t.beyond?.[row];
+  if (!beyond) return "";
+  if (col === cols.dest) return ` → ${beyond.to}`;
+  return col === cols.destPin ? (beyond.pins ?? "") : "";
+}
+
 export function tableColumnWidths(t: Table): number[] {
   const columns = Math.max(t.head?.length ?? 0, ...t.rows.map((r) => r.length), 1);
   const colorCol = colorColumn(t);
+  const cols = tableColumns(t);
   const widths: number[] = [];
 
   for (let c = 0; c < columns; c++) {
     const heading = t.head?.[c];
     let width = heading ? textWidth(heading, FONT, true) + 14 : MIN_COL;
-    for (const row of t.rows) {
-      const value = row[c] ?? "";
+    for (const [index, row] of t.rows.entries()) {
+      const value = (row[c] ?? "") + beyondText(t, index, c, cols);
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
     }
@@ -169,7 +179,8 @@ export function drawTable(
   const at = bands(table, W);
   const H = at.end;
   const colorCol = colorColumn(table);
-  const { cavity: cavityCol, section: sizeCol } = tableColumns(table);
+  const cols = tableColumns(table);
+  const { cavity: cavityCol, section: sizeCol } = cols;
   /** buttons, put on last, over the hit area of the title */
   const onTop: SVGGElement[] = [];
   let y = 0;
@@ -399,6 +410,17 @@ export function drawTable(
           g,
         );
         if (c === sizeCol && nets.otherSizes?.has(rowIndex)) overrideMark(x + w, y, g);
+      }
+      const beyond = bands ? "" : beyondText(table, rowIndex, c, cols);
+      if (beyond) {
+        const from = value ? textWidth(value, FONT) : 0;
+        text(
+          x + 5 + from,
+          y + ROW_H - 5,
+          ellipsize(beyond, FONT, w - 9 - from),
+          { "font-size": FONT, fill: palette().textDim, "xml:space": "preserve" },
+          g,
+        );
       }
       x += w;
     }

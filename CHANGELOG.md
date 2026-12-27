@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows
 - **Connector picture.** An arrow on the Type line shows the connector in its table, from the wire side, each pin in
   the colour of its wire. Clicking a pin finds its row and lights its net; clicking a row finds its pin.
 - Nets are listed in alphabetical order, in the panel and in the list to pick from.
+- **Splices say where the wire ends up**: To and PIN read `S1 → ECU` and `18`, and so does the connector picture.
 - **Clear row**, in the right-click menu of a pin table, empties a row and takes its wire out at both ends. Deleting a splice
   takes its wires out of the tables too.
 - **Pick where a wire goes.** The To and PIN cells open a list: the connectors this one is joined to, then their pins,
