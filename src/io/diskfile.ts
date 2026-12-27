@@ -14,8 +14,10 @@
  * handle made of plain objects.
  */
 
+import { fingerprint } from "./filelink";
+
 /** What is used of a writable stream: the real one has far more. */
-interface WritableLike {
+export interface WritableLike {
   write(data: string): Promise<void>;
   close(): Promise<void>;
 }
@@ -67,6 +69,8 @@ export class DiskFile {
   private fileText = "";
   /** the drawing as last written or loaded: writing the same thing again is skipped */
   private docText = "";
+  /** the fingerprint of the file as of before the page was loaded again, until it is read */
+  private seenBefore = "";
   private changed = false;
   private canWrite = false;
   private timer: number | undefined;
@@ -153,6 +157,42 @@ export class DiskFile {
     return this.readText();
   }
 
+  /**
+   * Takes back the file the drawing on screen already belongs to, after the page
+   * has been loaded again. It is not read into the drawing: `seen` is what tells
+   * whether the file has been changed since.
+   */
+  async restore(handle: FileHandleLike, seen: string): Promise<void> {
+    let writable = false;
+    try {
+      // asking would need a click, and nobody has clicked anything yet
+      writable = (await handle.queryPermission?.({ mode: "readwrite" })) === "granted";
+    } catch {
+      /* not known: Save will ask */
+    }
+    this.useHandle(handle, writable);
+    this.seenBefore = seen;
+    await this.check();
+  }
+
+  /** Hands the file over to be kept, with what it last held. */
+  get linked(): { handle: FileHandleLike; seen: string } | null {
+    if (!this.handle) return null;
+    return { handle: this.handle, seen: this.seenBefore || fingerprint(this.fileText) };
+  }
+
+  /** Takes a file that is there already without reading or writing it yet. */
+  use(handle: FileHandleLike): void {
+    this.useHandle(handle, true);
+  }
+
+  /** Asks to write to the file, if that has not been granted yet. Has to follow a click. */
+  async unlock(): Promise<void> {
+    if (!this.handle || this.canWrite) return;
+    this.canWrite = await this.askToWrite(this.handle);
+    if (this.canWrite) this.emit();
+  }
+
   private useHandle(handle: FileHandleLike, writable: boolean): void {
     this.handle = handle;
     this.canWrite = writable;
@@ -160,6 +200,7 @@ export class DiskFile {
     this.stamp = "";
     this.fileText = "";
     this.docText = "";
+    this.seenBefore = "";
     this.startWatching();
     this.emit();
   }
@@ -198,6 +239,7 @@ export class DiskFile {
     const text = await file.text();
     this.stamp = stampOf(file);
     this.fileText = text;
+    this.seenBefore = "";
     this.docText = "";
     const wasStale = this.changed;
     this.changed = false;
@@ -263,6 +305,7 @@ export class DiskFile {
     }
     this.stamp = stampOf(file);
     this.fileText = text;
+    this.seenBefore = "";
     this.docText = text;
     if (this.changed) {
       this.changed = false;
@@ -303,8 +346,10 @@ export class DiskFile {
     } catch {
       return this.changed;
     }
-    if (text === this.fileText) {
+    if (this.seenBefore ? fingerprint(text) === this.seenBefore : text === this.fileText) {
       this.stamp = stamp;
+      this.fileText = text;
+      this.seenBefore = "";
       return this.changed;
     }
     if (!this.changed) {

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import { fileURLToPath } from "node:url";
+import { savesFolder } from "./saves.plugin";
 import { cp, readFile, writeFile } from "node:fs/promises";
 
 /**
@@ -60,7 +61,11 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
-  plugins: [copyDocs(), stampServiceWorker()],
+  plugins: [
+    copyDocs(),
+    stampServiceWorker(),
+    savesFolder(fileURLToPath(new URL("./saves", import.meta.url))),
+  ],
   build: {
     target: "es2022",
     outDir: "dist",
@@ -68,6 +73,7 @@ export default defineConfig({
     sourcemap: true,
     chunkSizeWarningLimit: 700,
   },
-  server: { port: 5173, open: false },
+  // a drawing being saved is not a change to the program
+  server: { port: 5173, open: false, watch: { ignored: ["**/saves/**"] } },
   preview: { port: 4173 },
 });
