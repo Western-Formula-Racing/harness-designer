@@ -246,7 +246,6 @@ export interface WireDefaults {
   color: string;
   /** wire size, a bare number in the drawing's unit */
   size: string;
-  type: string;
 }
 
 /** Metric cross-section, or American Wire Gauge. */

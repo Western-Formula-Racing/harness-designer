@@ -42,18 +42,17 @@ const rowOf = (doc: HarnessDoc, table: string, cavity: string): string[] =>
 
 describe("normalizeDefaults", () => {
   it("trims, and is nothing when empty", () => {
-    expect(normalizeDefaults({ color: " red ", size: "1.5", type: "GXL" })).toEqual({
+    expect(normalizeDefaults({ color: " red ", size: "1.5" })).toEqual({
       color: "red",
       size: "1.5",
-      type: "GXL",
     });
-    expect(normalizeDefaults({ color: "", size: " ", type: "" })).toBeUndefined();
+    expect(normalizeDefaults({ color: "", size: " " })).toBeUndefined();
     expect(normalizeDefaults(null)).toBeUndefined();
   });
 
   it("is read from a file and survives saving it", () => {
-    const doc = harness({ color: "red", type: "GXL" });
-    expect(doc.defaults).toEqual({ color: "red", size: "", type: "GXL" });
+    const doc = harness({ color: "red" });
+    expect(doc.defaults).toEqual({ color: "red", size: "" });
     expect(normalizeDoc(JSON.parse(JSON.stringify(doc))).defaults).toEqual(doc.defaults);
     expect(harness().defaults).toBeUndefined();
   });
@@ -64,7 +63,7 @@ describe("setDefaults", () => {
     const doc = harness();
     setDefaults(doc, { color: "red" });
     setDefaults(doc, { size: "1.5" });
-    expect(doc.defaults).toEqual({ color: "red", size: "1.5", type: "" });
+    expect(doc.defaults).toEqual({ color: "red", size: "1.5" });
   });
 
   it("keeps a size typed with the drawing's unit as the bare number, and one in the other unit as typed", () => {
@@ -84,24 +83,24 @@ describe("setDefaults", () => {
 
 describe("applyWireDefaults", () => {
   const cols = tableColumns({ id: "t", x: 0, y: 0, kind: "table", head: HEAD, rows: [] });
-  const defaults = { color: "red", size: "1.5", type: "GXL" };
+  const defaults = { color: "red", size: "1.5" };
 
   it("fills what is empty and nothing that is written", () => {
     const row = ["1", "B.1", "", "Blue", "", ""];
     applyWireDefaults({ row, cols }, null, defaults, "mm2");
-    expect(row).toEqual(["1", "B.1", "", "Blue", "1.5 mm²", "GXL"]);
+    expect(row).toEqual(["1", "B.1", "", "Blue", "1.5 mm²", ""]);
   });
 
   it("treats a dash as empty", () => {
-    const row = ["1", "B.1", "", "-", "–", "-"];
+    const row = ["1", "B.1", "", "-", "–", ""];
     applyWireDefaults({ row, cols }, null, defaults, "mm2");
-    expect(row).toEqual(["1", "B.1", "", "red", "1.5 mm²", "GXL"]);
+    expect(row).toEqual(["1", "B.1", "", "red", "1.5 mm²", ""]);
   });
 
   it("pads a short row, and does nothing with no defaults", () => {
     const row = ["1"];
-    applyWireDefaults({ row, cols }, null, { color: "", size: "", type: "GXL" }, "mm2");
-    expect(row[5]).toBe("GXL");
+    applyWireDefaults({ row, cols }, null, { color: "", size: "1.5" }, "mm2");
+    expect(row[4]).toBe("1.5 mm²");
     const same = ["1"];
     applyWireDefaults({ row: same, cols }, null, undefined, "mm2");
     expect(same).toEqual(["1"]);
@@ -109,10 +108,10 @@ describe("applyWireDefaults", () => {
 
   it("fills both ends alike, and a property one end already has is left to that end", () => {
     const near = ["1", "B.1", "", "", "", ""];
-    const far = ["1", "A.1", "", "Blue", "", "-"];
+    const far = ["1", "A.1", "", "Blue", "", ""];
     applyWireDefaults({ row: near, cols }, { row: far, cols }, defaults, "mm2");
-    expect(near.slice(3)).toEqual(["", "1.5 mm²", "GXL"]); // the colour is the far end's to give
-    expect(far.slice(3)).toEqual(["Blue", "1.5 mm²", "GXL"]);
+    expect(near.slice(3)).toEqual(["", "1.5 mm²", ""]); // the colour is the far end's to give
+    expect(far.slice(3)).toEqual(["Blue", "1.5 mm²", ""]);
   });
 });
 
@@ -124,7 +123,7 @@ describe("a default size typed with a decimal comma", () => {
     setDefaults(doc, { size: "1,5" });
     expect(doc.defaults?.size).toBe("1,5");
     const row = ["1", "B.1", "", "", "", ""];
-    applyWireDefaults({ row, cols }, null, { color: "", size: "1,5", type: "" }, "mm2");
+    applyWireDefaults({ row, cols }, null, { color: "", size: "1,5" }, "mm2");
     expect(row[4]).toBe("1.5 mm²");
   });
 });
@@ -137,7 +136,7 @@ describe("the default size, written the way each table writes its sizes", () => 
     applyWireDefaults(
       { row, cols: under(heading), head: ["Cavity", "To", heading] },
       null,
-      { color: "", size, type: "" },
+      { color: "", size },
       unit,
     );
     return row[2] ?? "";
@@ -175,25 +174,25 @@ describe("the default size, written the way each table writes its sizes", () => 
 });
 
 describe("a new wire starts from the defaults", () => {
-  const defaults = { color: "red", size: "1.5", type: "GXL" };
+  const defaults = { color: "red", size: "1.5" };
 
   it("when it is connected in the schematic, at both ends", () => {
     const doc = harness(defaults);
     expect(connectEnds(doc, "A.1", "B.1")).toEqual({ ok: true });
-    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
-    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
+    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("when its far end is a splice, which has no table to copy from", () => {
     const doc = harness(defaults);
     connectEnds(doc, "A.1", "S1");
-    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("but never over what the cavity already says", () => {
     const doc = harness(defaults);
     connectEnds(doc, "A.2", "B.1");
-    expect(rowOf(doc, "ta", "2").slice(3)).toEqual(["Blue", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "2").slice(3)).toEqual(["Blue", "1.5 mm²", ""]);
     expect(rowOf(doc, "tb", "1")[3]).toBe("Blue");
   });
 
@@ -201,8 +200,8 @@ describe("a new wire starts from the defaults", () => {
     const doc = harness(defaults);
     rowOf(doc, "tb", "1").splice(3, 3, "-", "-", "");
     expect(connectEnds(doc, "A.1", "B.1")).toEqual({ ok: true });
-    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
-    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
+    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("when a destination is typed in the table", () => {
@@ -210,8 +209,8 @@ describe("a new wire starts from the defaults", () => {
     rowOf(doc, "ta", "1")[1] = "B.1";
     expect(autoLinkRow(doc, "ta", 0).status).toBe("linked");
     applyBirthDefaults(doc, "ta", 0); // what the edit that wrote the destination goes on to do
-    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
-    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
+    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("not to a wire that is already linked, whose empty cells were left empty on purpose", () => {
@@ -239,8 +238,8 @@ describe("a new wire starts from the defaults", () => {
   it("when two cavities are joined through a new splice, each wire in its empty cells", () => {
     const doc = harness(defaults);
     expect(connectViaSplice(doc, { kind: "new", from: "A.2" }, "B.1")).toMatchObject({ ok: true });
-    expect(rowOf(doc, "ta", "2").slice(3)).toEqual(["Blue", "1.5 mm²", "GXL"]);
-    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "ta", "2").slice(3)).toEqual(["Blue", "1.5 mm²", ""]);
+    expect(rowOf(doc, "tb", "1").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("through a new splice, but not to the wire being moved there, which keeps its cells", () => {
@@ -251,7 +250,7 @@ describe("a new wire starts from the defaults", () => {
     const move = { kind: "move", ends: ["A.1", "B.1"], moving: 1 } as const;
     expect(connectViaSplice(doc, move, "B.2")).toMatchObject({ ok: true });
     expect(rowOf(doc, "ta", "1").slice(1)).toEqual(["S2", "", "", "", ""]);
-    expect(rowOf(doc, "tb", "2").slice(3)).toEqual(["red", "1.5 mm²", "GXL"]);
+    expect(rowOf(doc, "tb", "2").slice(3)).toEqual(["red", "1.5 mm²", ""]);
   });
 
   it("not at all without defaults", () => {

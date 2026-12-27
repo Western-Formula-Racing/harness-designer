@@ -536,14 +536,6 @@ export const it = {
   "menu.wireColorClear": "Rimuovi colore",
   "toast.wireColorNone":
     "Questo filo non ha una colonna Colore su cui scrivere: aggiungila alla tabella delle cavità.",
-  "cmd.insertTypeColumn": "Aggiungi una colonna Tipo filo alle tabelle delle cavità",
-  "insert.typeColumn": "Colonna Tipo filo in ogni tabella delle cavità",
-  "toast.typeColumnAdded": "Colonna Tipo filo aggiunta alle tabelle: {n}",
-  "toast.typeColumnMoved":
-    "Colonna Tipo filo aggiunta alle tabelle: {n}. Tabelle spostate per fare spazio: {moved}",
-  "toast.typeColumnStuck":
-    "Colonna Tipo filo aggiunta alle tabelle: {n}. Tabelle spostate per fare spazio: {moved}. Ancora sopra qualcosa, lasciate dove erano: {names}",
-  "toast.typeColumnNone": "Ogni tabella delle cavità ha già una colonna Tipo filo",
   "topbar.unit.tip":
     "Unità di misura delle sezioni. Sceglierne un'altra converte tutte le sezioni del disegno",
   "cmd.unitMm2": "Sezioni dei fili in mm²",
@@ -566,20 +558,16 @@ export const it = {
   "dialog.unit.more": "• e altre {n} sezioni",
   "dialog.unit.confirm": "Converti",
   "topbar.defaults": "Predefiniti",
-  "topbar.defaults.tip": "Sezione, tipo e colore del filo da cui partono i nuovi fili",
+  "topbar.defaults.tip": "Sezione e colore del filo da cui partono i nuovi fili",
   "cmd.defaults": "Valori predefiniti per nuovi fili…",
   "defaults.title": "Valori predefiniti",
   "defaults.intro":
     "I valori con cui parte un filo nuovo quando viene collegato. Vengono riempite solo le celle vuote: ciò che è già scritto non cambia.",
   "defaults.size": "Sezione del filo ({unit})",
-  "defaults.type": "Tipo di filo",
   "defaults.color": "Colore del filo",
   "defaults.none": "Nessuno",
   "defaults.choose": "Scegli…",
   "defaults.clear": "Cancella",
-  "menu.typeHeader": "Tipo di filo",
-  "menu.typeOther": "Altro tipo…",
-  "menu.typeClear": "Cancella tipo",
   "menu.sizeHeader": "Sezione del filo",
   "menu.sizeOther": "Altra sezione…",
   "menu.sizeClear": "Cancella sezione",
