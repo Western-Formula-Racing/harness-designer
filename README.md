@@ -26,6 +26,7 @@ every branch it runs through lit along the harness._
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Formboard drawing**       | Double-line bundles, junction boots, termination symbols, inline labels for fuses, conduit and tape                                                                                                                                       |
 | **Square or free layout**   | Branches held horizontal and vertical with the corner forming itself, or drawn freehand, with bend points wherever the harness turns                                                                                                      |
+| **To scale**                | Turn it on and every branch is drawn as long as its length says. Change a length and the drawing follows                                                                                                                                  |
 | **Wires inside the bundle** | Select a branch or a connector and the wires running through it are drawn from the cavity tables, each on its own lane, in its own colour                                                                                                 |
 | **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                                             |
 | **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                                |
@@ -125,6 +126,20 @@ with whatever names and colours you give it.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
+
+### Drawing to scale
+
+**To scale** in the bar draws every branch as long as its length says. The first time, it picks a scale that keeps
+the drawing about its size. In the Scale panel, set how many millimetres one square of the grid stands for.
+
+- **Type a length** and the branch resizes. It keeps its direction, and everything past it moves along, tables included.
+- **Drag a node** and its branch swings without stretching. The larger part of the drawing stays where it is.
+- **(NTS)**, not to scale, marks a branch with no length, one too short to be seen, or one in a loop whose lengths
+  do not close. The check reports loops too.
+- A **scale bar** is drawn on the sheet, and in exports and prints. Print still fits the drawing to one page, so
+  measure against the bar and not at 1:1.
+- Lengths and cut lengths are never changed by the scale. If tables end up on top of the bundle, drag them, or use
+  _Separate overlapping objects_ in the right-click menu.
 
 ## Plugins
 
