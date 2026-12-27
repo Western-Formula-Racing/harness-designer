@@ -180,6 +180,19 @@ with whatever names and colours you give it.
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
 
+### Defaults
+
+**Defaults** in the bar sets the wire size, wire colour and termination of the drawing. They are saved in its file.
+
+- Every pin **in use**, one with a net or a wire, gets them at once, in every table. Unused pins stay empty, since every
+  contact and wire in a table is counted.
+- **A net can have its own size**: type it on the net's card in **Nets**, for example 14 AWG for `24V`. It is used instead of
+  the drawing's.
+- Changing a default changes the pins that were using it. A cell you wrote something else in stays, and a size that is
+  not its net's has a turned corner.
+- To keep a cell empty, type a dash.
+- The default termination is picked from the termination table. Ring and faston ends are left out: they are the contact.
+
 ### Twisted pairs and shielded cables
 
 A cable is a group of wires bought and cut as one piece. Connect the wires first, then:

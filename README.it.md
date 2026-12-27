@@ -177,6 +177,20 @@ disegno, con i nomi e i colori che gli dai tu.
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
 
+### Valori predefiniti
+
+**Predefiniti** nella barra imposta sezione, colore del filo e terminazione del disegno. Sono salvati nel suo file.
+
+- Li ha subito ogni pin **in uso**, con una rete o un filo, in ogni tabella. I pin liberi restano vuoti, perché ogni
+  contatto e ogni filo di una tabella viene contato.
+- **Una rete può avere una sezione sua**: scrivila nella sua scheda in **Reti**, per esempio 14 AWG per `24V`. Vale al posto
+  di quella del disegno.
+- Cambiare un valore cambia i pin che lo usavano. Una cella in cui hai scritto altro resta, e una sezione che non è quella
+  della rete ha un angolo piegato.
+- Per lasciare vuota una cella, scrivi un trattino.
+- La terminazione predefinita si sceglie dalla tabella delle terminazioni. Occhielli e faston sono esclusi: sono già il
+  contatto.
+
 ### Doppini e cavi schermati
 
 Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega i fili, poi:

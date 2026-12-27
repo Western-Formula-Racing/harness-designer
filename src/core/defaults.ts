@@ -22,8 +22,12 @@ export function normalizeDefaults(raw: unknown): WireDefaults | undefined {
     color: text(src["color"]),
     size: text(src["size"]),
   };
-  return defaults.color || defaults.size ? defaults : undefined;
+  const termination = text(src["termination"]);
+  if (termination) defaults.termination = termination;
+  return defaults.color || defaults.size || termination ? defaults : undefined;
 }
+
+export type DefaultsPatch = Partial<WireDefaults>;
 
 /**
  * Changes the wire defaults, leaving the document without any when none is
@@ -32,7 +36,7 @@ export function normalizeDefaults(raw: unknown): WireDefaults | undefined {
  * keeps its unit, since that is the only thing saying what it is. Mutates the
  * document.
  */
-export function setDefaults(doc: HarnessDoc, patch: Partial<Pick<WireDefaults, "color" | "size">>): void {
+export function setDefaults(doc: HarnessDoc, patch: DefaultsPatch): void {
   if (patch.size) {
     const unit = wireUnitOf(doc);
     const size = parseSize(patch.size, unit);
@@ -65,9 +69,9 @@ const blank = (row: string[], col: number): boolean => {
  * table writes its sizes: bare under a heading that names the unit, with the
  * unit under a plain "Section". `unit` is the drawing's. Mutates the rows.
  *
- * This is for a wire that has just been made, and only then: a wire that is
- * already there, whose cell was left empty on purpose, is not to be filled
- * again by a later edit.
+ * This is for a wire that has just been made. Cells nobody has written in are
+ * filled after every edit anyway (see filldefaults.ts); what this adds is a dash
+ * left from when the pin was not connected, which a new wire takes the place of.
  */
 export function applyWireDefaults(
   near: WireRow,

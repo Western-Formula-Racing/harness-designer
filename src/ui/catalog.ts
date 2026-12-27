@@ -7,6 +7,7 @@
  * one needed is not there yet "+ New" adds it on the spot and picks it, so the
  * person never has to leave what they were doing to go and fill in a table.
  */
+import { editDefaults } from "./separate";
 import type { AppContext } from "@/app/context";
 import {
   addEntry,
@@ -25,6 +26,7 @@ import {
 import type { CatalogField, CatalogKind, EntryValues, Fitted } from "@/core/catalog";
 import { cell, deleteEntity, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
 import { catalogTable } from "@/core/factories";
+import { changeDefaults } from "@/core/filldefaults";
 import { snapTo } from "@/core/geometry";
 import { searchList } from "@/core/picksearch";
 import type { HarnessDoc, Table } from "@/core/types";
@@ -566,4 +568,28 @@ export function pickFreeTable(app: AppContext, tables: readonly Table[]): Promis
     clearable: false,
     newLabel: app.t("catalog.newTable"),
   });
+}
+
+/** Picks the termination that every pin in use has unless it is given another. */
+export async function assignDefaultTermination(app: AppContext): Promise<void> {
+  const choice = await pickEntry(
+    app,
+    "terminations",
+    app.t("catalog.pick.defaultTermination"),
+    app.doc.defaults?.termination ?? "",
+  );
+  if (!choice) return;
+  const entry = choice.type === "new" ? await askEntry(app, "terminations") : null;
+  if (choice.type === "new" && !entry) return;
+  const termination = choice.type === "pick" ? choice.key : (entry?.name ?? "");
+  let far = false;
+  editDefaults(
+    app,
+    (doc) => {
+      if (entry) far = putEntry(app, doc, "terminations", entry);
+      changeDefaults(doc, { termination });
+    },
+    "defaults",
+  );
+  sayIfFar(app, far, "terminations");
 }

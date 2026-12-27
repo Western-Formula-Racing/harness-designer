@@ -6,6 +6,7 @@
 import { syncCables } from "./cables";
 import { syncCatalogs } from "./catalog";
 import { syncCollapsed } from "./collapse";
+import { syncDefaults } from "./filldefaults";
 import { syncNets } from "./nets";
 import { applyScale } from "./scale";
 import type { HarnessDoc } from "./types";
@@ -13,6 +14,7 @@ import type { HarnessDoc } from "./types";
 /** Brings what follows from the rest of the document in step with it. Running it twice changes nothing more. */
 export function syncDerived(doc: HarnessDoc): void {
   syncNets(doc);
+  syncDefaults(doc);
   syncCables(doc);
   applyScale(doc);
   syncCollapsed(doc);

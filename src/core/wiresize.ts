@@ -283,12 +283,12 @@ export function setWireUnit(doc: HarnessDoc, unit: WireUnit, read?: WireUnit): U
       change.converted++;
     }
   }
-  // the default size is a size like any other
-  const kept = doc.defaults?.size;
-  if (doc.defaults && kept) {
-    const size = parseSize(kept, current);
-    if (size && (size.unit ?? current) !== unit) doc.defaults.size = nearestSize(size.area, unit).label;
-    else if (size?.unit) doc.defaults.size = size.figure;
+  // the default sizes, the drawing's and the nets', are sizes like any other
+  for (const holder of [doc.defaults, ...(doc.nets ?? [])]) {
+    const size = holder?.size ? parseSize(holder.size, current) : null;
+    if (!holder || !size) continue;
+    if ((size.unit ?? current) !== unit) holder.size = nearestSize(size.area, unit).label;
+    else if (size.unit) holder.size = size.figure;
   }
   doc.wireUnit = unit;
   return change;

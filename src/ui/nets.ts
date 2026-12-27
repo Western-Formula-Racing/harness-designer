@@ -30,12 +30,14 @@ import {
   wiredOtherwise,
 } from "@/core/nets";
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
+import { otherSizePins, resetNetSize, setNetSize } from "@/core/filldefaults";
 import type { HarnessDoc, NetJoin } from "@/core/types";
+import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
 import { openColorPicker, swatch } from "./colorpicker";
-import { iconButton, line, nameField, select, smallButton } from "./controls";
+import { datalist, iconButton, line, nameField, select, smallButton, suggested } from "./controls";
 import type { MenuItem } from "./menu";
 import { followDocument, isPanelOpen, openPanel, refreshPanel } from "./panel";
-import { widenTables } from "./separate";
+import { editDefaults, widenTables } from "./separate";
 import { setTip } from "./tooltip";
 
 const PANEL_ID = "nets";
@@ -352,6 +354,24 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
   }
   if (net.join === "daisy" && pins.length > 1) card.append(renderOrder(app, state));
 
+  const unit = unitLabel(wireUnitOf(app.doc));
+  const size = suggested(net.size ?? "", "nets-sizes", t("nets.size", { net: net.name, unit }), (value) =>
+    editDefaults(app, (doc) => setNetSize(doc, net.name, value), "net-size"),
+  );
+  size.className = "netcard__size";
+  size.placeholder = app.doc.defaults?.size || t("defaults.none");
+  card.append(line(t("defaults.size", { unit }), size));
+  const otherSizes = otherSizePins(app.doc, net).length;
+  if (otherSizes) {
+    card.append(
+      line(
+        t("nets.otherSizes", { n: otherSizes }),
+        smallButton(t("nets.resetSize"), () =>
+          app.store.edit((doc) => resetNetSize(doc, net.name), "net-size-reset"),
+        ),
+      ),
+    );
+  }
   if (overrides) {
     card.append(
       line(
@@ -441,6 +461,12 @@ function render(app: AppContext, body: HTMLElement): void {
     );
   }
 
+  body.append(
+    datalist(
+      "nets-sizes",
+      sizesFor(wireUnitOf(app.doc)).map((s) => s.label),
+    ),
+  );
   const graph = buildNetGraph(app.doc);
   for (const net of app.doc.nets ?? []) {
     const state = netState(app.doc, net.name, graph);

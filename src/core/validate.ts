@@ -1,3 +1,4 @@
+import { otherSizePins } from "./filldefaults";
 import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
@@ -461,6 +462,19 @@ const nets: ValidationRule = {
             list: parts.slice(0, 6).join(" | ") + (parts.length > 6 ? " | …" : ""),
           }),
           ...at(state.islands[1]?.[0]),
+        });
+      }
+      const sizes = otherSizePins(doc, net);
+      if (sizes.length) {
+        issues.push({
+          rule: "nets",
+          severity: "warning",
+          message: t("validate.netSize", {
+            net: net.name,
+            size: sizeForCell(net.size ?? "", wireUnitOf(doc), undefined),
+            list: sizes.join(", "),
+          }),
+          ...at(state.pins.find((p) => p.id === sizes[0])),
         });
       }
       if (!state.overrides) continue;

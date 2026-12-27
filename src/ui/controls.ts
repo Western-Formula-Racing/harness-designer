@@ -77,3 +77,35 @@ export const line = (...children: (HTMLElement | string)[]): HTMLElement => {
   div.append(...children);
   return div;
 };
+
+export function datalist(id: string, values: readonly string[]): HTMLDataListElement {
+  const el = document.createElement("datalist");
+  el.id = id;
+  for (const value of values) el.append(new Option(value, value));
+  return el;
+}
+
+/** A text field with the usual values offered; committed when it is left or Enter is pressed. */
+export function suggested(
+  value: string,
+  list: string,
+  label: string,
+  commit: (value: string) => void,
+): HTMLInputElement {
+  const el = document.createElement("input");
+  el.type = "text";
+  el.value = value;
+  el.autocomplete = "off";
+  el.spellcheck = false;
+  el.setAttribute("list", list);
+  el.setAttribute("aria-label", label);
+  el.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      el.blur();
+    }
+  });
+  el.addEventListener("change", () => commit(el.value.trim()));
+  return el;
+}

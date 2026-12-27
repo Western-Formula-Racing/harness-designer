@@ -1,3 +1,5 @@
+import { defaultSize } from "./filldefaults";
+import { rowNet } from "./netgraph";
 import { applyWireDefaults } from "./defaults";
 import { columnUnit, sameSize, sizeAcross, wireUnitOf } from "./wiresize";
 import {
@@ -237,16 +239,16 @@ export function rowHasDestination(table: Table, rowIndex: number): boolean {
 /**
  * Gives the wire a row has just been given its starting colour, size and type,
  * from the drawing's defaults. Called where a wire is born, once the link is
- * made: a destination typed into an empty cell. Never by the linking itself,
- * which runs after every edit and would fill again a cell somebody emptied.
+ * made: a destination typed into an empty cell.
  * Mutates the document, so it must be called from inside a store edit.
  */
 export function applyBirthDefaults(doc: HarnessDoc, tableId: string, rowIndex: number): void {
-  if (!doc.defaults) return;
   const tables = cavityTables(doc);
   const source = tables.find((c) => c.table.id === tableId);
   const row = source?.table.rows[rowIndex];
   if (!source || !row) return;
+  const size = defaultSize(doc, rowNet(row, source.cols.net));
+  if (!doc.defaults && !size) return;
   const dest = resolveDest(row, source.cols);
   const target = dest ? tables.find((c) => c.owner === dest.connector) : undefined;
   const cavity = cell(row, source.cols.cavity);
@@ -255,7 +257,7 @@ export function applyBirthDefaults(doc: HarnessDoc, tableId: string, rowIndex: n
   applyWireDefaults(
     { row, cols: source.cols, head: source.table.head },
     target && farRow ? { row: farRow, cols: target.cols, head: target.table.head } : null,
-    doc.defaults,
+    { color: "", ...doc.defaults, size },
     wireUnitOf(doc),
   );
 }

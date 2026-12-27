@@ -1,15 +1,17 @@
 /**
- * The defaults for new wires, in a floating panel.
+ * The defaults of the drawing, in a floating panel.
  *
- * Wire size and wire colour: what a wire starts with when it is
- * connected. Each is a starting point only (it fills what is empty and never
- * changes what is written), and each can be left empty.
+ * Wire size, wire colour and termination: what every pin in use has, in every
+ * table, where nothing else is written. Each can be left empty.
  */
 import type { AppContext } from "@/app/context";
-import { setDefaults } from "@/core/defaults";
+import { changeDefaults } from "@/core/filldefaults";
 import { colorsOf } from "@/core/colors";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
+import { assignDefaultTermination } from "./catalog";
 import { openColorPicker } from "./colorpicker";
+import { datalist, suggested } from "./controls";
+import { editDefaults } from "./separate";
 import { followDocument, openPanel } from "./panel";
 
 const PANEL_ID = "defaults";
@@ -24,13 +26,6 @@ function field(label: string, control: HTMLElement): HTMLElement {
   return wrap;
 }
 
-function datalist(id: string, values: readonly string[]): HTMLDataListElement {
-  const el = document.createElement("datalist");
-  el.id = id;
-  for (const value of values) el.append(new Option(value, value));
-  return el;
-}
-
 function small(label: string, onClick: () => void, disabled = false): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
@@ -39,31 +34,6 @@ function small(label: string, onClick: () => void, disabled = false): HTMLButton
   b.disabled = disabled;
   b.addEventListener("click", onClick);
   return b;
-}
-
-/** A text field with the usual values offered; committed when it is left or Enter is pressed. */
-function suggested(
-  value: string,
-  list: string,
-  label: string,
-  commit: (value: string) => void,
-): HTMLInputElement {
-  const el = document.createElement("input");
-  el.type = "text";
-  el.value = value;
-  el.autocomplete = "off";
-  el.spellcheck = false;
-  el.setAttribute("list", list);
-  el.setAttribute("aria-label", label);
-  el.addEventListener("keydown", (ev) => {
-    ev.stopPropagation();
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      el.blur();
-    }
-  });
-  el.addEventListener("change", () => commit(el.value.trim()));
-  return el;
 }
 
 /** A colour as the swatch the sheet would draw for it, with its name beside it. */
@@ -96,8 +66,8 @@ function render(app: AppContext, body: HTMLElement): void {
   intro.textContent = t("defaults.intro");
   body.append(intro);
 
-  const set = (patch: Parameters<typeof setDefaults>[1]): void => {
-    app.store.edit((doc) => setDefaults(doc, patch), "defaults");
+  const set = (patch: Parameters<typeof changeDefaults>[1]): void => {
+    editDefaults(app, (doc) => changeDefaults(doc, patch), "defaults");
   };
 
   body.append(
@@ -126,6 +96,18 @@ function render(app: AppContext, body: HTMLElement): void {
     small(t("defaults.clear"), () => set({ color: "" }), !defaults?.color),
   );
   body.append(field(t("defaults.color"), colour));
+
+  const contact = document.createElement("div");
+  contact.className = "stack";
+  const name = document.createElement("span");
+  name.className = "defaults__chip";
+  name.textContent = defaults?.termination || t("defaults.none");
+  contact.append(
+    name,
+    small(t("defaults.choose"), () => void assignDefaultTermination(app)),
+    small(t("defaults.clear"), () => set({ termination: "" }), !defaults?.termination),
+  );
+  body.append(field(t("defaults.termination"), contact));
 }
 
 export function openDefaults(app: AppContext): void {

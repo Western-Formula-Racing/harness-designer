@@ -6,6 +6,7 @@
  * Every action touching the document goes through `store.edit`, so it stays a
  * single undo step.
  */
+import { connectorType } from "@/core/connectortypes";
 import {
   addBend,
   addInline,
@@ -35,7 +36,14 @@ import {
   isBlankCell,
 } from "@/core/doc";
 import { isCollapsed } from "@/core/collapse";
-import { catalogOf, isCatalog, isDerivedColumn, namesATermination } from "@/core/catalog";
+import {
+  catalogOf,
+  isCatalog,
+  isDerivedColumn,
+  isMultiPin,
+  CONTACT_STYLES,
+  namesATermination,
+} from "@/core/catalog";
 import { adoptCables } from "@/core/cables";
 import { adoptNets } from "@/core/nets";
 import { connectionCount, deleteConnector } from "@/core/rewire";
@@ -257,7 +265,9 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
     // choice to make: a drawing with no housing or termination table (every
     // file made before them) and a connector whose table names neither.
     const linkedTable = what === "connector" ? tableForNode(app.doc, id) : undefined;
-    const named = !!linkedTable?.housing || (linkedTable ? namesATermination(linkedTable) : false);
+    const named =
+      !!linkedTable?.housing ||
+      (linkedTable ? !isMultiPin(linkedTable) && namesATermination(linkedTable) : false);
     const catalogs = !!(catalogOf(app.doc, "housings") || catalogOf(app.doc, "terminations"));
     if (what !== "splice" && (!catalogs || (what === "connector" && !named))) {
       items.push({ header: t("menu.drawnAs") });
@@ -266,6 +276,12 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
         const here = self?.kind === "connector" && self.style === symbol.id;
         items.push({
           label: mark(here) + t(symbol.labelKey),
+          // many pins are not one contact
+          disabled:
+            CONTACT_STYLES.has(symbol.id) &&
+            !!linkedTable &&
+            isMultiPin(linkedTable) &&
+            !!connectorType(linkedTable.connector?.type),
           run: () => setConnectorStyle(app, id, symbol.id),
         });
       }

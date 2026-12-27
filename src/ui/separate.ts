@@ -10,6 +10,7 @@
  * where the branches meet, and a branch is a line: neither is something that
  * can lie on top of something else in the way a table lying on a connector is.
  */
+import { syncDefaults } from "@/core/filldefaults";
 import type { AppContext, RendererApi } from "@/app/context";
 import { isCollapsed } from "@/core/collapse";
 import { findNode, findTable, mateOf, moveNode, nodeForTable, segmentPath } from "@/core/doc";
@@ -438,4 +439,20 @@ export function separateOverlaps(app: AppContext): number {
     if (showsSchematic()) moved += separateSchematic(doc, app.store.snapEnabled);
   }, "separate");
   return moved;
+}
+
+/**
+ * Makes a change to the defaults, or to the size of a net, which can write in
+ * every table. Tables that come out wider are moved clear in the same undo step.
+ */
+export function editDefaults(app: AppContext, change: (doc: HarnessDoc) => void, reason: string): void {
+  app.store.edit((doc) => {
+    const widthOf = (id: string): number => app.renderer.entityBBox({ type: "table", id })?.w ?? 0;
+    const before = new Map(doc.tables.map((table) => [table.id, widthOf(table.id)]));
+    widenTables(doc, app.renderer, app.store.snapEnabled, () => {
+      change(doc);
+      syncDefaults(doc);
+      return doc.tables.filter((t) => widthOf(t.id) > (before.get(t.id) ?? Infinity)).map((t) => t.id);
+    });
+  }, reason);
 }
