@@ -31,6 +31,7 @@ every branch it runs through lit along the harness._
 | **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                                             |
 | **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                                |
 | **Nets**                    | Give a net a name and a colour once, and every pin on it takes that colour. Connect a whole net in one press, and light it up in both views                                                                                               |
+| **Cables**                  | Twisted pairs, shielded and multi-core cables: cut as one piece, with where the shield is grounded                                                                                                                                        |
 | **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                                            |
 | **Housings, terminations**  | Housing and termination tables; a cavity table picks its housing, each cavity its contact, and the counts keep themselves                                                                                                                 |
 | **Automatic linking**       | Fill in a destination and the matching cavity at the far end fills itself, colour and section included                                                                                                                                    |
@@ -126,6 +127,26 @@ with whatever names and colours you give it.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
+
+### Twisted pairs and shielded cables
+
+A cable is a group of wires bought and cut as one piece. Connect the wires first, then:
+
+1. Press **Cables** in the bar, type a name such as `CAN1`, choose the kind and press **Add**.
+2. Add its wires from the list in the panel. You can also right-click a wire in the schematic and pick _Put in a
+   cable…_, or double-click its **Cable** cell.
+3. For a shielded cable, tick the end where the shield is grounded and write what the drain goes to: a pin, a
+   splice or `shell`. Grounding one end is the usual choice; both ends give a warning.
+
+- A cable runs between **two** connectors. On a CAN daisy chain every leg is its own cable: `CAN1` from the ECU to the
+  dash, `CAN2` from the dash to the pump.
+- The **schematic** marks both ends of a cable: a solid ring is a shield, a dashed ring has none, and a cross is a
+  twist. TP is a twisted pair, TSP a twisted shielded pair, SH shielded, MC multi-core.
+- The **wire list** shows a cable as one numbered line with one cut length, and its wires under it (`5a`, `5b`) with
+  no length of their own, so nobody cuts them as loose wires.
+- **Check** reports wires that go to different places, the wrong number of wires, and shields grounded at neither end
+  or at both.
+- The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
 
 ### Drawing to scale
 

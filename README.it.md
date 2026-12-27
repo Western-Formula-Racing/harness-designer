@@ -31,6 +31,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **Colori dei fili**         | I fili multicolore sono resi come sono davvero: il primo colore è il fondo, gli altri sono bande che lo attraversano, inclinate come se ci fossero avvolte                                                                                   |
 | **Vista schema**            | Lo stesso cablaggio letto come circuiti: un riquadro per connettore, un filo per collegamento. Da sola, o accanto al foglio, dove quello che scegli in una vista si accende anche nell'altra                                                 |
 | **Reti**                    | Dai a una rete un nome e un colore una volta sola, e ogni suo pin prende quel colore. Colleghi tutta la rete in un colpo e la evidenzi nelle due viste                                                                                       |
+| **Cavi**                    | Doppini intrecciati, cavi schermati e multipolari: tagliati in un pezzo solo, con il punto in cui lo schermo va a massa                                                                                                                      |
 | **Tabelle cavità**          | Pin-out compilati direttamente sul foglio, legati al loro connettore                                                                                                                                                                         |
 | **Collegamento automatico** | Scrivi una destinazione e la cavità corrispondente all'altro capo si compila da sé, colore e sezione compresi                                                                                                                                |
 | **Giunti**                  | Due connettori accoppiati: lì il filo finisce e ne comincia un altro, quindi il colore può cambiare e la verifica lo sa                                                                                                                      |
@@ -125,6 +126,26 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
+
+### Doppini e cavi schermati
+
+Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega i fili, poi:
+
+1. Premi **Cavi** nella barra, scrivi un nome come `CAN1`, scegli il tipo e premi **Aggiungi**.
+2. Aggiungi i fili dall'elenco nel pannello. Puoi anche fare clic destro su un filo nello schema e scegliere _Metti in
+   un cavo…_, o doppio clic sulla sua cella **Cavo**.
+3. Per un cavo schermato spunta il capo in cui lo schermo va a massa e scrivi dove va il filo di schermo: un pin, una
+   giunzione o `guscio`. Di solito si mette a massa un capo solo; con entrambi compare un avviso.
+
+- Un cavo va da un connettore a **un** altro. In una cascata CAN ogni tratto è un cavo a sé: `CAN1` dalla centralina al
+  cruscotto, `CAN2` dal cruscotto alla pompa.
+- Lo **schema** segna i due capi di un cavo: un anello pieno è uno schermo, uno tratteggiato no, e una croce è
+  l'intreccio. TP è un doppino, TSP un doppino schermato, SCH schermato, MP multipolare.
+- La **distinta fili** mostra il cavo come una sola riga numerata con una sola misura di taglio, e sotto i suoi fili
+  (`5a`, `5b`) senza misura, così nessuno li taglia come fili sciolti.
+- **La verifica** segnala fili che vanno in posti diversi, un numero di fili sbagliato, e schermi a massa a nessun capo
+  o a entrambi.
+- La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
 ### Disegno in scala
 

@@ -57,7 +57,8 @@ const CORNER_R = 22;
 const WIRE_W = 2;
 const WIRE_HIT = 12;
 /** How far out of its connector a cable is marked: on the straight bit, before the wires turn. */
-const CABLE_OFF = 13;
+const CABLE_OFF = 9;
+const CABLE_STEP = 13;
 /** Radius of the handle on the end of a wire: small, because it sits on the edge of a box that is also dragged. */
 const END_GRAB = 5;
 /** Colour of a wire whose cell names nothing that can be recognized. */
@@ -763,6 +764,8 @@ export class SchematicRenderer {
    * the layout and nothing about the cable.
    */
   private drawCables(model: Schematic, parent: SVGGElement, lit: ReadonlySet<string> | null): void {
+    // cables leaving one side of a connector are marked one further out than the other
+    const taken = new Map<string, number>();
     for (const cable of this.store.doc.cables ?? []) {
       const wires = model.wires.filter((w) => cableKey(w.cable) === cableKey(cable.name));
       const sides = new Map<string, { box: SchemBox; x: number; dir: 1 | -1; ys: number[] }>();
@@ -775,9 +778,14 @@ export class SchematicRenderer {
           if (!box || !at) continue;
           const dir = at.x <= box.x + box.w / 2 ? -1 : 1;
           const key = `${box.id}:${dir}`;
-          const side = sides.get(key) ?? { box, x: at.x + dir * CABLE_OFF, dir, ys: [] };
+          let side = sides.get(key);
+          if (!side) {
+            const place = taken.get(key) ?? 0;
+            taken.set(key, place + 1);
+            side = { box, x: at.x + dir * (CABLE_OFF + place * CABLE_STEP), dir, ys: [] };
+            sides.set(key, side);
+          }
           side.ys.push(at.y);
-          sides.set(key, side);
         }
       }
       const faded = lit !== null && !wires.some((w) => lit.has(w.id));
@@ -810,10 +818,41 @@ export class SchematicRenderer {
         );
       }
     }
-    const anchor = dir < 0 ? "end" : "start";
-    const label = { "font-size": 9.5, "text-anchor": anchor, fill: palette().textDim };
+    // the ring may take in the wire of another cable that happens to run between
+    // these: the dots say which ones are really in it
+    for (const y of sorted) el("circle", { cx: x, cy: y, r: 1.9, fill: palette().text }, parent);
+
+    // written on a patch of sheet, or the wires passing behind would strike it out
+    const write = (value: string, tx: number, y: number, bold = false): void => {
+      const w = textWidth(value, 9.5, bold);
+      el(
+        "rect",
+        {
+          x: dir < 0 ? tx - w - 2 : tx - 2,
+          y: y - 8.5,
+          width: w + 4,
+          height: 11,
+          rx: 2,
+          fill: palette().paper,
+          "fill-opacity": 0.88,
+        },
+        parent,
+      );
+      text(
+        tx,
+        y,
+        value,
+        {
+          "font-size": 9.5,
+          "font-weight": bold ? 700 : 400,
+          "text-anchor": dir < 0 ? "end" : "start",
+          fill: palette().text,
+        },
+        parent,
+      );
+    };
     const short = this.t(`cables.short.${cableKind(cable)}`);
-    text(x + dir * 7, top - 3, `${cable.name} (${short})`, { ...label, "font-weight": 700 }, parent);
+    write(`${cable.name} (${short})`, x + dir * 7, top - 3, true);
     if (!cable.shielded) return;
 
     const ground = cable.grounds?.find((g) => g.end === box.id);
@@ -829,13 +868,7 @@ export class SchematicRenderer {
         parent,
       );
     }
-    text(
-      x + dir * 8,
-      foot + 3,
-      ground ? ground.to || this.t("cables.drainMissing") : this.t("cables.open"),
-      label,
-      parent,
-    );
+    write(ground ? ground.to || this.t("cables.drainMissing") : this.t("cables.open"), x + dir * 8, foot + 4);
   }
 
   /* ---------------- view ---------------- */
