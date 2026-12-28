@@ -235,6 +235,18 @@ export interface Module {
   maker: string;
   notes: string;
   sockets: ModuleSocket[];
+  /** the netlist its connectors were read from */
+  board?: ModuleBoard;
+}
+
+/** What is kept of a netlist: the nets on the pins of the connectors that were taken from it. */
+export interface ModuleBoard {
+  /** name of the file */
+  file: string;
+  /** when it was read */
+  date: string;
+  /** by the part's reference and its pin; a pin with nothing on it is not there */
+  nets: Record<string, Record<string, string>>;
 }
 
 /** One connector of a module. */
@@ -245,12 +257,16 @@ export interface ModuleSocket {
   /** the type of the harness connector that plugs into it, or empty for one that is not in the list */
   type: string;
   pins: ModulePin[];
+  /** reference of the part of the board it is on, where it was read from a netlist */
+  part?: string;
   /** id of the harness connector plugged into it */
   node?: string;
 }
 
 export interface ModulePin {
   pin: string;
+  /** the pin of the board's part it is, which may be numbered on across several connectors */
+  at?: string;
   /** what the board calls it */
   board?: string;
   /** the net the pin has to be on, or empty while nobody has said */

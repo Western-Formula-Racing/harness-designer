@@ -230,6 +230,18 @@ ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
    scheda e rete del cablaggio. Una rete che il disegno non ha non viene inventata: va in **Rete scheda**.
 3. Trascina un connettore del cablaggio sulla sua presa e rilascia. Si innesta, e da lì in poi si sposta con il modulo.
 
+**Da Altium**, trascina invece nella finestra del modulo la netlist della scheda (Design → Netlist For Project → Protel):
+
+- Spunta i componenti che sono connettori del cablaggio. Un connettore noto, come TE 6437288-3, crea da sé quelli del
+  cablaggio, da 34 e da 26 pin. Per gli altri ti chiede che cosa vi si innesta, una volta per ogni codice.
+- **Pin scheda** è il pin della scheda su cui è ogni pin del cablaggio. Controllalo una volta sul connettore vero: una
+  netlist non dice come è numerato, e cambiandolo la rete giusta viene con lui.
+- Una rete scritta come quella della scheda, `CAN_H` e `CANH`, viene proposta da confermare. Le altre le scegli tu.
+- Trascina una netlist più recente per vedere ogni pin cambiato. Le reti del cablaggio seguono quelle della scheda; dove
+  una ne ha diverse, come una massa, un pin cambiato resta da impostare di nuovo.
+- Dove la scheda unisce più pin, basta un filo su uno di loro.
+- Il file viene letto nel browser e non è inviato da nessuna parte.
+
 - **Un segno giallo sul connettore** vuol dire che un pin è su un'altra rete rispetto a quella che il modulo vuole, o non ha
   filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
   lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.

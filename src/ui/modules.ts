@@ -28,6 +28,19 @@ import {
   wrongPins,
 } from "@/core/modules";
 import type { PinCheck, SocketCheck } from "@/core/modules";
+import {
+  addBoardPart,
+  boardParts,
+  contactCount,
+  dropBoardPart,
+  knownPlugs,
+  looksLikeConnector,
+  parseNetlist,
+  setBoardPin,
+  suggestedNet,
+  updateBoard,
+} from "@/core/netlist";
+import type { BoardPart, BoardUpdate, Netlist, Plug } from "@/core/netlist";
 import { addNet, findNet, netKey, netsByName } from "@/core/nets";
 import type { HarnessDoc, Module, ModulePin, ModuleSocket } from "@/core/types";
 import { safeGet, safeSet } from "@/io/storage";
@@ -75,6 +88,20 @@ function forget(app: AppContext, module: Module): void {
   safeSet(KEPT_KEY, JSON.stringify(keptModules().filter((m) => !sameName(m, module))));
   app.toast.show(app.t("toast.moduleForgotten", { name: module.name }));
 }
+
+/** What was said to plug into a part of a board, by its part number: asked once for each. */
+const PLUGS_KEY = "harness.boardParts";
+
+function rememberedPlugs(): Record<string, string> {
+  try {
+    const raw: unknown = JSON.parse(safeGet(PLUGS_KEY) ?? "{}");
+    return typeof raw === "object" && raw !== null ? (raw as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const partKey = (part: BoardPart): string => (part.comment || part.footprint).trim().toLowerCase();
 
 /* ============================ putting one on the sheet ============================ */
 
@@ -173,6 +200,11 @@ class ModuleWindow {
   private readonly picture = div("module__picture");
   private readonly sockets = div("module__sockets");
   private readonly library = div("module__library");
+  private readonly board = div("module__board");
+  /** the file that was read while the window is open; the module keeps only its own connectors of it */
+  private netlist: Netlist | null = null;
+  private update: BoardUpdate | null = null;
+  private everyPart = false;
 
   constructor(
     private readonly app: AppContext,
@@ -224,6 +256,7 @@ class ModuleWindow {
     const add = smallButton(t("module.addSocket"), () => void this.addSocket());
     this.body.append(
       div("module__top", this.picture, fields),
+      this.board,
       div("module__heading", words("h4", "", t("module.sockets")), add),
       this.sockets,
       this.library,
@@ -248,6 +281,7 @@ class ModuleWindow {
     const at = (document.activeElement as HTMLElement | null)?.dataset["key"];
     const scrolled = this.body.scrollTop;
     this.drawPicture();
+    this.drawBoard();
     this.sockets.replaceChildren(
       ...(module.sockets.length
         ? module.sockets.map((s) => this.socketCard(module, s))
@@ -300,6 +334,223 @@ class ModuleWindow {
         this.drawLibrary();
       }),
     );
+  }
+
+  /* ---------------- the netlist of its board ---------------- */
+
+  private drawBoard(): void {
+    const { module, netlist } = this;
+    const { t } = this.app;
+    if (!module) return;
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".net,.txt";
+    file.hidden = true;
+    file.addEventListener("change", () => void this.readBoard(file.files?.[0]));
+    const choose = smallButton(t(module.board ? "module.board.replace" : "module.board.choose"), () =>
+      file.click(),
+    );
+    choose.dataset["key"] = "board";
+    const drop = div(
+      "module__drop",
+      div(
+        "",
+        words("b", "", module.board?.file || t("module.board.drop")),
+        words(
+          "p",
+          "small",
+          module.board ? t("module.board.read", { date: module.board.date }) : t("module.board.help"),
+        ),
+      ),
+      choose,
+      file,
+    );
+    drop.addEventListener("dragover", (ev) => {
+      ev.preventDefault();
+      drop.classList.add("is-over");
+    });
+    drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+    drop.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      drop.classList.remove("is-over");
+      void this.readBoard(ev.dataTransfer?.files[0]);
+    });
+    this.board.replaceChildren(
+      div("module__heading", words("h4", "", t("module.board"))),
+      drop,
+      ...(netlist ? [this.partTable(module, netlist)] : []),
+      ...(this.update ? [this.updateNote(this.update)] : []),
+    );
+  }
+
+  private async readBoard(file: File | undefined): Promise<void> {
+    const { app } = this;
+    if (!file) return;
+    const netlist = parseNetlist(await file.text());
+    const { module } = this;
+    if (!module) return;
+    if (!netlist) {
+      app.toast.error(app.t("toast.notNetlist", { name: file.name }));
+      return;
+    }
+    const parts = new Set(module.sockets.flatMap((s) => s.part ?? []));
+    if (parts.size && ![...parts].some((ref) => netlist.has(ref))) {
+      app.toast.error(app.t("toast.otherBoard", { name: file.name, parts: [...parts].join(", ") }));
+      return;
+    }
+    this.netlist = netlist;
+    this.change(() => {
+      const date = new Date().toLocaleDateString();
+      this.update = parts.size ? updateBoard(module, netlist, file.name, date) : null;
+      module.board ??= { file: "", date: "", nets: {} };
+      Object.assign(module.board, { file: file.name, date });
+      if (parts.size) return;
+      // what is known to go into a harness is taken as it is; the rest is for a person to say
+      for (const part of boardParts(netlist)) {
+        const plugs = knownPlugs(part);
+        if (plugs) this.showWhole(addBoardPart(module, part, plugs));
+      }
+    });
+  }
+
+  private showWhole(sockets: readonly ModuleSocket[]): void {
+    for (const s of sockets) this.whole.add(s.id);
+  }
+
+  /** The parts of the board, to say which are connectors of the harness. */
+  private partTable(module: Module, netlist: Netlist): HTMLElement {
+    const { t } = this.app;
+    const all = boardParts(netlist);
+    const taken = (ref: string): ModuleSocket[] => module.sockets.filter((s) => s.part === ref);
+    const shown = this.everyPart ? all : all.filter((p) => looksLikeConnector(p) || taken(p.ref).length);
+    const table = document.createElement("table");
+    table.className = "module__pins module__parts";
+    const top = table.createTHead().insertRow();
+    for (const key of ["use", "ref", "part", "pins", "plugs"] as const) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = t(`module.board.${key}`);
+      top.append(th);
+    }
+    const rows = table.createTBody();
+    for (const part of shown) {
+      const sockets = taken(part.ref);
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = sockets.length > 0;
+      box.dataset["key"] = `part:${part.ref}`;
+      box.setAttribute("aria-label", t("module.board.useOf", { ref: part.ref }));
+      box.addEventListener("change", () => {
+        if (box.checked) void this.takePart(part);
+        else void this.dropPart(part.ref);
+      });
+      const row = rows.insertRow();
+      row.insertCell().append(box);
+      const ref = document.createElement("th");
+      ref.scope = "row";
+      ref.textContent = part.ref;
+      row.append(ref);
+      row.insertCell().textContent = part.comment || part.footprint;
+      row.insertCell().textContent = String(contactCount(part));
+      row.insertCell().textContent = sockets.length
+        ? sockets
+            .map((s) => {
+              const type = connectorType(s.type);
+              return type ? typeLabel(type, t) : t("module.other");
+            })
+            .join(" + ")
+        : t("module.board.notUsed");
+    }
+    const wrap = div("", table);
+    if (all.length > shown.length || this.everyPart) {
+      const more = smallButton(
+        this.everyPart ? t("module.board.fewer") : t("module.board.every", { n: all.length }),
+        () => {
+          this.everyPart = !this.everyPart;
+          this.draw();
+        },
+      );
+      more.dataset["key"] = "parts";
+      wrap.append(div("module__more", more));
+    }
+    return wrap;
+  }
+
+  private async takePart(part: BoardPart): Promise<void> {
+    const { app } = this;
+    const { t } = app;
+    let plugs: readonly Plug[] | undefined = knownPlugs(part);
+    if (!plugs) {
+      const known = rememberedPlugs();
+      const choice = await pickFrom(app, {
+        title: t("module.board.pick", { ref: part.ref, part: part.comment || part.footprint }),
+        items: connectorTypes().map((type) => pickable(app, type)),
+        current: known[partKey(part)] ?? "",
+        newLabel: t("module.board.other", { n: contactCount(part) }),
+        clearable: false,
+      });
+      if (!choice || choice.type === "none") {
+        this.draw();
+        return;
+      }
+      plugs = choice.type === "pick" ? [{ type: choice.key, first: 1 }] : [];
+      if (choice.type === "pick")
+        safeSet(PLUGS_KEY, JSON.stringify({ ...known, [partKey(part)]: choice.key }));
+    }
+    const chosen = plugs;
+    this.change(() => {
+      const { module } = this;
+      if (module) this.showWhole(addBoardPart(module, part, chosen));
+    });
+  }
+
+  private async dropPart(ref: string): Promise<void> {
+    const { app } = this;
+    const { t } = app;
+    const sockets = this.module?.sockets.filter((s) => s.part === ref) ?? [];
+    const set = sockets.flatMap((s) => s.pins).filter((p) => p.net).length;
+    const ok =
+      !set ||
+      (await app.dialogs.confirm({
+        title: t("module.board.dropTitle", { ref }),
+        body: t("module.board.dropBody", { n: set }),
+        confirmLabel: t("props.delete"),
+        danger: true,
+      }));
+    if (!ok) {
+      this.draw();
+      return;
+    }
+    this.change((doc) => {
+      for (const { node } of sockets) if (node) unplug(doc, node, true);
+      const { module } = this;
+      if (module) dropBoardPart(module, ref);
+    });
+  }
+
+  /** What a newer netlist changed, pin by pin. */
+  private updateNote({ changes, gone }: BoardUpdate): HTMLElement {
+    const { t } = this.app;
+    const note = div("module__note");
+    note.setAttribute("role", "status");
+    if (gone.length) note.append(words("p", "", t("module.board.gone", { list: gone.join(", ") })));
+    note.append(
+      words(
+        "p",
+        "",
+        changes.length ? t("module.board.changed", { n: changes.length }) : t("module.board.same"),
+      ),
+    );
+    if (changes.length) {
+      const list = document.createElement("ul");
+      for (const { socket, pin, from, to } of changes) {
+        const li = document.createElement("li");
+        li.textContent = `${socket}, ${t("connector.pin", { pin })}: ${from || "–"} → ${to || "–"}`;
+        list.append(li);
+      }
+      note.append(list);
+    }
+    return note;
   }
 
   /* ---------------- connectors ---------------- */
@@ -385,12 +636,27 @@ class ModuleWindow {
     );
     const actions = div("module__actions");
     if (check?.table) {
-      const empty = check.pins.filter((p) => p.need && !p.has.length && p.rows.length).length;
+      const empty = check.pins.filter(
+        (p) => p.need && !p.has.length && p.rows.length && p.verdict !== "shared",
+      ).length;
       actions.append(
         smallButton(t("module.fill"), () => this.fill(module, socket), {
           disabled: !empty,
           tip: t("module.fill.tip"),
         }),
+      );
+    }
+    const offered = socket.pins.flatMap((p) => {
+      const net = suggestedNet(app.doc, p);
+      return net ? [{ pin: p, net: net.name }] : [];
+    });
+    if (offered.length > 1) {
+      actions.append(
+        smallButton(t("module.confirmAll", { n: offered.length }), () =>
+          this.change(() => {
+            for (const { pin, net } of offered) pin.net = net;
+          }),
+        ),
       );
     }
     actions.append(
@@ -527,9 +793,9 @@ class ModuleWindow {
     const shown = whole ? socket.pins : socket.pins.filter(says);
 
     const table = document.createElement("table");
-    table.className = "module__pins";
+    table.className = "module__pins" + (socket.part ? " is-board" : "");
     const top = table.createTHead().insertRow();
-    for (const key of ["pin", "board", "net", "wired"] as const) {
+    for (const key of ["pin", ...(socket.part ? ["at"] : []), "board", "net", "wired"]) {
       const th = document.createElement("th");
       th.scope = "col";
       th.textContent = t(`module.head.${key}`);
@@ -564,20 +830,40 @@ class ModuleWindow {
     label.scope = "row";
     label.textContent = pin.pin;
 
-    const board = document.createElement("input");
-    board.type = "text";
-    board.value = pin.board ?? "";
-    board.autocomplete = "off";
-    board.spellcheck = false;
-    board.setAttribute("aria-label", t("module.boardOf", { pin: pin.pin }));
-    leaveOnEnter(board);
-    board.addEventListener("input", () =>
+    // read from a netlist, the board's net is what the file says and is not typed over
+    const board = document.createElement(socket.part ? "span" : "input");
+    if (board instanceof HTMLInputElement) {
+      board.type = "text";
+      board.value = pin.board ?? "";
+      board.autocomplete = "off";
+      board.spellcheck = false;
+      board.setAttribute("aria-label", t("module.boardOf", { pin: pin.pin }));
+      leaveOnEnter(board);
+      board.addEventListener("input", () =>
+        this.change(() => {
+          const name = board.value.trim();
+          if (name) pin.board = name;
+          else delete pin.board;
+        }, false),
+      );
+    } else board.textContent = pin.board ?? t("module.board.nothing");
+
+    const at = document.createElement("input");
+    at.type = "text";
+    at.className = "module__at";
+    at.value = pin.at ?? "";
+    at.autocomplete = "off";
+    at.dataset["key"] = `at:${socket.id}:${pin.pin}`;
+    at.setAttribute("aria-label", t("module.atOf", { pin: pin.pin, ref: socket.part ?? "" }));
+    leaveOnEnter(at);
+    // only the net beside it changes, so the row is not made again under whatever is clicked next
+    at.addEventListener("input", () => {
       this.change(() => {
-        const name = board.value.trim();
-        if (name) pin.board = name;
-        else delete pin.board;
-      }, false),
-    );
+        const { module } = this;
+        if (module) setBoardPin(module, socket, pin, at.value);
+      }, false);
+      board.textContent = pin.board ?? t("module.board.nothing");
+    });
 
     const net = document.createElement("button");
     net.type = "button";
@@ -589,14 +875,22 @@ class ModuleWindow {
 
     const state = document.createElement("td");
     if (wrong) state.append(words("span", "module__warn", "!"));
-    state.append(verdictText(this.app, check));
+    const offer = suggestedNet(this.app.doc, pin);
+    if (offer) {
+      const take = smallButton(t("module.confirm"), () => {
+        this.change(() => (pin.net = offer.name));
+        this.focus(net.dataset["key"]!);
+      });
+      take.setAttribute("aria-label", t("module.confirmOf", { net: offer.name, pin: pin.pin }));
+      state.append(div("module__offer", words("span", "", t("module.suggested", { net: offer.name })), take));
+    } else state.append(verdictText(this.app, check));
 
     const cellOf = (child: HTMLElement): HTMLTableCellElement => {
       const td = document.createElement("td");
       td.append(child);
       return td;
     };
-    row.append(label, cellOf(board), cellOf(net), state);
+    row.append(label, ...(socket.part ? [cellOf(at)] : []), cellOf(board), cellOf(net), state);
     return row;
   }
 

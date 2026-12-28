@@ -231,6 +231,18 @@ the connector you plug into it is checked against that.
    harness net. A net the drawing does not have is never made up: it goes in **Board net**.
 3. Drag a harness connector onto its socket and let go. It plugs in, and moves with the module from then on.
 
+**From Altium**, drop the board's netlist in the module's window instead (Design → Netlist For Project → Protel):
+
+- Tick the parts that are connectors of the harness. A header the app knows, such as TE 6437288-3, makes its harness
+  connectors by itself, 34 pins and 26. For another it asks what plugs in, once for each part number.
+- **Board pin** is the pin of the board each harness pin is on. Check it once against the real connector: a netlist does
+  not say how a connector is numbered, and changing it brings the right net along.
+- A net spelled like one of the board's, `CAN_H` and `CANH`, is offered for you to confirm. The others you pick.
+- Drop a newer netlist to see every pin that changed. Harness nets follow the board's; where one board net has several, as
+  a ground does, a changed pin is left to be set again.
+- Where the board joins pins together, a wire on one of them is enough.
+- The file is read in the browser and sent nowhere.
+
 - **A yellow mark on the connector** means a pin is on another net than the module needs, or is not wired. Click it to see
   which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is
   never exported or printed, and **Check** lists the same problems.

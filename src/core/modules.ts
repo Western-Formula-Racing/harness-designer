@@ -13,7 +13,17 @@ import { cell, findNode, isFreeRow, nodeDegree, tableColumns, tableForNode, unma
 import { uid } from "./ids";
 import { netKey, rowNet } from "./netgraph";
 import { addNetColumn, assignNet, findNet } from "./nets";
-import type { HarnessDoc, HNode, Module, ModulePin, ModuleSocket, Point, Rect, Table } from "./types";
+import type {
+  HarnessDoc,
+  HNode,
+  Module,
+  ModuleBoard,
+  ModulePin,
+  ModuleSocket,
+  Point,
+  Rect,
+  Table,
+} from "./types";
 
 /* ============================ reading a file ============================ */
 
@@ -37,7 +47,13 @@ export function normalizeModule(raw: unknown): Module | null {
       const pin = str(p["pin"]).trim();
       if (!pin || written.has(pin)) continue;
       const board = str(p["board"]).trim();
-      written.set(pin, { pin, net: str(p["net"]).trim(), ...(board ? { board } : {}) });
+      const place = str(p["at"]).trim();
+      written.set(pin, {
+        pin,
+        ...(place ? { at: place } : {}),
+        net: str(p["net"]).trim(),
+        ...(board ? { board } : {}),
+      });
     }
     // a pin the type does not have is kept: what somebody wrote is not thrown away for it
     const labels = new Set([...(type?.labels ?? []), ...written.keys()]);
@@ -47,10 +63,13 @@ export function normalizeModule(raw: unknown): Module | null {
       type: str(s["type"]),
       pins: [...labels].map((pin) => written.get(pin) ?? { pin, net: "" }),
     };
+    const part = str(s["part"]).trim();
+    if (part) socket.part = part;
     const node = str(s["node"]);
     if (node) socket.node = node;
     return socket;
   });
+  const board = normalizeBoard(src["board"]);
   return {
     id: str(src["id"]) || uid("m"),
     x: at(src["x"]),
@@ -61,7 +80,23 @@ export function normalizeModule(raw: unknown): Module | null {
     maker: str(src["maker"]),
     notes: str(src["notes"]),
     sockets,
+    ...(board ? { board } : {}),
   };
+}
+
+function normalizeBoard(raw: unknown): ModuleBoard | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const src = raw as Record<string, unknown>;
+  const nets: ModuleBoard["nets"] = {};
+  for (const [ref, pins] of Object.entries(src["nets"] ?? {})) {
+    if (typeof pins !== "object" || pins === null) continue;
+    nets[ref] = Object.fromEntries(
+      Object.entries(pins as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
+  return { file: str(src["file"]), date: str(src["date"]), nets };
 }
 
 export function normalizeModules(raw: unknown): Module[] | undefined {
@@ -318,10 +353,11 @@ export function syncModules(doc: HarnessDoc): void {
  * - `match`: wired, on the net the module needs
  * - `different`: on another net, or wired and on none
  * - `missing`: the module needs it and no wire goes to it
+ * - `shared`: not wired, but another pin on the same net of the board is, and the board joins the two
  * - `unset`: wired, and the module does not say what it is for
  * - `unused`: neither
  */
-export type PinVerdict = "match" | "different" | "missing" | "unset" | "unused";
+export type PinVerdict = "match" | "different" | "missing" | "shared" | "unset" | "unused";
 
 export interface PinCheck {
   pin: string;
@@ -379,6 +415,16 @@ export function checkSocket(doc: HarnessDoc, module: Module, socket: ModuleSocke
           : "missing";
     return { pin, verdict, need: net, has, rows };
   });
+  // a board gives CAN_H three pins for a harness to use one: the other two are not waiting for a wire
+  const reached = new Set(
+    socket.pins.flatMap((p, i) =>
+      p.board && pins[i]!.verdict === "match" ? [`${p.board}\n${netKey(p.net)}`] : [],
+    ),
+  );
+  socket.pins.forEach((p, i) => {
+    if (pins[i]!.verdict === "missing" && reached.has(`${p.board}\n${netKey(p.net)}`))
+      pins[i]!.verdict = "shared";
+  });
   const type = table?.connector?.type ?? "";
   return { module, socket, node, table, pins, wrongType: !!type && !!socket.type && type !== socket.type };
 }
@@ -410,7 +456,7 @@ export function fillFromModule(
   let filled = 0;
   for (const pin of checkSocket(doc, module, socket)!.pins) {
     const row = pin.rows[0];
-    if (!pin.need || pin.has.length || row === undefined) continue;
+    if (!pin.need || pin.has.length || pin.verdict === "shared" || row === undefined) continue;
     assignNet(doc, table.id, row, pin.need);
     filled++;
   }

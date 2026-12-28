@@ -1158,6 +1158,46 @@ body {
 .module__notes textarea {
   resize: vertical;
 }
+.module__drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--txt-faint);
+  border-radius: 11px;
+}
+.module__drop.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.module__drop p,
+.module__note p {
+  margin: 2px 0 0;
+}
+.module__note {
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-radius: 11px;
+  font-size: 12.5px;
+}
+.module__note ul {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.module__offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
 .module__heading {
   display: flex;
   align-items: center;
@@ -1202,8 +1242,8 @@ body {
   margin: 7px 0 0;
 }
 .nets .module__socketname {
-  flex: 0 1 90px;
-  width: 90px;
+  flex: 0 1 110px;
+  width: 110px;
   font-weight: 600;
 }
 .module__actions,
@@ -1243,9 +1283,25 @@ body {
 .module__pins td:nth-child(3) {
   width: 36%;
 }
-.module__pins input,
+.module__pins input:not([type="checkbox"]),
 .module__net {
   width: 100%;
+}
+.module__pins.is-board td:nth-child(2) {
+  width: 90px;
+}
+.module__pins.is-board td:nth-child(3) {
+  width: 15%;
+}
+.module__pins.is-board td:nth-child(4) {
+  width: 36%;
+}
+.module__pins.module__parts td {
+  width: auto;
+}
+.module__pins.module__parts tbody th {
+  width: auto;
+  white-space: nowrap;
 }
 .module__net {
   padding: 6px 8px;

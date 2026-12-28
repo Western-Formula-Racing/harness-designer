@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   Double-click it to say what it is and which net each pin needs. A harness connector dragged onto it plugs in and is
   checked pin by pin: a yellow mark on the connector says when a pin is on another net or not wired. Modules can be kept
   for other drawings.
+- **Altium netlists.** A module reads the Protel netlist of its board: which net is on each pin of its connectors, and for
+  a header it knows, which harness connectors go into it. A newer netlist shows which pins moved.
 - **Find a net in the list.** The list of nets on a pin has a search box, which keeps the last search for the next pin.
   A letter pressed in the list goes to the first net that starts with it. The Nets panel can be searched too.
 - **Excel workbook.** File → Excel workbook exports the whole harness: the diagram, the list of connectors, the wire

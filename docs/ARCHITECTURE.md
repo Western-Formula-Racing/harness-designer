@@ -54,6 +54,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `scale.ts`          | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
 | `cables.ts`         | I **cavi**: fili tagliati in un pezzo solo, tipo, conduttori e messa a massa dello schermo; `syncCables` allinea la colonna Cavo ai due capi di ogni filo                                                                                               |
 | `modules.ts`        | I **moduli** in cui il cablaggio si innesta: forma, innesto, `syncModules` che tiene i connettori nelle loro prese, e il confronto fra la rete che ogni pin vuole e quella che ha. I due elenchi non si copiano mai da soli                             |
+| `netlist.ts`        | La **netlist** Protel di Altium: lettura, che cosa si innesta nei connettori noti di una scheda, e che cosa cambia con una netlist più recente                                                                                                          |
 | `connectortypes.ts` | I **tipi di connettore**: solo dati, cioè pin, nomi e posizioni di ciascuno visti dal lato fili. Un connettore in più è una voce in più                                                                                                                 |
 | `picksearch.ts`     | La ricerca negli elenchi da cui si sceglie: parole in ogni ordine, numeri interi, prima chi ha la parola nel nome                                                                                                                                       |
 | `hdp20.ts`          | Le disposizioni dei Deutsch HDP20, lette dai disegni del catalogo                                                                                                                                                                                       |
@@ -199,7 +200,7 @@ doc = {
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
-  modules?: [{ id, x, y, name, partNumber, revision, maker, notes, sockets: [{ id, name, type, node?, pins: [{ pin, net, board? }] }] }],
+  modules?: [{ id, x, y, name, partNumber, revision, maker, notes, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, board? }] }], board?: { file, date, nets } }],
 }
 ```
 
