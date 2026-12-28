@@ -279,6 +279,19 @@ describe("the headers of a board that are known", () => {
     expect(plugs("43650-1300")).toBeUndefined();
   });
 
+  it("are known by the names of their cavities only where the board uses them", () => {
+    const part = (pin: string) => ({
+      ref: "X1",
+      footprint: "",
+      comment: "560083-4801",
+      pins: new Map([[pin, "KL15"]]),
+    });
+    expect(knownPlugs(part("M2"))).toEqual([{ type: "cmc-48-black", first: 1 }]);
+    expect(knownPlugs(part("46"))).toBeUndefined();
+    const [socket] = addBoardPart(newModule("Inverter"), part("M2"), knownPlugs(part("M2"))!);
+    expect(socket!.pins.filter((p) => p.board).map((p) => p.pin)).toEqual(["M2"]);
+  });
+
   it("put every pin of the board on the cavity with its number", () => {
     const module = newModule("PDM");
     const pins = new Map(Array.from({ length: 6 }, (_, i) => [String(i + 1), `N${i + 1}`]));
