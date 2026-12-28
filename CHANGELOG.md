@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Project config.** File → Save project config writes the nets, wire defaults, cables and modules of a drawing to a file
+  of their own, with no wiring, and Import reads it into another.
 - **Modules.** Insert → Module puts a box the harness plugs into, such as an ECU, on the sheet, as wide as its connectors.
   Double-click it to say what it is and which net each pin needs. A harness connector dragged onto it plugs in and is
   checked pin by pin: a yellow mark on the connector says when a pin is on another net or not wired. Modules can be kept

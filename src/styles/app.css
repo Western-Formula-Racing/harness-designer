@@ -1191,6 +1191,17 @@ body {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+.config__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.config__list {
+  max-height: 200px;
+  margin: 6px 0 10px;
+  overflow: auto;
+}
 .module__offer {
   display: flex;
   flex-wrap: wrap;

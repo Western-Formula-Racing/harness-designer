@@ -260,6 +260,17 @@ one also takes a `5V_SIGNAL`, and a `5V_SIGNAL` pin asks you to check a net that
 - **Save to my modules** keeps the module in this browser, and Insert → Module then offers it in every drawing.
 - With **To scale** on, the branch of a plugged connector is not drawn to scale: the connector is where the module is.
 
+### Project config
+
+One file with the setup of a project, to start every harness of the same car from the same lists.
+
+- **File → Save project config** asks for a name, such as `WFR27_HARNESS_CONFIG`, and what goes in: the nets with their
+  colour, size and type, the wire defaults and unit, the cables, and each module with its pins.
+- No connectors, wiring or layout are in it.
+- **File → Import project config** adds it to the open drawing. Where the drawing already says something else, it lists
+  what differs and asks which to keep. Nothing is removed, and one undo takes back all but the modules, which are kept in the browser.
+- It also reads the setup straight out of another harness file.
+
 ### Defaults
 
 **Defaults** in the bar sets the wire size and wire colour of the drawing. They are saved in its file.

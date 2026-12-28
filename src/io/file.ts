@@ -57,6 +57,10 @@ export function documentFileName(doc: HarnessDoc, extension: string): string {
   return ext ? `${base}.${ext}` : base;
 }
 
+/** The file name for something that is called by a name of its own. */
+export const fileNameOf = (name: string, extension: string): string =>
+  `${sanitizeBase(name) || FALLBACK_NAME}.${extension}`;
+
 /**
  * Starts a blob download. The anchor has to be in the document because Firefox
  * ignores a click on a detached element; revoking the URL is

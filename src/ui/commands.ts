@@ -44,6 +44,7 @@ import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalo
 import { anyTable, setAllCollapsed } from "@/ui/collapse";
 import { insertTable, viewCenter } from "@/ui/insert";
 import { insertModule, rotateModule } from "@/ui/modules";
+import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
@@ -386,6 +387,8 @@ export function registerBuiltinCommands(app: AppContext): void {
       shortcut: "Ctrl+Shift+S",
       run: (a) => a.file.saveAs(),
     },
+    { id: "config.export", titleKey: "config.export.title", run: (a) => exportConfig(a) },
+    { id: "config.import", titleKey: "config.import", run: (a) => importConfig(a) },
     {
       id: "doc.reload",
       titleKey: "cmd.reload",

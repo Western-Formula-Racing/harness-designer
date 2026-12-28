@@ -258,6 +258,17 @@ che ne vuole uno accetta anche un `5V_SIGNAL`, e un pin `5V_SIGNAL` chiede di co
 - **Salva nei miei moduli** tiene il modulo in questo browser, e Inserisci → Modulo lo propone in ogni disegno.
 - Con il disegno **in scala**, il ramo di un connettore innestato non è in scala: il connettore sta dove sta il modulo.
 
+### Configurazione del progetto
+
+Un solo file con le impostazioni di un progetto, per far partire ogni cablaggio della stessa auto dagli stessi elenchi.
+
+- **File → Salva configurazione** chiede un nome, per esempio `WFR27_HARNESS_CONFIG`, e che cosa metterci: le reti con
+  colore, sezione e tipo, i valori predefiniti e l'unità dei fili, i cavi, e ogni modulo con i suoi pin.
+- Non contiene connettori, fili né disposizione.
+- **File → Importa configurazione** la aggiunge al disegno aperto. Dove il disegno dice altro, elenca le differenze e
+  chiede che cosa tenere. Non toglie niente, e un solo annulla riporta tutto com'era tranne i moduli, che restano nel browser.
+- Legge le impostazioni anche direttamente da un altro cablaggio.
+
 ### Valori predefiniti
 
 **Predefiniti** nella barra imposta sezione e colore del filo del disegno. Sono salvati nel suo file.

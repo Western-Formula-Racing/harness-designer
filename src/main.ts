@@ -27,6 +27,7 @@ import { builtinExporters } from "./io/exporters";
 import { LINK_KEY, parseLink } from "./io/filelink";
 import { DOC_KEY, adoptAutosaveFrom, safeGet, safeRemove, safeSet } from "./io/storage";
 import { announceDocSaved, watchOtherTabs } from "./io/tabs";
+import { isConfig } from "./core/config";
 import { readDocFile } from "./io/file";
 import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
@@ -531,6 +532,7 @@ fileInput.addEventListener("change", () => {
   if (!picked) return;
   readDocFile(picked)
     .then((parsed) => {
+      if (isConfig(parsed)) throw new Error(t("config.notDrawing"));
       // this route cannot give back a file to write to: nothing stays linked
       file.detach();
       // normalizeDoc takes any structure, so an incomplete document can no
