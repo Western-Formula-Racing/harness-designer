@@ -771,6 +771,7 @@ export const en = {
   "menu.netHeader": "Net {net}",
   "menu.netHighlight": "Highlight net",
   "menu.netColor": "Use the net colour ({color})",
+  "menu.search": "Search…  /",
   "menu.netPick": "Net",
   "menu.netNew": "New net…",
   "menu.netClear": "No net",

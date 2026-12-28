@@ -781,6 +781,7 @@ export const it = {
   "menu.netHeader": "Rete {net}",
   "menu.netHighlight": "Evidenzia la rete",
   "menu.netColor": "Usa il colore della rete ({color})",
+  "menu.search": "Cerca…  /",
   "menu.netPick": "Rete",
   "menu.netNew": "Nuova rete…",
   "menu.netClear": "Nessuna rete",

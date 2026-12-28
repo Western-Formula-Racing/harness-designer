@@ -14,7 +14,7 @@
  *   panels    .panels .panel .panel__head .panel__title .panel__close .panel__body
  *   controls  .btn (--primary --danger --ghost --icon --small) .is-active .badge
  *             .field .field__label .row2 .muted .small .chip .stack .switch
- *   menus     .menu .menu__item (--danger) .menu__sep .menu__header
+ *   menus     .menu .menu__item (--danger) .menu__sep .menu__header .menu__search
  *   dialogs   .backdrop .dialog .dialog__title .dialog__body .dialog__actions
  *   messages  .toasts .toast (--error)
  *   palette   .palette .palette__input .palette__list .palette__item .palette__hint
@@ -921,6 +921,31 @@ body {
   height: 1px;
   background: var(--border-soft);
   margin: 5px 8px;
+}
+/* stays in view while the list goes by under it, and covers the padding of the menu */
+.menu__search {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: -6px -6px 4px;
+  padding: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+.menu__search input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--txt);
+  font: inherit;
+  font-size: 12.5px;
+  user-select: text;
+}
+.menu__search input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 .menu__header {
   padding: 7px 11px 3px;

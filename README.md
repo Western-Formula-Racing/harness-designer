@@ -190,6 +190,10 @@ with whatever names and colours you give it.
    first net also adds a **Net** column to every cavity table.
 2. Double-click a cell in the **Net** column and pick the net. The wire takes the net's colour, and so does
    everything the pin is already wired to, through splices and mated connectors.
+   - **Search**: type in the box at the top of the list, or press `/` first. The last search is still there on the next
+     pin, selected: Backspace clears it, and typing starts another. `Enter` takes the highlighted net.
+   - **Jump to a letter**: with the list in hand, press a letter to go to the first net that starts with it, and again for
+     the next. `Tab` goes from the search box to the list and back.
 3. Choose how the net is joined and press **Connect**. Only the missing wires are added.
 
 | Joined as          | What Connect makes                                                                                                          |

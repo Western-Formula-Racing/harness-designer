@@ -7,12 +7,26 @@
  */
 import { t } from "@/i18n";
 import type { AppContext } from "@/app/context";
+import { searchList } from "@/core/picksearch";
 import type { Point, Selection } from "@/core/types";
 
 export type MenuItem =
-  | { label: string; run: () => void; danger?: boolean; disabled?: boolean; shortcut?: string }
+  | {
+      label: string;
+      run: () => void;
+      danger?: boolean;
+      disabled?: boolean;
+      shortcut?: string;
+      /** in a menu with a search, the name it is found by; one without is always shown */
+      find?: string;
+    }
   | { separator: true }
   | { header: string };
+
+/** A search box over a long menu. It keeps what was typed in it, for the next time the menu is opened. */
+export interface MenuSearch {
+  query: string;
+}
 
 /** Contesto passato a chi aggiunge voci al menù contestuale (plugin). */
 export interface MenuContext {
@@ -48,9 +62,12 @@ export function menuContributors(): MenuContributor[] {
 interface Entry {
   el: HTMLElement;
   run: () => void;
+  find: string;
 }
 
 let host: HTMLDivElement | null = null;
+/** The search box, in a menu that has one. */
+let searchBox: HTMLInputElement | null = null;
 /** Only the entries that can really be picked: arrows skip headers and disabled items. */
 let entries: Entry[] = [];
 let activeIndex = -1;
@@ -76,6 +93,7 @@ function destroy(restoreFocus: boolean): void {
   window.removeEventListener("blur", onWindowBlur);
   host.remove();
   host = null;
+  searchBox = null;
   entries = [];
   activeIndex = -1;
   const previous = opener;
@@ -87,8 +105,13 @@ function destroy(restoreFocus: boolean): void {
  * Opens the menu at the given screen coordinates. The list is cleaned of
  * redundant separators, so whoever assembles the menu, plugins included, can
  * add them without worrying about duplicates or a trailing one.
+ *
+ * With a `search` there is a box to type in over the list, and with the list in
+ * hand a letter goes to the next entry that starts with it. A menu opened on an
+ * earlier search has it selected, so that typing or Backspace does away with it;
+ * with nothing searched for, it is the list that has the keyboard.
  */
-export function openMenu(x: number, y: number, items: MenuItem[]): void {
+export function openMenu(x: number, y: number, items: MenuItem[], search?: MenuSearch): void {
   destroy(false);
   const list = tidy(items);
   if (!list.length) return;
@@ -101,6 +124,38 @@ export function openMenu(x: number, y: number, items: MenuItem[]): void {
   menu.setAttribute("aria-label", t("menu.aria"));
   menu.tabIndex = -1;
 
+  const rows = document.createElement("div");
+  drawRows(rows, list);
+  if (search) menu.append(searchField(rows, list, search));
+  menu.append(rows);
+
+  document.body.append(menu);
+  host = menu;
+  place(x, y);
+  if (search) {
+    // as wide and as high up as with the whole list, or the box would move about under what is typed
+    menu.style.minWidth = `${Math.ceil(menu.getBoundingClientRect().width)}px`;
+    if (search.query) filterRows(rows, list, search.query);
+  }
+
+  window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
+  window.addEventListener("blur", onWindowBlur);
+
+  if (searchBox && search?.query) {
+    searchBox.focus({ preventScroll: true });
+    searchBox.select();
+  } else {
+    menu.focus({ preventScroll: true });
+  }
+}
+
+/** Fills the menu with its rows, and starts the list of the ones that can be picked again. */
+function drawRows(menu: HTMLElement, list: readonly MenuItem[]): void {
+  menu.replaceChildren();
+  entries = [];
+  activeIndex = -1;
   let itemId = 0;
   for (const item of list) {
     if (isSeparator(item)) {
@@ -136,7 +191,7 @@ export function openMenu(x: number, y: number, items: MenuItem[]): void {
     if (item.disabled) {
       row.setAttribute("aria-disabled", "true");
     } else {
-      const entry: Entry = { el: row, run: item.run };
+      const entry: Entry = { el: row, run: item.run, find: item.find ?? "" };
       const index = entries.length;
       entries.push(entry);
       row.addEventListener("click", () => activate(entry));
@@ -144,17 +199,66 @@ export function openMenu(x: number, y: number, items: MenuItem[]): void {
     }
     menu.append(row);
   }
+}
 
-  document.body.append(menu);
-  host = menu;
-  place(x, y);
+/* ---------------- searching ---------------- */
 
-  window.addEventListener("pointerdown", onPointerDown, true);
-  window.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("wheel", onWheel, { capture: true, passive: true });
-  window.addEventListener("blur", onWindowBlur);
+function searchField(rows: HTMLElement, list: readonly MenuItem[], search: MenuSearch): HTMLElement {
+  const field = document.createElement("div");
+  field.className = "menu__search";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.value = search.query;
+  input.placeholder = t("menu.search");
+  input.setAttribute("aria-label", t("catalog.search"));
+  input.addEventListener("input", () => {
+    search.query = input.value;
+    filterRows(rows, list, input.value);
+    if (host) host.scrollTop = 0;
+  });
+  field.append(input);
+  searchBox = input;
+  return field;
+}
 
-  menu.focus({ preventScroll: true });
+/** Leaves the entries that have what was typed, best first, and those that are not searched. */
+function filterRows(rows: HTMLElement, list: readonly MenuItem[], query: string): void {
+  host?.removeAttribute("aria-activedescendant");
+  if (!query.trim()) {
+    drawRows(rows, list);
+    return;
+  }
+  const findable = (item: MenuItem): boolean => "find" in item && item.find !== undefined;
+  const found = searchList(
+    list.flatMap((item) =>
+      "find" in item && item.find !== undefined ? [{ name: item.find, detail: "", item }] : [],
+    ),
+    query,
+  ).map(({ item }) => item);
+  const first = list.findIndex(findable);
+  const shown: MenuItem[] = found.length
+    ? found
+    : [{ label: t("catalog.noMatch"), disabled: true, run: () => {} }];
+  drawRows(rows, [...list.slice(0, first), ...shown, ...list.slice(first).filter((item) => !findable(item))]);
+  // Enter takes the best match, and with none it must not make a new one or empty the cell
+  if (found.length) setActive(0);
+}
+
+/** Goes to the next entry that starts with a letter, from the one in hand and round again. */
+function jumpTo(letter: string): void {
+  const starts = (entry: Entry | undefined): boolean =>
+    !!entry && entry.find.trim().toLowerCase().startsWith(letter.toLowerCase());
+  for (let step = 1; step <= entries.length; step++) {
+    const index = (activeIndex + step + entries.length) % entries.length;
+    if (!starts(entries[index])) continue;
+    setActive(index);
+    // at the top, with the others of the same letter under it
+    const row = entries[index]!.el;
+    if (host) host.scrollTop = row.offsetTop - (searchBox?.parentElement?.offsetHeight ?? 0);
+    return;
+  }
 }
 
 /** Toglie separatori iniziali, finali e ripetuti. */
@@ -243,8 +347,36 @@ function onWindowBlur(): void {
   destroy(false);
 }
 
+/** The keys of a menu with a search box. True when there is nothing left to do with the key. */
+function searchKey(ev: KeyboardEvent, box: HTMLInputElement): boolean {
+  if (ev.isComposing) return true;
+  const typing = document.activeElement === box;
+  if (ev.key === "Tab") {
+    stop(ev);
+    if (typing) host?.focus({ preventScroll: true });
+    else box.focus({ preventScroll: true });
+    return true;
+  }
+  // what moves about the list does so from the box too; the rest is typed in it
+  if (typing) return !["Escape", "ArrowDown", "ArrowUp", "Enter"].includes(ev.key);
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+  if (ev.key === "/" || ev.key === "Backspace") {
+    stop(ev);
+    box.focus({ preventScroll: true });
+    box.select();
+    return true;
+  }
+  if (/^[\p{L}\p{N}]$/u.test(ev.key)) {
+    stop(ev);
+    jumpTo(ev.key);
+    return true;
+  }
+  return false;
+}
+
 function onKeyDown(ev: KeyboardEvent): void {
   if (!host) return;
+  if (searchBox && searchKey(ev, searchBox)) return;
   switch (ev.key) {
     case "Escape":
     case "Tab":

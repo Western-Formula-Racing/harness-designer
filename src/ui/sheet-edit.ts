@@ -35,6 +35,7 @@ import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
 import { connectorOfRow, openWirePinMenu, openWireToMenu } from "./wireto";
 import { openMenu } from "./menu";
+import type { MenuSearch } from "./menu";
 import type { MenuItem } from "./menu";
 
 /**
@@ -382,6 +383,8 @@ function openChoiceMenu(
     pickOther?: () => void;
     /** whether the cell already holds this choice, when spelling it differently is still the same */
     holds?: (choice: Choice, written: string) => boolean;
+    /** a box to search the choices with, for a list too long to look through */
+    search?: MenuSearch;
   },
 ): void {
   const now = readCell(table, row, col).trim();
@@ -392,6 +395,7 @@ function openChoiceMenu(
     items.push({
       label: `${holds(choice, now) ? "● " : "○ "}${choice.label}`,
       ...(choice.note ? { shortcut: choice.note } : {}),
+      ...(options.search ? { find: choice.label } : {}),
       run: () => pick(choice.value),
     });
   }
@@ -414,7 +418,7 @@ function openChoiceMenu(
   });
 
   const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
-  openMenu(below.x, below.y, items);
+  openMenu(below.x, below.y, items, options.search);
 }
 
 /**
@@ -436,6 +440,9 @@ function openSizeMenu(app: AppContext, table: Table, row: number, col: number, r
   });
 }
 
+/** What was last searched for among the nets, whichever pin it was for: the next pin is often on one beside it. */
+const netSearch: MenuSearch = { query: "" };
+
 /** The nets of the drawing, each with its colour, and a way to make another. */
 function openNetMenu(app: AppContext, table: Table, row: number, col: number, rect: Rect): void {
   const { t } = app;
@@ -451,6 +458,7 @@ function openNetMenu(app: AppContext, table: Table, row: number, col: number, re
     pick: (name) => assignNetTo(app, table.id, row, name),
     pickOther: () => void assignNewNet(app, table.id, row),
     holds: (choice, written) => netKey(choice.value) === netKey(written),
+    search: netSearch,
   });
 }
 
