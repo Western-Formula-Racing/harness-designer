@@ -64,13 +64,14 @@ export function sheetNames(wanted: readonly string[]): string[] {
   const used = new Set(["history"]);
   return wanted.map((name) => {
     const clean =
-      name
+      printable(name)
         .replace(/[[\]:*?/\\]/g, " ")
         .replace(/\s+/g, " ")
         .replace(/^[\s']+|[\s']+$/g, "") || "Sheet";
     for (let n = 1; ; n++) {
       const end = n > 1 ? ` (${n})` : "";
-      const out = clean.slice(0, 31 - end.length).replace(/[\s']+$/, "") + end;
+      // cut between characters: half an emoji is no character at all
+      const out = printable(clean.slice(0, 31 - end.length)).replace(/[\s']+$/, "") + end;
       if (used.has(out.toLowerCase())) continue;
       used.add(out.toLowerCase());
       return out;
@@ -84,8 +85,8 @@ export const columnName = (index: number): string =>
 
 /* ---------------- XML ---------------- */
 
-/** Text for XML, without the control characters it cannot hold and that Excel calls a damaged file. */
-const xml = (value: string): string =>
+/** Text without the characters XML cannot hold, which Excel calls a damaged file. */
+const printable = (value: string): string =>
   Array.from(value)
     .filter((ch) => {
       const code = ch.codePointAt(0)!;
@@ -93,11 +94,14 @@ const xml = (value: string): string =>
         ? !(code >= 0xd800 && code <= 0xdfff) && code !== 0xfffe && code !== 0xffff
         : ch === "\n" || ch === "\t";
     })
-    .join("")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .join("");
+
+const xml = (value: string): string =>
+  printable(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** What Excel would read as the code of a character, such as `_x0041_`, written so that it stays as it is. */
+const cellText = (value: string): string =>
+  value.slice(0, MAX_TEXT).replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_");
 
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -188,7 +192,7 @@ function sheetXml(sheet: Sheet, styles: Styles, selected: boolean): string {
           if (typeof cell.value === "number") return `<c r="${ref}" s="${s}"><v>${cell.value}</v></c>`;
           if (!cell.value) return `<c r="${ref}" s="${s}"/>`;
           // text kept in the cell itself is never read as a formula, whatever it starts with
-          return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(cell.value.slice(0, MAX_TEXT))}</t></is></c>`;
+          return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(cellText(cell.value))}</t></is></c>`;
         })
         .join("");
       return cells && `<row r="${r + 1}">${cells}</row>`;

@@ -136,6 +136,56 @@ describe("the harness as a workbook", () => {
     expect([...files.values()].join("")).not.toContain("<f>");
   });
 
+  it("leads a pin to the table it is in when a connector has two", () => {
+    const two = normalizeDoc({
+      nodes: [{ id: "e", x: 0, y: 0, kind: "connector", name: "ECU" }],
+      tables: ["1", "2"].map((pin) => ({
+        id: `t${pin}`,
+        kind: "table",
+        node: "e",
+        title: "ECU",
+        head: HEAD,
+        rows: [[pin, "", "red", "", `X${pin}`, "9", ""]],
+      })),
+    });
+    const sheets = harnessBook(two, t, { diagram: undefined, faces: new Map() });
+    expect(sheets.map((s) => s.name).slice(-2)).toEqual(["ECU", "ECU (2)"]);
+    expect(sheets[2]!.rows.slice(1).map((r) => r[1]!.link)).toEqual(["ECU", "ECU (2)"]);
+  });
+
+  it("leaves nothing out of a table with no To, a housing, a connector with no table, or a shield", () => {
+    const odd = normalizeDoc({
+      nodes: [
+        { id: "a", x: 0, y: 0, kind: "connector", name: "A" },
+        { id: "b", x: 9, y: 0, kind: "connector", name: "B" },
+        { id: "g", x: 9, y: 9, kind: "connector", name: "G1" },
+        { id: "s", x: 9, y: 9, kind: "connector", name: "S1", style: "splice" },
+      ],
+      cables: [{ name: "CAN1", twisted: true, shielded: true, cores: 2, grounds: [{ end: "A", to: "S1" }] }],
+      tables: [
+        {
+          id: "ta",
+          kind: "table",
+          node: "a",
+          head: HEAD,
+          rows: [["1", "", "black", "", "G1", "", "short"]],
+        },
+        { id: "tb", kind: "table", node: "b", head: ["Cavity", "Remark"], rows: [["7", "kept"]] },
+      ],
+    });
+    // one that is in no housing table is dropped when a file is read
+    odd.tables[0]!.housing = "Grey one";
+    const sheets = harnessBook(odd, t, { diagram: undefined, faces: new Map() });
+    const of = (name: string): string[][] => text(sheets.find((s) => s.name === name));
+    expect(of("A")).toContainEqual([t("book.housing"), "Grey one"]);
+    expect(of("B").at(-1)).toEqual(["7", "kept"]);
+    expect(of("G1").at(-1)).toEqual(["A.1", "", "black", "", "short"]);
+    expect(of(t("book.splices"))[1]!.slice(0, 3)).toEqual(["S1", "A", t("book.drain", { name: "CAN1" })]);
+    const list = of(t("book.connectors"));
+    expect(list.find((r) => r[0] === "G1")!.at(-1)).toBe("A");
+    expect(list.find((r) => r[0] === "B")!.slice(4, 6)).toEqual(["1", ""]);
+  });
+
   it("works on an empty drawing", () => {
     const empty = harnessBook(normalizeDoc({}), t, { diagram: undefined, faces: new Map() });
     expect(empty).toHaveLength(2);
@@ -157,6 +207,17 @@ describe("sheet names", () => {
       "A".repeat(31),
       `${"A".repeat(27)} (2)`,
       "ECU (2) (2)",
+    ]);
+  });
+
+  it("stay different and whole once what XML cannot hold is out", () => {
+    const z = "Z".repeat(30);
+    expect(sheetNames(["K", "K\u0001", "\u0001", z, `${z}\u{1F600}`])).toEqual([
+      "K",
+      "K (2)",
+      "Sheet",
+      z,
+      `${"Z".repeat(27)} (2)`,
     ]);
   });
 

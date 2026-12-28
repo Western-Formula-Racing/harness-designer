@@ -980,4 +980,6 @@ export const en = {
   "book.used": "Used",
   "book.goesTo": "Goes to",
   "book.noTable": "This connector has no pin table",
+  "book.housing": "Housing",
+  "book.drain": "Shield of {name}",
 } as const;

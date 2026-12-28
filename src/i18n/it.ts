@@ -991,4 +991,6 @@ export const it = {
   "book.used": "Usati",
   "book.goesTo": "Va a",
   "book.noTable": "Questo connettore non ha una tabella dei pin",
+  "book.housing": "Alloggiamento",
+  "book.drain": "Schermo di {name}",
 } as const;

@@ -6,12 +6,11 @@
  * caller, which has a browser to draw them with.
  */
 import { colorsOf, isLightColor } from "@/core/colors";
-import { hasTypeLine } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import { cavityTables, cell, destLabel, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/doc";
 import { cableLines, wireListHeadings } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
-import { wireRowsWithLength } from "@/core/routing";
+import { endpointConnector, wireRowsWithLength } from "@/core/routing";
 import type { HarnessDoc, Table } from "@/core/types";
 import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
 import type { Translate } from "@/i18n";
@@ -42,11 +41,18 @@ const BODY: CellStyle = { border: true, left: true };
 const LINK: CellStyle = { ...BODY, color: "#1d4fd7" };
 const BACK: CellStyle = { color: "#1d4fd7" };
 
+/** A pin-out, or what is left of one with no To column: tied to a connector it still says what its pins are. */
+const isPinTable = (table: Table): boolean =>
+  isCavityTable(table) ||
+  (table.kind === "table" &&
+    tableColumns(table).cavity !== undefined &&
+    (!!table.node || !!table.connector?.type));
+
 /** The connectors, by name: every pin table, and what is drawn with none. Splices are not among them. */
 export function bookConnectors(doc: HarnessDoc): BookConnector[] {
   const out: BookConnector[] = doc.tables
-    .filter(isCavityTable)
-    .map((table) => ({ name: ownerName(doc, table) || table.title?.trim() || "?", table }));
+    .filter(isPinTable)
+    .map((table) => ({ name: ownerName(doc, table).trim() || table.title?.trim() || "?", table }));
   const named = new Set(out.map((c) => c.name));
   for (const node of doc.nodes) {
     const name = node.name.trim();
@@ -100,7 +106,14 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   const names = sheetNames([...fixed, ...connectors.map((c) => c.name)]);
   const [diagramName, listName, wiresName, splicesName] = names as [string, string, string, string];
   const sheetOf = new Map(connectors.map((c, i) => [c, names[fixed.length + i]!]));
-  const byName = new Map(connectors.map((c) => [c.name, sheetOf.get(c)!]));
+  // a connector can have its pins in two tables: its name leads to the first, and a pin to the table it is in
+  const byName = new Map<string, string>();
+  for (const c of connectors) {
+    const sheet = sheetOf.get(c)!;
+    const cavity = c.table && tableColumns(c.table).cavity;
+    for (const key of [c.name, ...(c.table?.rows.map((row) => `${c.name}.${cell(row, cavity)}`) ?? [])])
+      if (!byName.has(key)) byName.set(key, sheet);
+  }
 
   /** A pin or a connector, leading to the sheet of the connector. */
   const linked = (text: string): Cell => {
@@ -108,13 +121,14 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
     return link ? { value: valueOf(text), style: LINK, link } : body(text);
   };
 
+  const at = wiresAt(doc, t, linked);
   return [
     diagramSheet(doc, t, diagramName, pictures.diagram),
     connectorsSheet(doc, t, listName, connectors, sheetOf),
     wiresSheet(doc, t, wiresName, linked),
     splicesSheet(doc, t, splicesName, linked),
     ...connectors.map((c) =>
-      connectorSheet(t, c, sheetOf.get(c)!, listName, byName, pictures.faces.get(c.table?.id ?? "")),
+      connectorSheet(t, c, sheetOf.get(c)!, listName, byName, pictures.faces.get(c.table?.id ?? ""), at),
     ),
   ].filter((sheet): sheet is Sheet => !!sheet);
 }
@@ -136,14 +150,17 @@ function diagramSheet(doc: HarnessDoc, t: Translate, name: string, picture: Draw
 }
 
 const typeOf = (table: Table | undefined): ReturnType<typeof connectorType> =>
-  table && hasTypeLine(table) ? connectorType(table.connector?.type) : undefined;
+  connectorType(table?.connector?.type);
 
 /** How many pins a table has, and how many of them have a wire; a pin with two wires is one pin. */
-function pinCount(table: Table): { all: number; used: number } {
+function pinCount(table: Table): { all: number; used: number | undefined } {
   const cols = tableColumns(table);
   const pins = (rows: string[][]): number =>
     new Set(rows.map((row) => cell(row, cols.cavity)).filter(Boolean)).size;
-  return { all: pins(table.rows), used: pins(table.rows.filter((row) => !isFreeRow(row, cols))) };
+  return {
+    all: pins(table.rows),
+    used: cols.dest === undefined ? undefined : pins(table.rows.filter((row) => !isFreeRow(row, cols))),
+  };
 }
 
 function connectorsSheet(
@@ -154,10 +171,13 @@ function connectorsSheet(
   sheetOf: ReadonlyMap<BookConnector, string>,
 ): Sheet {
   const info = pinInfo(doc);
+  const wires = wireRowsWithLength(doc);
+  const housed = connectors.some((c) => c.table?.housing);
   const rows: Cell[][] = [
     [
       t("book.connector"),
       t("connector.type"),
+      ...(housed ? [t("book.housing")] : []),
       t("meta.partNumber"),
       t("book.pins"),
       t("book.used"),
@@ -169,10 +189,18 @@ function connectorsSheet(
     const type = typeOf(table);
     const count = table && pinCount(table);
     const cavity = table && tableColumns(table).cavity;
-    const to = new Set(table?.rows.flatMap((row) => info(table, cell(row, cavity)).to) ?? []);
+    const here = (end: string): boolean => endpointConnector(end) === connector.name;
+    const to = new Set(
+      table
+        ? table.rows.flatMap((row) => info(table, cell(row, cavity)).to)
+        : wires.flatMap((w) =>
+            here(w.from) || here(w.to) ? endpointConnector(here(w.from) ? w.to : w.from) : [],
+          ),
+    );
     rows.push([
       { value: connector.name, style: LINK, link: sheetOf.get(connector)! },
       body(type ? typeLabel(type, t) : ""),
+      ...(housed ? [body(table?.housing ?? "")] : []),
       { value: type?.part ?? "", style: BODY },
       { value: count?.all ?? "", style: BODY },
       { value: count?.used ?? "", style: BODY },
@@ -213,36 +241,60 @@ function splicesSheet(
 ): Sheet | undefined {
   const splices = doc.nodes.filter((n) => n.style === "splice" && n.name.trim()).map((n) => n.name.trim());
   if (!splices.length) return undefined;
-  const wires = wireRowsWithLength(doc);
-  const noteOf = wireNotes(doc);
-  const rows: Cell[][] = [
-    [
-      t("book.splice"),
-      t("book.wireTo"),
-      t("table.head.net"),
-      t("table.head.color"),
-      wireListHeadings(t, doc.wireUnit)[5]!,
-      t("table.head.notes"),
-    ].map(heading),
-  ];
+  const at = wiresAt(doc, t, linked);
+  const rows: Cell[][] = [[heading(t("book.splice")), ...at.heads]];
   for (const splice of [...new Set(splices)].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   )) {
-    const at = wires.filter((w) => w.from === splice || w.to === splice);
-    if (!at.length) rows.push([splice, "", "", "", "", ""].map(body));
-    for (const w of at) {
-      const far = w.from === splice ? w.to : w.from;
-      rows.push([
-        body(splice),
-        linked(far),
-        body(w.net ?? w.func),
-        colorCell(w.color),
-        body(w.section),
-        body(noteOf(w.from, w.to)),
-      ]);
-    }
+    const found = at.rows(splice);
+    if (!found.length) found.push(at.heads.map(() => body("")));
+    rows.push(...found.map((row) => [body(splice), ...row]));
   }
   return { name, rows, widths: widthsOf(rows), frozen: 1, filter: true };
+}
+
+/** The wires that end at something with no pins to list them by: a splice, or a connector with no table. */
+function wiresAt(
+  doc: HarnessDoc,
+  t: Translate,
+  linked: (text: string) => Cell,
+): { heads: Cell[]; rows: (name: string) => Cell[][] } {
+  const wires = wireRowsWithLength(doc);
+  const noteOf = wireNotes(doc);
+  const heads = [
+    t("book.wireTo"),
+    t("table.head.net"),
+    t("table.head.color"),
+    wireListHeadings(t, doc.wireUnit)[5]!,
+    t("table.head.notes"),
+  ].map(heading);
+  const rows = (name: string): Cell[][] => {
+    const here = (end: string): boolean => endpointConnector(end) === name;
+    return [
+      ...wires
+        .filter((w) => here(w.from) || here(w.to))
+        .map((w) => [
+          linked(here(w.from) ? w.to : w.from),
+          body(w.net ?? w.func),
+          colorCell(w.color),
+          body(w.section),
+          body(noteOf(w.from, w.to)),
+        ]),
+      // the drain of a shield is no wire of the list, and is crimped in with the rest
+      ...(doc.cables ?? []).flatMap((cable) =>
+        (cable.shielded ? (cable.grounds ?? []) : [])
+          .filter((ground) => here(ground.to))
+          .map((ground) => [
+            linked(ground.end),
+            body(t("book.drain", { name: cable.name })),
+            body(""),
+            body(""),
+            body(""),
+          ]),
+      ),
+    ];
+  };
+  return { heads, rows };
 }
 
 /** Clear rows under a picture, and how tall a row is, in pixels. */
@@ -256,6 +308,7 @@ function connectorSheet(
   back: string,
   byName: ReadonlyMap<string, string>,
   face: DrawnPicture | undefined,
+  at: ReturnType<typeof wiresAt>,
 ): Sheet {
   const type = typeOf(table);
   const rows: (Cell | undefined)[][] = [
@@ -266,10 +319,17 @@ function connectorSheet(
     rows.push([{ value: t("connector.type"), style: LABEL }, { value: typeLabel(type, t) }]);
     rows.push([{ value: t("meta.partNumber"), style: LABEL }, { value: type.part }]);
   }
+  if (table?.housing) rows.push([{ value: t("book.housing"), style: LABEL }, { value: table.housing }]);
   rows.push([]);
   if (!table) {
-    rows.push([{ value: t("book.noTable") }]);
-    return { name: sheet, rows, widths: [16, 30] };
+    rows.push([{ value: t("book.noTable") }], []);
+    const found = at.rows(name);
+    const list = found.length ? [at.heads, ...found] : [];
+    return {
+      name: sheet,
+      rows: [...rows, ...list],
+      widths: widthsOf([[{ value: "" }], ...list]).map((w) => Math.max(w, 16)),
+    };
   }
 
   const pictures: Picture[] = [];
