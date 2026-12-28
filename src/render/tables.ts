@@ -26,7 +26,7 @@ function colorColumn(t: Table): number | undefined {
 }
 
 /** What a cell shows after what is written in it: where the wire comes out past the splice it goes to. */
-function beyondText(t: Table, row: number, col: number, cols: TableColumns): string {
+export function beyondText(t: Table, row: number, col: number, cols: TableColumns): string {
   const beyond = t.beyond?.[row];
   if (!beyond) return "";
   if (col === cols.dest) return ` → ${beyond.to}`;

@@ -332,6 +332,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
       { label: t("topbar.sample"), run: run(app, "doc.sample") },
       { separator: true },
       { header: t("topbar.export") },
+      { label: t("export.xlsx"), run: run(app, "export.xlsx") },
       { label: t("export.svg"), run: run(app, "export.svg") },
       { label: t("export.png"), run: run(app, "export.png") },
       { label: t("export.csv"), run: run(app, "export.csv") },
@@ -339,7 +340,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     ];
     // exporters added by plugins
     for (const exporter of app.exporters) {
-      if (/^export\.(svg|png|csv|print|json)$/.test(exporter.id)) continue;
+      if (/^export\.(svg|png|xlsx|csv|print|json)$/.test(exporter.id)) continue;
       items.push({ label: t(exporter.labelKey), run: () => void exporter.run(app) });
     }
     dropdown(ev.currentTarget as HTMLElement, items);

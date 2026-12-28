@@ -12,7 +12,7 @@
  */
 import { syncDefaults } from "@/core/filldefaults";
 import type { AppContext, RendererApi } from "@/app/context";
-import { isCollapsed } from "@/core/collapse";
+import { expandTable, isCollapsed } from "@/core/collapse";
 import { findNode, findTable, mateOf, moveNode, nodeForTable, segmentPath } from "@/core/doc";
 import { GRID } from "@/core/geometry";
 import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
@@ -150,6 +150,7 @@ function placeOnSheet(
   ref: string,
   anywhere = false,
   alone = false,
+  keepClear: readonly Rect[] = [],
 ): { result: "clear" | "far" } | { result: "moved" | "far"; item: SheetItem; spot: Point } {
   if (kind === "node" && findNode(doc, ref)?.kind !== "connector") return { result: "clear" };
   const items = sheetItems(doc, renderer, snap);
@@ -161,7 +162,7 @@ function placeOnSheet(
   const half = items.find((i) => i.id === mateKey);
   if (half) item = joined(item, half);
   const others = items.filter((i) => i.id !== key && i.id !== mateKey).map((i) => i.rect);
-  if (anywhere) others.push(...bundleRects(doc, renderer));
+  if (anywhere) others.push(...bundleRects(doc, renderer), ...keepClear);
   const spot = freeSpot(item.rect, others, item.options);
   if (spot.x === item.rect.x && spot.y === item.rect.y) return { result: "clear" };
   const far = Math.hypot(spot.x - item.rect.x, spot.y - item.rect.y) > MAX_NUDGE;
@@ -195,17 +196,27 @@ export function settleSheetDrop(
  * left on top of the drawing. A tall one, such as the wire list, may have to
  * go a long way; then the result is "far", for the caller to say so and bring
  * it into view. Called inside the edit that adds it, so adding and moving are
- * one undo step.
+ * one undo step. `keepClear` is anything else it must not cover.
  */
 export function settleNewTable(
   doc: HarnessDoc,
   renderer: RendererApi,
   snap: boolean,
   tableId: string,
+  keepClear: readonly Rect[] = [],
 ): SettleResult {
-  const place = placeOnSheet(doc, renderer, snap, "table", tableId, true);
+  const place = placeOnSheet(doc, renderer, snap, "table", tableId, true, false, keepClear);
   if ("spot" in place) moveSheetObject(doc, place.item, place.spot);
   return place.result;
+}
+
+/** Opens every folded pin table, each at the nearest place where it lies on nothing. */
+export function openTables(doc: HarnessDoc, renderer: RendererApi, snap: boolean): void {
+  for (const table of doc.tables) {
+    if (!isCollapsed(table)) continue;
+    expandTable(doc, table);
+    settleNewTable(doc, renderer, snap, table.id);
+  }
 }
 
 /**
