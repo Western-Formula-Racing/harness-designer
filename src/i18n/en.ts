@@ -736,6 +736,7 @@ export const en = {
   "nets.intro":
     "Pins on one net take its colour everywhere in the drawing. Double-click a cell in the Net column of a table to put a pin on a net.",
   "nets.new": "New net",
+  "nets.search": "Search nets…",
   "nets.newName": "New net, e.g. 24V",
   "nets.name": "Net name",
   "nets.add": "Add",

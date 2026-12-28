@@ -194,6 +194,7 @@ with whatever names and colours you give it.
      pin, selected: Backspace clears it, and typing starts another. `Enter` takes the highlighted net.
    - **Jump to a letter**: with the list in hand, press a letter to go to the first net that starts with it, and again for
      the next. `Tab` goes from the search box to the list and back.
+   - The **Nets** panel has a search box over its cards too, which also keeps the last search.
 3. Choose how the net is joined and press **Connect**. Only the missing wires are added.
 
 | Joined as          | What Connect makes                                                                                                          |
