@@ -110,12 +110,14 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/io/`: mondo esterno
 
-| File           | Contenuto                                                                                          |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `storage.ts`   | Accesso a `localStorage` protetto da `try/catch`: distingue «non disponibile» da «spazio esaurito» |
-| `file.ts`      | Scaricamento e lettura dei file `.json`, nome del file ricavato dal cartiglio                      |
-| `tabs.ts`      | Ascolta l'evento `storage` per accorgersi che lo stesso schema è aperto in un'altra scheda         |
-| `exporters.ts` | Esportazioni di serie: SVG, PNG (dall'SVG, scala 2×), distinta fili CSV, stampa                    |
+| File             | Contenuto                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `storage.ts`     | Accesso a `localStorage` protetto da `try/catch`: distingue «non disponibile» da «spazio esaurito»                     |
+| `file.ts`        | Scaricamento e lettura dei file `.json`, nome del file ricavato dal cartiglio                                          |
+| `tabs.ts`        | Ascolta l'evento `storage` per accorgersi che lo stesso schema è aperto in un'altra scheda                             |
+| `harnessbook.ts` | Il cablaggio come fogli di una cartella Excel: disegno, connettori, distinta fili, giunzioni, un foglio per connettore |
+| `xlsx.ts`        | Scrive il file `.xlsx` (zip di XML) senza dipendenze                                                                   |
+| `exporters.ts`   | Esportazioni di serie: SVG, PNG (dall'SVG, scala 2×), cartella Excel, distinta fili CSV, stampa                        |
 
 ### `src/plugins/`: estensioni
 

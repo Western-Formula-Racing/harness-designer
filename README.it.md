@@ -248,6 +248,17 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   Rimettili dopo.
 - La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
+### Cartella Excel
+
+**File → Cartella Excel** esporta tutto il cablaggio in un solo file `.xlsx`:
+
+- **Disegno**: il cartiglio e un'immagine del disegno com'è sul foglio. Riduci prima le tabelle dei pin per averla più pulita.
+- **Connettori**: ogni connettore con tipo, codice, pin usati e dove va. Clicca un nome per andare al suo foglio.
+- **Distinta fili**, con le note dei due capi, e **Giunzioni**, con i fili che si incontrano in ciascuna.
+- **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
+
+La cartella è una copia: modificarla non cambia il disegno.
+
 ### Disegno in scala
 
 **In scala** nella barra disegna ogni ramo lungo quanto dice la sua misura. La prima volta sceglie una scala che

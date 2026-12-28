@@ -1,5 +1,5 @@
 /**
- * Export (SVG, PNG, CSV) and print.
+ * Export (SVG, PNG, CSV, Excel) and print.
  *
  * The picture of the drawing always comes from `renderer.renderToString()`: a
  * self-contained SVG in a neutral view, so the export does not depend on zoom,
@@ -10,6 +10,13 @@ import { cableLines, wireListHeadings } from "@/core/factories";
 import { wireRowsWithLength } from "@/core/routing";
 import { namesCables, namesNets, wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
+import { bookConnectors, harnessBook } from "@/io/harnessbook";
+import type { DrawnPicture } from "@/io/harnessbook";
+import { writeXlsx } from "@/io/xlsx";
+import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
+import { withPaper } from "@/render/palette";
+import { SVGNS, el } from "@/render/svg";
+import type { Table } from "@/core/types";
 
 /** The PNG comes out at twice the drawing size, so it stays readable zoomed in. */
 const PNG_SCALE = 2;
@@ -33,11 +40,21 @@ export function exportSvgFile(app: AppContext): void {
 /* ---------------- PNG ---------------- */
 
 export async function exportPngFile(app: AppContext): Promise<void> {
-  const svg = withXmlProlog(app.renderer.renderToString());
-  const box = app.renderer.contentBBox();
-  const scale = Math.min(PNG_SCALE, MAX_CANVAS_SIDE / Math.max(box.w, box.h, 1));
-  const width = Math.max(1, Math.round(box.w * scale));
-  const height = Math.max(1, Math.round(box.h * scale));
+  try {
+    const { w, h } = app.renderer.contentBBox();
+    downloadBlob(await svgToPng(app.renderer.renderToString(), w, h), documentFileName(app.doc, "png"));
+    app.toast.show(app.t("toast.exported"));
+  } catch {
+    app.toast.error(app.t("toast.exportFailed"));
+  }
+}
+
+/** An SVG of the given size as a PNG, at `PNG_SCALE` or as near to it as a canvas allows. */
+async function svgToPng(markup: string, w: number, h: number): Promise<Blob> {
+  const svg = withXmlProlog(markup);
+  const scale = Math.min(PNG_SCALE, MAX_CANVAS_SIDE / Math.max(w, h, 1));
+  const width = Math.max(1, Math.round(w * scale));
+  const height = Math.max(1, Math.round(h * scale));
 
   /** Draws the SVG onto a canvas and returns the PNG. */
   const render = async (url: string): Promise<Blob> => {
@@ -63,16 +80,9 @@ export async function exportPngFile(app: AppContext): Promise<void> {
   // question because it is part of the document.
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
-    let blob: Blob;
-    try {
-      blob = await render(url);
-    } catch {
-      blob = await render(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    }
-    downloadBlob(blob, documentFileName(app.doc, "png"));
-    app.toast.show(app.t("toast.exported"));
+    return await render(url);
   } catch {
-    app.toast.error(app.t("toast.exportFailed"));
+    return await render(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -111,6 +121,61 @@ export function exportWireCsv(app: AppContext): void {
   );
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), documentFileName(app.doc, "csv"));
   app.toast.show(app.t("toast.exported"));
+}
+
+/* ---------------- Excel ---------------- */
+
+/** The most room the diagram takes on its sheet, in pixels. It holds more detail than that, for zooming in. */
+const DIAGRAM_W = 1500;
+const DIAGRAM_H = 1000;
+
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+async function drawn(svg: string, w: number, h: number, fit = 1): Promise<DrawnPicture> {
+  const png = new Uint8Array(await (await svgToPng(svg, w, h)).arrayBuffer());
+  return { png, width: w * fit, height: h * fit };
+}
+
+/** The face of a table's connector as a picture of its own, whether or not it is open on the sheet. */
+async function facePicture(app: AppContext, table: Table): Promise<DrawnPicture | undefined> {
+  if (!table.connector?.type) return undefined;
+  const shown: Table = { ...table, connector: { type: table.connector.type, open: true } };
+  const w = pictureWidth(shown, 0);
+  const h = faceHeight(shown, w);
+  if (!w || !h) return undefined;
+  const svg = withPaper(() => {
+    const root = el("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
+    root.setAttribute("xmlns", SVGNS);
+    drawFace(shown, w, 0, app.t, root, { exporting: true });
+    return root.outerHTML;
+  });
+  return drawn(svg, w, h);
+}
+
+/** The whole harness as a workbook: diagram, connectors, wire list, splices and every pin-out. */
+export async function exportXlsxFile(app: AppContext): Promise<void> {
+  const { doc } = app;
+  const connectors = bookConnectors(doc);
+  if (!connectors.length && !doc.segments.length) {
+    app.toast.error(app.t("toast.nothingToExport"));
+    return;
+  }
+  try {
+    const { w, h } = app.renderer.contentBBox();
+    const fit = Math.min(1, DIAGRAM_W / w, DIAGRAM_H / h);
+    const diagram = await drawn(app.renderer.renderToString(), w, h, fit);
+    const faces = new Map<string, DrawnPicture>();
+    for (const { table } of connectors) {
+      const face = table && (await facePicture(app, table));
+      if (face) faces.set(table.id, face);
+    }
+    const bytes = writeXlsx(harnessBook(doc, app.t, { diagram, faces }));
+    downloadBlob(new Blob([bytes], { type: XLSX_TYPE }), documentFileName(doc, "xlsx"));
+    app.toast.show(app.t("toast.exported"));
+  } catch (err) {
+    console.error("[harness] Excel export failed", err);
+    app.toast.error(app.t("toast.exportFailed"));
+  }
 }
 
 /* ---------------- print ---------------- */
@@ -195,6 +260,7 @@ export function builtinExporters(): Exporter[] {
   return [
     { id: "export.svg", labelKey: "export.svg", run: (app) => exportSvgFile(app) },
     { id: "export.png", labelKey: "export.png", run: (app) => exportPngFile(app) },
+    { id: "export.xlsx", labelKey: "export.xlsx", run: (app) => exportXlsxFile(app) },
     { id: "export.csv", labelKey: "export.csv", run: (app) => exportWireCsv(app) },
     { id: "export.print", labelKey: "export.print", run: (app) => printDrawing(app) },
   ];

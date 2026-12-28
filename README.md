@@ -249,6 +249,17 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   them back afterwards.
 - The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
 
+### Excel workbook
+
+**File → Excel workbook** exports the whole harness as one `.xlsx` file:
+
+- **Diagram**: the title block and a picture of the drawing as it is on the sheet. Collapse the pin tables first for a cleaner one.
+- **Connectors**: every connector with its type, part number, pins used and what it goes to. Click a name to go to its sheet.
+- **Wire list**, with the notes of both ends, and **Splices**, with the wires that meet at each.
+- **A sheet for each connector**, with its picture from the wire side and its pin table, wire colours included.
+
+The workbook is a copy: changing it changes nothing in the drawing.
+
 ### Drawing to scale
 
 **To scale** in the bar draws every branch as long as its length says. The first time, it picks a scale that keeps

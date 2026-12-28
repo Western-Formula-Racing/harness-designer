@@ -19,7 +19,7 @@ export const it = {
   "topbar.insert": "Inserisci",
   "topbar.insert.tip": "Inserisci tabelle, note, revisioni, cartiglio",
   "topbar.export": "Esporta",
-  "topbar.export.tip": "Esporta SVG, PNG, CSV o stampa",
+  "topbar.export.tip": "Esporta Excel, SVG, PNG, CSV o stampa",
   "topbar.check": "Verifica",
   "topbar.check.tip": "Controlla la coerenza di tabelle, incroci e riferimenti",
   "topbar.undo.tip": "Annulla (Ctrl+Z)",
@@ -977,4 +977,18 @@ export const it = {
   "collapse.none": "Apri tutte le tabelle dei pin",
   "guide.collapse":
     "Il trattino in fondo al titolo di una tabella dei pin la <b>riduce</b> a un’etichetta col nome sotto il suo connettore. Un clic sull’etichetta la riapre. Clic destro sul vuoto per ridurle o aprirle tutte.",
+  /* ---------------- Excel export ---------------- */
+  "export.xlsx": "Cartella Excel",
+  "cmd.exportXlsx": "Esporta cartella Excel",
+  "toast.nothingToExport": "Nel disegno non c'è ancora nulla da esportare",
+  "book.diagram": "Disegno",
+  "book.connectors": "Connettori",
+  "book.splices": "Giunzioni",
+  "book.connector": "Connettore",
+  "book.splice": "Giunzione",
+  "book.wireTo": "Filo verso",
+  "book.pins": "Pin",
+  "book.used": "Usati",
+  "book.goesTo": "Va a",
+  "book.noTable": "Questo connettore non ha una tabella dei pin",
 } as const;
