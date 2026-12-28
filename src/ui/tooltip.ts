@@ -131,6 +131,8 @@ export function initTooltips(): void {
   document.addEventListener(
     "pointerout",
     (ev) => {
+      // one still waiting to show is about what the pointer has just left
+      window.clearTimeout(timer);
       const target = targetOf(ev);
       if (target && target === anchor) hide();
       else if (!target) hide();
