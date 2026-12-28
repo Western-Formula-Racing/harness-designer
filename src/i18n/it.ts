@@ -1124,7 +1124,7 @@ export const it = {
   "validate.moduleUntyped":
     "{name}: non verificate rispetto a {module}, perché queste reti non hanno un tipo: {nets}",
   "nets.type": "Tipo",
-  "nets.typeAuto": "{type} (dal nome)",
+  "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "Nessun tipo",
   "nets.untyped": "Reti senza tipo: {n} ({list}). I moduli non possono verificarle per tipo.",
   "nets.untypedSignal": "Rendile tutte SIGNAL",

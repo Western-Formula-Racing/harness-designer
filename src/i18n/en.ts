@@ -1111,7 +1111,7 @@ export const en = {
   "module.count.untyped": "{n} with no type",
   "validate.moduleUntyped": "{name}: not checked against {module}, since these nets have no type: {nets}",
   "nets.type": "Type",
-  "nets.typeAuto": "{type} (from its name)",
+  "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "No type",
   "nets.untyped": "Nets with no type: {n} ({list}). Modules cannot check them by type.",
   "nets.untypedSignal": "Make them all SIGNAL",
