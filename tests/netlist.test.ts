@@ -180,7 +180,8 @@ describe("against the harness", () => {
   it("offers the type in the board's name, or else the net spelled the same, while nothing is set", () => {
     const doc = normalizeDoc({ nets: [...nets, { name: "BSPD_OK" }] });
     const use = (board: string) => suggestedUse(doc, { pin: "1", net: "", board });
-    expect(use("CANH")).toEqual({ type: "CAN_H" });
+    expect(use("CANH")).toEqual({ net: "CAN_H" });
+    expect(use("CANL")).toBeUndefined();
     expect(use("HSD8")).toEqual({ type: "PWR_SW" });
     expect(use("BSPD-OK")).toEqual({ net: "BSPD_OK" });
     expect(use("LED")).toBeUndefined();
@@ -235,7 +236,7 @@ describe("pins the board calls alike", () => {
       undefined,
       "SIGNAL",
       "PWR_SW",
-      "CAN_H",
+      undefined,
     ]);
     expect(socket.pins[1]).toMatchObject({ net: "" });
     expect(socket.pins[1]!.type).toBeUndefined();

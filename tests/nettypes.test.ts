@@ -27,9 +27,9 @@ describe("the type a name says", () => {
     ["5V_Signal", "5V_SIGNAL"],
     ["HVBoard_5V_Signal", "5V_SIGNAL"],
     ["RS232_P", "SIGNAL"],
-    ["CAN_H", "CAN_H"],
-    ["CANL", "CAN_L"],
-    ["CAN1_L", "CAN_L"],
+    ["CAN_H", "SIGNAL"],
+    ["CANL", "SIGNAL"],
+    ["CAN1_L", "SIGNAL"],
     ["SafetyLoop_FW_to_CockpitEstop", "SAFETY_LOOP"],
     ["SDCLK", undefined],
     ["BSPD_OK", undefined],
@@ -72,14 +72,14 @@ describe("a pin that takes a type", () => {
   it("takes any net of it, and no other", () => {
     const doc = plugged(
       ["APPS_1_Signal", "24V_CRT", "Sense_GND", "CAN_L"],
-      ["SIGNAL", "PWR_5V", "PWR_SW", "CAN_H"],
+      ["SIGNAL", "PWR_5V", "PWR_SW", "GROUND"],
     );
     expect(verdicts(doc)).toEqual(["match", "different", "different", "different"]);
     const wrong = wrongPins(checkModules(doc)[0]!);
     expect(wrong.map((p) => [p.need, hasText(doc, p)])).toEqual([
       ["PWR_5V", "24V_CRT (PWR_24V)"],
       ["PWR_SW", "Sense_GND (GROUND)"],
-      ["CAN_H", "CAN_L (CAN_L)"],
+      ["GROUND", "CAN_L (SIGNAL)"],
     ]);
   });
 

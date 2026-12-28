@@ -307,8 +307,7 @@ export interface DrawingScale {
 export type NetJoin = "splice" | "separate" | "daisy";
 
 /** What kind of thing a net carries. */
-export type NetType =
-  "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "5V_SIGNAL" | "CAN_H" | "CAN_L" | "SAFETY_LOOP";
+export type NetType = "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "5V_SIGNAL" | "SAFETY_LOOP";
 
 export interface Net {
   name: string;

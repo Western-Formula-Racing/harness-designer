@@ -12,7 +12,7 @@ import { connectorType } from "./connectortypes";
 import { uid } from "./ids";
 import { isPinSet, setPin } from "./modules";
 import { netKey } from "./netgraph";
-import { typeFromName } from "./nettypes";
+import { isCan, typeFromName } from "./nettypes";
 import type { HarnessDoc, Module, ModulePin, ModuleSocket, NetType } from "./types";
 
 export interface BoardPart {
@@ -266,7 +266,8 @@ const sameUse = (a: Suggestion, b: Suggestion): boolean =>
 export function suggestedUse(doc: HarnessDoc, pin: ModulePin): Suggestion | undefined {
   if (isPinSet(pin) || !pin.board) return undefined;
   if (pin.suggest) return { type: pin.suggest };
-  const type = typeFromName(pin.board);
+  // the two wires of a bus are both signals, and which is which is what matters
+  const type = isCan(pin.board) ? undefined : typeFromName(pin.board);
   if (type) return { type };
   const key = bare(pin.board);
   const same = (doc.nets ?? []).filter((net) => bare(net.name) === key);
