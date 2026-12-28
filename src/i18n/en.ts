@@ -1096,7 +1096,7 @@ export const en = {
   "module.board.nothing": "Nothing",
   "module.head.at": "Board pin",
   "module.atOf": "Pin of {ref} that pin {pin} is on",
-  "module.suggested": "{net}?",
+  "module.unconfirmed": "Not confirmed",
   "module.confirm": "Confirm",
   "module.confirmOf": "Set {net} on pin {pin}",
   "module.confirmAll": "Confirm {n} suggestions",

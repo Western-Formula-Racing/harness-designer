@@ -1108,7 +1108,7 @@ export const it = {
   "module.board.nothing": "Niente",
   "module.head.at": "Pin scheda",
   "module.atOf": "Pin di {ref} su cui è il pin {pin}",
-  "module.suggested": "{net}?",
+  "module.unconfirmed": "Da confermare",
   "module.confirm": "Conferma",
   "module.confirmOf": "Metti {net} sul pin {pin}",
   "module.confirmAll": "Conferma {n} suggerimenti",

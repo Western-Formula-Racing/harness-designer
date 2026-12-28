@@ -1323,6 +1323,12 @@ body {
 .module__net.is-empty {
   color: var(--txt-dim);
 }
+.module__net.is-offer {
+  background: none;
+  border-style: dashed;
+  color: var(--txt-dim);
+  font-style: italic;
+}
 .module__pins .is-wrong {
   background: var(--warn-bg);
 }

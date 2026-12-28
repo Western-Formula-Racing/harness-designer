@@ -887,16 +887,21 @@ class ModuleWindow {
 
     const net = document.createElement("button");
     net.type = "button";
-    net.className = "module__net" + (isPinSet(pin) ? "" : " is-empty");
-    const use = pin.type ? t("module.anyOf", { type: pin.type }) : pin.net;
+    // what is only offered is shown where it would be, and looks like it is not settled
+    const offer = suggestedUse(this.app.doc, pin);
+    net.className = "module__net" + (offer ? " is-offer" : isPinSet(pin) ? "" : " is-empty");
+    const { type, net: one } = offer ?? pin;
+    const use = type ? t("module.anyOf", { type }) : one;
     net.textContent = use || t("module.chooseNet");
     net.dataset["key"] = `net:${socket.id}:${pin.pin}`;
-    net.setAttribute("aria-label", t("module.netOf", { pin: pin.pin, net: use || "–" }));
+    net.setAttribute(
+      "aria-label",
+      t("module.netOf", { pin: pin.pin, net: (use || "–") + (offer ? ` (${t("module.unconfirmed")})` : "") }),
+    );
     net.addEventListener("click", () => this.pickNet(socket, pin, net));
 
     const state = document.createElement("td");
     if (wrong) state.append(words("span", "module__warn", "!"));
-    const offer = suggestedUse(this.app.doc, pin);
     if (offer) {
       const name = offer.type ?? offer.net;
       const take = smallButton(t("module.confirm"), () => {
@@ -904,7 +909,7 @@ class ModuleWindow {
         this.focus(net.dataset["key"]!);
       });
       take.setAttribute("aria-label", t("module.confirmOf", { net: name, pin: pin.pin }));
-      state.append(div("module__offer", words("span", "", t("module.suggested", { net: name })), take));
+      state.append(div("module__offer", words("span", "muted", t("module.unconfirmed")), take));
     } else state.append(verdictText(this.app, check));
 
     const cellOf = (child: HTMLElement): HTMLTableCellElement => {
