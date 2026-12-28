@@ -65,6 +65,7 @@ import { anyTable, collapse, expand } from "./collapse";
 import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
+import { branchLengthMm } from "@/core/routing";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
@@ -566,6 +567,14 @@ function segmentItems(app: AppContext, id: string, world: Point): MenuItem[] {
           },
         ),
     },
+    ...(findSegment(app.doc, id)?.est && branchLengthMm(app.doc, findSegment(app.doc, id))
+      ? [
+          {
+            label: t("menu.measured"),
+            run: () => void editDoc(app, (doc) => void delete findSegment(doc, id)?.est, "segment"),
+          },
+        ]
+      : []),
     {
       label: t("menu.covering"),
       run: () =>

@@ -138,10 +138,15 @@ export function initTooltips(): void {
     true,
   );
 
+  let byKeyboard = true;
+  document.addEventListener("keydown", () => (byKeyboard = true), true);
+  document.addEventListener("pointerdown", () => (byKeyboard = false), true);
+
   // keyboard focus deserves the same help as hovering does
   document.addEventListener("focusin", (ev) => {
     const target = targetOf(ev);
-    if (target) show(target);
+    // a panel drawn again gives the focus back after a click, and nobody asked for a tip
+    if (target && byKeyboard) show(target);
   });
   document.addEventListener("focusout", hide);
 

@@ -49,7 +49,8 @@ export function normalizeTotals(raw: unknown, doc: HarnessDoc): WireTotal[] | un
 
 const isEnd = (doc: HarnessDoc, id: string): boolean => {
   const node = findNode(doc, id);
-  return node?.kind === "connector" && node.style !== "splice" && !!node.name.trim();
+  // one a branch was drawn through is a junction for now, and still where wires end
+  return !!node && node.style !== "splice" && !!node.name.trim();
 };
 
 /** Says how long the wires between two connectors are; null takes it off the list. */
@@ -125,9 +126,12 @@ export function syncTotals(doc: HarnessDoc): void {
 
   const runs = runsOf(doc);
   const onRun = new Set(runs.flatMap((r) => r.path));
-  // an estimate stands on a total, and goes when the total does
-  for (const seg of doc.segments) if (seg.est && !onRun.has(seg)) clear(seg);
-  zeroSpliceStubs(doc, onRun);
+  const stubs = spliceStubs(doc, onRun);
+  for (const seg of doc.segments) {
+    // an estimate stands on a total, and goes when the total does
+    if (seg.est && !onRun.has(seg) && !stubs.has(seg)) clear(seg);
+    if (stubs.has(seg) && !seg.len.trim()) write(seg, 0);
+  }
 
   const settled = (r: Run): boolean =>
     addsUp(
@@ -136,6 +140,8 @@ export function syncTotals(doc: HarnessDoc): void {
     );
   if (runs.every(settled)) return;
 
+  // a branch squeezed to nothing by a total since put right gets its drawn length back
+  const squeezed = (s: Segment): boolean => (branchLengthMm(doc, s) ?? 0) <= 2 * MIN;
   const free = [...onRun].filter((s) => s.est || !s.len.trim());
   const ratios = runs
     .map((r) => r.mm / r.path.reduce((sum, s) => sum + drawn(doc, s), 0))
@@ -143,16 +149,25 @@ export function syncTotals(doc: HarnessDoc): void {
   const ratio = ratios[Math.floor(ratios.length / 2)]!;
   // the starting point: what a branch is estimated at now, or how long it looks
   const start = new Map(
-    free.map((s) => [s, Math.max(MIN, branchLengthMm(doc, s) ?? drawn(doc, s) * ratio)] as const),
+    free.map(
+      (s) => [s, Math.max(MIN, squeezed(s) ? drawn(doc, s) * ratio : branchLengthMm(doc, s)!)] as const,
+    ),
   );
   const fixed = (s: Segment): number => branchLengthMm(doc, s) ?? 0;
 
+  // told apart by what the answer rests on, so a drawing left with a contradiction is not worked out at every edit
+  const key = JSON.stringify([doc.totals, doc.segments.map((s) => [s.id, s.a, s.b, s.len, s.est])]);
+  if (key === hopeless) return;
+
   let found = solve(runs, start, fixed);
   if (!found) {
-    // some totals cannot be true together: as many as can be are kept, in order
-    const kept: Run[] = [];
-    found = new Map();
+    // some totals cannot be true together: those that are stay, and of the rest as many as can be, in order
+    const kept = runs.filter(settled);
+    found = new Map(
+      kept.flatMap((r) => r.path).flatMap((s) => (start.has(s) ? [[s, branchLengthMm(doc, s)!]] : [])),
+    );
     for (const run of runs) {
+      if (kept.includes(run)) continue;
       const next = solve([...kept, run], start, fixed);
       if (!next) continue;
       kept.push(run);
@@ -164,89 +179,144 @@ export function syncTotals(doc: HarnessDoc): void {
     if (mm !== undefined) write(seg, mm);
     else clear(seg);
   }
+  if (!runs.every(settled))
+    hopeless = JSON.stringify([doc.totals, doc.segments.map((s) => [s.id, s.a, s.b, s.len, s.est])]);
 }
+
+/** The last drawing whose totals could not all be met, once as many as could be were. */
+let hopeless = "";
+
+/** Forgets where breakouts were estimated or slid to: they are worked out again from the drawing. */
+export function estimateAfresh(doc: HarnessDoc): void {
+  for (const seg of doc.segments) clear(seg);
+}
+
+/** Whether a total has a say in how long a branch is. */
+export const onTotal = (doc: HarnessDoc, seg: Segment): boolean =>
+  runsOf(doc).some((r) => r.path.includes(seg));
 
 function clear(seg: Segment): void {
   if (seg.est) seg.len = "";
   delete seg.est;
 }
 
-/** The stub that shows a splice beside the bundle is no length of wire. */
-function zeroSpliceStubs(doc: HarnessDoc, onRun: ReadonlySet<Segment>): void {
+/**
+ * The stubs that show a splice beside the bundle, which are no length of wire.
+ * Only a splice that wires of two connectors meet at is one: anything else at the
+ * end of a branch may be where the wire really goes, and how far is not known.
+ */
+function spliceStubs(doc: HarnessDoc, onRun: ReadonlySet<Segment>): Set<Segment> {
   const nodes = new Set([...onRun].flatMap((s) => [s.a, s.b]));
-  for (const seg of doc.segments) {
-    if (onRun.has(seg) || seg.len.trim()) continue;
-    for (const [end, other] of [
-      [seg.a, seg.b],
-      [seg.b, seg.a],
-    ] as const) {
-      const node = findNode(doc, end);
-      if (node?.style === "splice" && node.name.trim() && nodeDegree(doc, end) === 1 && nodes.has(other))
-        seg.len = "0 mm";
+  const comeTo = new Map<string, Set<string>>();
+  for (const { table, cols, owner } of cavityTables(doc)) {
+    for (const row of table.rows) {
+      const to = cell(row, cols.dest);
+      comeTo.set(to, (comeTo.get(to) ?? new Set()).add(owner));
     }
   }
+  const isStub = (end: string, other: string): boolean => {
+    const node = findNode(doc, end);
+    if (node?.style !== "splice" || nodeDegree(doc, end) !== 1 || !nodes.has(other)) return false;
+    return (comeTo.get(node.name.trim())?.size ?? 0) > 1;
+  };
+  return new Set(doc.segments.filter((s) => !onRun.has(s) && (isStub(s.a, s.b) || isStub(s.b, s.a))));
 }
 
 /** Good enough that no tape measure could tell. */
 const CLOSE = 0.001;
-const ROUNDS = 4000;
+const ROUNDS = 80;
 
 /**
  * The lengths nearest to the starting ones, in proportion, that make every run
  * add up and leave no branch shorter than `MIN`; null when there are none.
  *
- * Each run has one multiplier, and a branch moves by the sum of those of the
- * runs through it. Setting one so that its run comes out right disturbs the
- * others a little less every time round, until they all do.
+ * Each run has one multiplier, and a branch changes by the sum of those of the
+ * runs through it. The right multipliers are where a convex function is lowest,
+ * which Newton's method finds in a few rounds however the runs overlap. When the
+ * totals contradict each other there is no lowest point, and it never arrives.
  */
 function solve(
   runs: readonly Run[],
   from: ReadonlyMap<Segment, number>,
   fixed: (seg: Segment) => number,
 ): Map<Segment, number> | null {
-  const start = new Map(runs.flatMap((r) => r.path).flatMap((s) => (from.has(s) ? [[s, from.get(s)!]] : [])));
-  const moved = new Map<Segment, number>([...start.keys()].map((s) => [s, 0]));
-  const at = (s: Segment, more = 0): number => Math.max(MIN, start.get(s)! * (1 + moved.get(s)! + more));
-  const parts = runs.map((run) => {
-    const free = run.path.filter((s) => start.has(s));
-    const rest = run.path.filter((s) => !start.has(s)).reduce((sum, s) => sum + fixed(s), 0);
-    return { free, mm: run.mm - rest };
-  });
+  const segs = [...new Set(runs.flatMap((r) => r.path))].filter((s) => from.has(s));
+  const base = segs.map((s) => from.get(s)!);
+  const index = new Map(segs.map((s, i) => [s, i]));
+  const parts = runs.map((run) => ({
+    free: run.path.flatMap((s) => index.get(s) ?? []),
+    mm: run.mm - run.path.reduce((sum, s) => sum + (index.has(s) ? 0 : fixed(s)), 0),
+  }));
   if (parts.some((p) => (p.free.length ? p.mm < p.free.length * MIN - CLOSE : !addsUp(p.mm, 0)))) return null;
-
   const open = parts.filter((p) => p.free.length);
+
+  const shift = (by: readonly number[]): number[] => {
+    const out = segs.map(() => 0);
+    open.forEach((p, r) => p.free.forEach((i) => (out[i]! += by[r]!)));
+    return out;
+  };
+  const lengths = (by: readonly number[]): number[] =>
+    shift(by).map((z, i) => Math.max(MIN, base[i]! * (1 + z)));
+  /** What is lowest where every run adds up: its slope along each multiplier is how far off that run is. */
+  const height = (by: readonly number[]): number =>
+    shift(by).reduce((sum, z, i) => {
+      const g = base[i]!;
+      const floor = MIN / g - 1;
+      return (
+        sum + (z > floor ? g * (z + (z * z) / 2) : g * (floor + (floor * floor) / 2) + MIN * (z - floor))
+      );
+    }, 0) - open.reduce((sum, p, r) => sum + by[r]! * p.mm, 0);
+
+  let by = open.map(() => 0);
   for (let round = 0; round < ROUNDS; round++) {
-    let worst = 0;
-    for (const { free, mm } of open) {
-      const off = free.reduce((sum, s) => sum + at(s), 0) - mm;
-      worst = Math.max(worst, Math.abs(off));
-      if (Math.abs(off) < CLOSE / 10) continue;
-      const by = multiplier(free, at, start, mm);
-      for (const s of free) moved.set(s, moved.get(s)! + by);
+    const now = lengths(by);
+    const off = open.map((p) => p.free.reduce((sum, i) => sum + now[i]!, 0) - p.mm);
+    if (off.every((mm) => Math.abs(mm) < CLOSE)) {
+      return tidy(runs, new Map(segs.map((s, i) => [s, now[i]!])), fixed);
     }
-    if (worst < CLOSE) return tidy(runs, new Map([...start.keys()].map((s) => [s, at(s)])), fixed);
+    const through = open.map((p) => new Set(p.free.filter((i) => now[i]! > MIN)));
+    const slope = through.map((a) =>
+      through.map((b) => [...a].reduce((sum, i) => sum + (b.has(i) ? base[i]! : 0), 0)),
+    );
+    const step = solveLinear(slope, off);
+    const down = step.reduce((sum, d, r) => sum + d * off[r]!, 0);
+    const at = height(by);
+    let part = 1;
+    const moved = (): number[] => by.map((v, r) => v - part * step[r]!);
+    while (part > 1e-12 && height(moved()) > at - 1e-4 * part * down) part /= 2;
+    if (part <= 1e-12) {
+      // too near the bottom for the height to tell, where the full step is the right one
+      part = 1;
+    }
+    by = moved();
   }
   return null;
 }
 
-/** By how much the multiplier of a run has to change for its branches to come to `mm`. */
-function multiplier(
-  free: readonly Segment[],
-  at: (s: Segment, more?: number) => number,
-  start: ReadonlyMap<Segment, number>,
-  mm: number,
-): number {
-  // from where every branch is longer than it need be, Newton comes down without overshooting
-  let by = Math.max(0, ...free.map((s) => (mm - at(s)) / start.get(s)!)) + 1;
-  while (free.some((s) => at(s, by) <= MIN)) by = by * 2 + 1;
-  for (let i = 0; i < 100; i++) {
-    const over = free.reduce((sum, s) => sum + at(s, by), 0) - mm;
-    if (over < CLOSE / 100) break;
-    const slope = free.reduce((sum, s) => sum + (at(s, by) > MIN ? start.get(s)! : 0), 0);
-    if (!slope) break;
-    by -= over / slope;
+/** Solves a symmetric system by elimination, leaning a little to small answers where it has many. */
+function solveLinear(matrix: readonly (readonly number[])[], right: readonly number[]): number[] {
+  const n = right.length;
+  const lean = 1e-9 * Math.max(1, ...matrix.map((row, i) => row[i]!));
+  const rows = matrix.map((row, i) => [...row.map((v, j) => (i === j ? v + lean : v)), right[i]!]);
+  for (let col = 0; col < n; col++) {
+    let best = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(rows[r]![col]!) > Math.abs(rows[best]![col]!)) best = r;
+    [rows[col], rows[best]] = [rows[best]!, rows[col]!];
+    const pivot = rows[col]!;
+    for (let r = col + 1; r < n; r++) {
+      const row = rows[r]!;
+      const times = row[col]! / pivot[col]!;
+      if (times) for (let c = col; c <= n; c++) row[c]! -= times * pivot[c]!;
+    }
   }
-  return by;
+  const out = right.map(() => 0);
+  for (let r = n - 1; r >= 0; r--) {
+    const row = rows[r]!;
+    let sum = row[n]!;
+    for (let c = r + 1; c < n; c++) sum -= row[c]! * out[c]!;
+    out[r] = sum / row[r]!;
+  }
+  return out;
 }
 
 /**
@@ -305,9 +375,12 @@ function reachOf(from: string, beside: ReadonlyMap<string, Segment[]>): Set<stri
  * and when none of the branches concerned was measured.
  */
 function slideOf(doc: HarnessDoc, id: string): { along: Segment; others: Segment[] } | null {
-  const pairs = runsOf(doc)
+  const at = runsOf(doc)
     .map((r) => r.path.filter((s) => s.a === id || s.b === id))
-    .filter((pair) => pair.length === 2);
+    .filter((touching) => touching.length);
+  // where a total ends there is nothing past it to give
+  if (at.some((touching) => touching.length === 1)) return null;
+  const pairs = at;
   const first = pairs[0];
   if (!first) return null;
   const shared = first.filter((s) => pairs.every((pair) => pair.includes(s)));
@@ -318,17 +391,48 @@ function slideOf(doc: HarnessDoc, id: string): { along: Segment; others: Segment
   return [along, ...others].every((s) => s.est) ? { along, others } : null;
 }
 
+/** Whether dragging a breakout can slide it. */
 export const canSlide = (doc: HarnessDoc, id: string): boolean => slideOf(doc, id) !== null;
+
+/** A breakout as it was when it was taken hold of. */
+export interface Hold {
+  /** the branch it slides along */
+  along: string;
+  mm: number;
+  /** how far apart the ends of that branch were drawn */
+  span: number;
+}
+
+const spanOf = (doc: HarnessDoc, seg: Segment, from: Point, to: Point): number =>
+  doc.square && !seg.points?.length
+    ? Math.abs(to.x - from.x) + Math.abs(to.y - from.y)
+    : Math.hypot(to.x - from.x, to.y - from.y);
+
+/** Takes hold of a breakout to slide it; null when it cannot, or the drawing is not to scale. */
+export function holdBreakout(doc: HarnessDoc, id: string): Hold | null {
+  const slide = doc.scale?.on ? slideOf(doc, id) : null;
+  if (!slide) return null;
+  const { along } = slide;
+  const [a, b] = [findNode(doc, along.a)!, findNode(doc, along.b)!];
+  return { along: along.id, mm: branchLengthMm(doc, along)!, span: spanOf(doc, along, a, b) };
+}
 
 /**
  * Slides a breakout to a point, in a drawing to scale: the branch it comes from
- * gets as long as it is now drawn, the ones past it give or take the difference,
- * and no total changes. False when it cannot slide, and nothing is done.
+ * changes by as much as the hand has moved since `hold`, the ones past it give or
+ * take the difference, and no total changes. It goes by the change and not by how
+ * long the branch is drawn, which for a short one is longer than it is. False
+ * when it cannot slide, and nothing is done.
  */
-export function slideBreakout(doc: HarnessDoc, id: string, to: Point): boolean {
-  const slide = doc.scale?.on ? slideOf(doc, id) : null;
+export function slideBreakout(
+  doc: HarnessDoc,
+  id: string,
+  to: Point,
+  hold: Hold | null = holdBreakout(doc, id),
+): boolean {
+  const slide = hold && doc.scale?.on ? slideOf(doc, id) : null;
   const node = findNode(doc, id);
-  if (!slide || !node || !doc.scale) return false;
+  if (!hold || !slide || !node || !doc.scale || slide.along.id !== hold.along) return false;
   const { along, others } = slide;
   const from = findNode(doc, along.a === id ? along.b : along.a)!;
 
@@ -343,13 +447,10 @@ export function slideBreakout(doc: HarnessDoc, id: string, to: Point): boolean {
     const far = Math.max(1, pull.x * u.x + pull.y * u.y);
     spot = { x: from.x + u.x * far, y: from.y + u.y * far };
   }
-  const span = (p: Point): number =>
-    doc.square && !along.points?.length
-      ? Math.abs(p.x - from.x) + Math.abs(p.y - from.y)
-      : Math.hypot(p.x - from.x, p.y - from.y);
   // a branch with bends is longer than from end to end, and stays so in proportion
-  const winding = drawn(doc, along) / Math.max(1, span(node));
-  const mm = (span(spot) * winding * doc.scale.mmPerSquare) / SQUARE;
+  const winding = drawn(doc, along) / Math.max(1, spanOf(doc, along, from, node));
+  const mm =
+    hold.mm + ((spanOf(doc, along, from, spot) - hold.span) * winding * doc.scale.mmPerSquare) / SQUARE;
 
   const now = branchLengthMm(doc, along)!;
   const spare = Math.min(...others.map((s) => branchLengthMm(doc, s)!)) - MIN;
@@ -369,13 +470,24 @@ export function slideBreakout(doc: HarnessDoc, id: string, to: Point): boolean {
 
 const LENGTH_HEAD = /^(cut |wire )?length\b|^(lunghezza|len)\b/i;
 const NOTES_HEAD = /^(notes?|note)$/i;
+/** Written with a comma for the thousands it would be read as a decimal, a thousand times too short. */
+const THOUSANDS = /^\s*\d{1,3}(,\d{3})+(?!\d)/;
+
+/** What a heading such as `Length (cm)` says its bare numbers are in; null when that is not a unit. */
+function headingUnit(heading: string): string | null {
+  const unit =
+    /[([/]\s*([^)\]]*?)\s*[)\]]?\s*$/.exec(heading)?.[1] ??
+    /\s(mm|cm|dm|m|in|ft)$/i.exec(heading.trim())?.[1];
+  if (unit === undefined) return "mm";
+  return parseLengthMm(`1 ${unit}`) === null ? null : unit;
+}
 
 export interface TotalsImport {
   /** totals read, one for each pair of connectors */
   read: number;
   /** pairs whose rows give different lengths, left as they were */
   differ: string[];
-  /** rows with a length whose wire goes to no one connector */
+  /** rows whose length is not clear, or whose wire goes to no one connector */
   loose: number;
 }
 
@@ -386,7 +498,7 @@ export interface TotalsImport {
 export function importTotals(doc: HarnessDoc): TotalsImport {
   const names = namedNodes(doc);
   const info = pinInfo(doc);
-  const pairs = new Map<string, { a: string; b: string; lengths: Set<number>; label: string }>();
+  const pairs = new Map<string, { a: string; b: string; lengths: number[]; label: string }>();
   let loose = 0;
   for (const { table, cols, owner } of cavityTables(doc)) {
     const heads = table.head ?? [];
@@ -394,9 +506,16 @@ export function importTotals(doc: HarnessDoc): TotalsImport {
     const col = ordered.find((i) => i >= 0);
     const own = names.get(owner);
     if (col === undefined || !own) continue;
+    const unit = headingUnit(heads[col] ?? "");
     for (const row of table.rows) {
-      const mm = parseLengthMm(cell(row, col));
-      if (mm === null) continue;
+      const text = cell(row, col);
+      const bare = /^[\d.,]+$/.test(text);
+      const mm = parseLengthMm(bare ? `${text} ${unit ?? "mm"}` : text);
+      if (mm === null && !THOUSANDS.test(text)) continue;
+      if (mm === null || THOUSANDS.test(text) || (bare && unit === null)) {
+        loose++;
+        continue;
+      }
       const ends = info(table, cell(row, cols.cavity)).to;
       const far = ends.length === 1 ? names.get(ends[0]!) : undefined;
       if (!far || far.id === own.id || !isEnd(doc, far.id) || !isEnd(doc, own.id)) {
@@ -408,18 +527,18 @@ export function importTotals(doc: HarnessDoc): TotalsImport {
         // a table gives the lengths of the wires that come to it
         a: far.id,
         b: own.id,
-        lengths: new Set<number>(),
+        lengths: [] as number[],
         label: `${far.name.trim()} – ${own.name.trim()}`,
       };
-      pair.lengths.add(mm);
+      if (!pair.lengths.some((known) => addsUp(known, mm))) pair.lengths.push(mm);
       pairs.set(key, pair);
     }
   }
   const out: TotalsImport = { read: 0, differ: [], loose };
   for (const { a, b, lengths, label } of pairs.values()) {
-    if (lengths.size > 1) out.differ.push(label);
+    if (lengths.length > 1) out.differ.push(label);
     else {
-      setTotal(doc, a, b, [...lengths][0]!);
+      setTotal(doc, a, b, lengths[0]!);
       out.read++;
     }
   }

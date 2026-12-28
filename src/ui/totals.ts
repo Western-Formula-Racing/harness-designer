@@ -5,11 +5,12 @@
 import type { AppContext } from "@/app/context";
 import { findNode } from "@/core/doc";
 import { formatLengthMm, parseLengthMm } from "@/core/length";
-import { importTotals, setTotal, totalState } from "@/core/totals";
+import { addsUp } from "@/core/routing";
+import { estimateAfresh, importTotals, setTotal, totalState } from "@/core/totals";
 import type { TotalsImport } from "@/core/totals";
 import type { WireTotal } from "@/core/types";
 import { iconButton, line, nameField, select, smallButton } from "./controls";
-import { followDocument, openPanel } from "./panel";
+import { followDocument, openPanel, refreshPanel } from "./panel";
 import { editLengths, toggleScale } from "./scale";
 
 const PANEL_ID = "totals";
@@ -45,13 +46,15 @@ function renderTotal(app: AppContext, total: WireTotal): HTMLElement {
   const what = document.createElement("span");
   what.className = "totals__ends";
   what.textContent = `${ends.a} → ${ends.b}`;
-  const text = `${total.mm} mm`;
+  const text = `${Number(total.mm.toFixed(3))} mm`;
   const field = nameField(text, t("totals.length", ends), (value) => {
     const mm = parseLengthMm(value);
     if (mm === null) {
       app.toast.error(t("toast.totalInvalid"));
       return false;
     }
+    // the same length written another way: the field goes back to how it was
+    if (addsUp(mm, total.mm)) return false;
     editLengths(app, (doc) => setTotal(doc, total.a, total.b, mm), "totals");
     return true;
   });
@@ -109,6 +112,8 @@ function render(app: AppContext, body: HTMLElement): void {
     to = "";
     length.value = "";
     editLengths(app, (d) => setTotal(d, a, b, mm), "totals");
+    // one that was there already changes nothing, and the lists still have to be cleared
+    refreshPanel(PANEL_ID);
   };
   length.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") add();
@@ -128,6 +133,13 @@ function render(app: AppContext, body: HTMLElement): void {
   hint.className = "small muted";
   hint.textContent = t(doc.scale?.on ? "totals.slide" : "totals.scaleOff");
   body.append(hint);
+  body.append(
+    line(
+      smallButton(t("totals.afresh"), () => editLengths(app, estimateAfresh, "totals"), {
+        tip: t("totals.afresh.tip"),
+      }),
+    ),
+  );
   if (!doc.scale?.on) body.append(line(smallButton(t("scale.on"), () => toggleScale(app, false))));
 }
 

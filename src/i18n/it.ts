@@ -1004,10 +1004,13 @@ export const it = {
     "Fili la cui misura di taglio dipende da una diramazione stimata: {n}. Nella distinta fili hanno ≈",
   "toast.totalsRead": "Lunghezze lette: {n}.",
   "toast.totalsDiffer": "Righe in disaccordo, lasciate stare: {list}.",
-  "toast.totalsLoose": "Righe il cui filo non porta a un solo connettore: {n}.",
+  "toast.totalsLoose": "Righe saltate, perché la lunghezza o il connettore all'altro capo non è chiaro: {n}.",
   "toast.totalsNone": "Nessuna lunghezza in una colonna Lunghezza o Note delle tabelle dei pin",
   "toast.totalInvalid": "Scrivi una lunghezza, per esempio 600 mm",
   "toast.totalEnds": "Scegli due connettori diversi",
   "guide.totals":
     "<b>Lunghezze</b> nella barra prende la lunghezza dei fili interi e ricava i rami. Con la scala attiva, trascina una diramazione per farla scorrere: le lunghezze dei fili restano uguali.",
+  "menu.measured": "Segna la lunghezza come misurata",
+  "totals.afresh": "Stima di nuovo",
+  "totals.afresh.tip": "Ricava di nuovo le diramazioni dal disegno. I rami misurati restano",
 } as const;

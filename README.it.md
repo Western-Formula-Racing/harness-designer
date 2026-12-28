@@ -257,7 +257,7 @@ Se sai quanto sono lunghi i fili ma non dove si dirama il fascio, scrivi i fili 
    scegli due connettori, scrivi una lunghezza e premi **Aggiungi**. Pieghe e giunzioni sono comprese.
 3. Premi _Disegna in scala_.
 
-- Ogni ramo riceve una lunghezza, e i rami fra due connettori danno sempre la lunghezza che hai scritto.
+- Ogni ramo sul percorso fra due connettori con una lunghezza ne riceve una, e insieme danno quella che hai scritto.
 - **Trascina una diramazione** per farla scorrere lungo il fascio, con la scala attiva. Se la allontani di 60 mm dal primo
   connettore della coppia, il ramo prima guadagna 60 mm e ogni ramo dopo ne perde 60. Si ferma dove un ramo finirebbe.
 - **Trascina un connettore** e il suo ramo ruota. Le pieghe non cambiano le lunghezze.
@@ -266,7 +266,11 @@ Se sai quanto sono lunghi i fili ma non dove si dirama il fascio, scrivi i fili 
   CSV. La verifica li conta.
 - **Hai misurato un ramo?** Scrivici la lunghezza: non è più una stima e gli altri si adattano. Una diramazione accanto a un
   ramo misurato non scorre. Cancella la lunghezza per tornare a una stima.
+  Se la stima era giusta, clic destro sul ramo e _Segna la lunghezza come misurata_.
 - Se le lunghezze non possono essere tutte vere, il pannello e la verifica dicono quale, e i suoi fili restano senza misura.
+- _Stima di nuovo_ dimentica dove hai fatto scorrere le diramazioni e le ricava dal disegno.
+- Un numero senza unità è letto nell'unità della sua intestazione, come `Lunghezza (cm)`, o in millimetri. Le righe non
+  chiare, come `1,200`, sono saltate e contate.
 - _Leggi dalle tabelle_ legge una volta sola. Premilo di nuovo dopo aver cambiato le tabelle.
 
 ### Disegno in scala

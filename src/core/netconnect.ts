@@ -35,6 +35,7 @@ import type { NetGraph, NetPin } from "./netgraph";
 import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
 import { namedNodes } from "./routing";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
+import { onTotal } from "./totals";
 import { columnUnit, sameSize, wireUnitOf } from "./wiresize";
 
 export interface ConnectResult {
@@ -265,6 +266,8 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: st
         split = len;
         segment.len = halfLength(len);
         if (tail) tail.len = halfLength(len);
+        // half way is a guess, and with a total to stand on it can say so
+        for (const half of [segment, tail]) if (half && onTotal(doc, half)) half.est = true;
       }
     }
   }

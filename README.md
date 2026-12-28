@@ -258,7 +258,7 @@ When you know how long the wires are but not where the bundle forks, enter the w
    two connectors, type a length and press **Add**. Bends and splices are part of the length.
 3. Press _Draw to scale_.
 
-- Every branch gets a length, and the branches between two connectors always add up to the length you entered.
+- Every branch on the way between two connectors with a length gets one, and together they add up to it.
 - **Drag a breakout** to slide it along the bundle, with the scale on. Move it 60 mm away from the first connector of the
   pair and the branch before it gains 60 mm, while every branch past it loses 60 mm. It stops where a branch would run out.
 - **Drag a connector** and its branch swings. Bends change no length.
@@ -267,7 +267,11 @@ When you know how long the wires are but not where the bundle forks, enter the w
   them.
 - **Measured a branch?** Type its length on it. It is no longer an estimate, and the rest go round it. A breakout next to
   a measured branch does not slide. Clear the length to go back to an estimate.
+  If the estimate was right, right-click the branch and pick _Mark this length as measured_.
 - If the lengths cannot all be true, the panel and Check say which one, and its wires get no cut length.
+- _Estimate again_ forgets where you slid the breakouts and works them out from the drawing.
+- A number with no unit is read in the unit of its heading, such as `Length (cm)`, or in millimetres. Rows that are not
+  clear, such as `1,200`, are skipped and counted.
 - _Read from the tables_ reads once. Press it again after changing the tables.
 
 ### Drawing to scale

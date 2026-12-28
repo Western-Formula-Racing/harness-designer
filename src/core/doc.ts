@@ -1042,7 +1042,8 @@ export function splitSegment(doc: HarnessDoc, seg: Segment, t: number): HNode | 
   seg.b = mid.id;
   const mm = seg.est ? parseLengthMm(seg.len) : null;
   if (mm !== null) {
-    const near = Number((mm * t).toFixed(mm < 10 ? 3 : 0));
+    // in whole millimetres where both halves have one to show
+    const near = mm < 10 ? Number((mm * t).toFixed(3)) : clamp(Math.round(mm * t), 1, mm - 1);
     seg.len = `${near} mm`;
     tail.len = `${Number((mm - near).toFixed(3))} mm`;
     tail.est = true;
@@ -1143,6 +1144,10 @@ export function mergeNodes(doc: HarnessDoc, ids: readonly string[], intoId: stri
   doc.nodes = doc.nodes.filter((n) => !gone.has(n.id));
   normalizeConnectors(doc);
   normalizeMates(doc);
+  // two connectors made one leave a total to itself, or two for the same pair
+  const totals = normalizeTotals(doc.totals, doc);
+  if (totals) doc.totals = totals;
+  else delete doc.totals;
   return gone.size;
 }
 

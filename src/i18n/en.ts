@@ -993,10 +993,13 @@ export const en = {
     "Wires whose cut length depends on an estimated breakout: {n}. They have ≈ in the wire list",
   "toast.totalsRead": "Lengths read: {n}.",
   "toast.totalsDiffer": "Rows disagree, so left alone: {list}.",
-  "toast.totalsLoose": "Rows whose wire does not lead to one connector: {n}.",
+  "toast.totalsLoose": "Rows skipped, because the length or the connector at the far end is not clear: {n}.",
   "toast.totalsNone": "No lengths in a Length or Notes column of the pin tables",
   "toast.totalInvalid": "Type a length, for example 600 mm",
   "toast.totalEnds": "Pick two different connectors",
   "guide.totals":
     "<b>Lengths</b> in the bar takes the length of whole wires and works out the branches. With the scale on, drag a breakout to slide it: the wire lengths stay the same.",
+  "menu.measured": "Mark this length as measured",
+  "totals.afresh": "Estimate again",
+  "totals.afresh.tip": "Works the breakouts out again from the drawing. Measured branches stay",
 } as const;

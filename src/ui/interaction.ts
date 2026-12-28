@@ -24,7 +24,8 @@ import {
 } from "@/core/doc";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
 import { swingNode } from "@/core/scale";
-import { slideBreakout } from "@/core/totals";
+import { holdBreakout, slideBreakout } from "@/core/totals";
+import type { Hold } from "@/core/totals";
 import type { Store } from "@/core/store";
 import type { Facing } from "@/core/doc";
 import type { EntityType, Point, Selection } from "@/core/types";
@@ -64,6 +65,8 @@ interface DragState {
   sy: number;
   /** true once the continuous edit has been started on the store */
   live: boolean;
+  /** a breakout that slides, as it was before the drag */
+  hold?: Hold | null;
 }
 
 interface PanState {
@@ -400,6 +403,7 @@ export function attachInteraction(opts: {
       }
       store.beginLive();
       state.live = true;
+      if (state.kind === "node") state.hold = holdBreakout(store.doc, state.id);
     }
     store.live((doc) => {
       if (state.kind === "node") {
@@ -410,7 +414,7 @@ export function attachInteraction(opts: {
         // a mated pair is dragged as one, and with Shift each half by itself
         const spot = { x: snap(to.x), y: snap(to.y) };
         // a breakout whose place was estimated slides instead, and every total stays
-        if (slideBreakout(doc, n.id, to)) return;
+        if (state.hold && slideBreakout(doc, n.id, to, state.hold)) return;
         if (doc.scale?.on) swingNode(doc, n.id, to, ev.shiftKey);
         else if (ev.shiftKey) Object.assign(n, spot);
         else moveNode(doc, n.id, spot);

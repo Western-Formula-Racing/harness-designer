@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addBend,
+  connectNodes,
   deleteEntity,
   findNode,
   findSegment,
@@ -10,16 +11,27 @@ import {
   splitSegment,
   writeLength,
 } from "@/core/doc";
+import { connectNet } from "@/core/netconnect";
 import { cableLines, wireListHeadings } from "@/core/factories";
 import { branchLengthMm, findPath, pathLengthMm, routeWires, wireRowsWithLength } from "@/core/routing";
 import { scaleState } from "@/core/scale";
 import { syncDerived } from "@/core/settle";
 import { Store } from "@/core/store";
-import { canSlide, importTotals, setTotal, slideBreakout, totalState } from "@/core/totals";
+import {
+  canSlide,
+  estimateAfresh,
+  holdBreakout,
+  importTotals,
+  setTotal,
+  slideBreakout,
+  totalState,
+} from "@/core/totals";
 import { validateDoc } from "@/core/validate";
 import { wireListRows } from "@/core/wirelist";
 import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
+
+import { star } from "./nethelpers";
 
 const HEAD = ["Cavity", "Net", "Colour", "AWG", "To", "PIN", "Notes"];
 const node = (id: string, x: number, y: number, name = "", style = "plug"): object => ({
@@ -312,6 +324,210 @@ describe("wire totals", () => {
       writeLength(doc.segments[0]!, "100 m");
       syncDerived(doc);
       expect(doc.totals!.every((x) => totalState(doc, x) === "conflict")).toBe(true);
+    }
+  });
+});
+
+describe("wire totals at the edges", () => {
+  const headed = (heading: string, value: string): ReturnType<typeof importTotals> & { mm?: number } => {
+    const doc = trunk({}, false);
+    const a = doc.tables.find((x) => x.title === "A")!;
+    a.head![6] = heading;
+    a.rows[0]![6] = value;
+    const read = importTotals(doc);
+    const mm = doc.totals?.[0]?.mm;
+    return mm === undefined ? read : { ...read, mm };
+  };
+
+  it("reads bare numbers in the unit of the heading, and skips what is not clear", () => {
+    expect(headed("Length (cm)", "65").mm).toBe(650);
+    expect(headed("Length [in]", "10").mm).toBe(254);
+    expect(headed("Length mm", "65").mm).toBe(65);
+    expect(headed("Length (cm)", "65 mm").mm).toBe(65);
+    expect(headed("Length (m)", "1,5").mm).toBe(1500);
+    expect(headed("Length (approx)", "65")).toEqual({ read: 0, differ: [], loose: 1 });
+    expect(headed("Notes", "1,200 mm")).toEqual({ read: 0, differ: [], loose: 1 });
+    expect(headed("Notes", "1,200")).toEqual({ read: 0, differ: [], loose: 1 });
+    expect(headed("Notes", "keep dry")).toEqual({ read: 0, differ: [], loose: 0 });
+  });
+
+  it("takes one length in two units as one", () => {
+    const doc = trunk();
+    const c = doc.tables.find((x) => x.title === "C")!;
+    c.rows[0]![6] = "18 in";
+    c.rows[1]![6] = "1.5 ft";
+    expect(importTotals(doc)).toEqual({ read: 3, differ: [], loose: 0 });
+  });
+
+  it("never gives a branch to a splice at the end of a wire a length of nothing", () => {
+    const store = loaded();
+    store.edit((d) => {
+      findNode(d, "A")!.style = "splice";
+    });
+    expect(findSegment(store.doc, "1A")!.len).toBe("");
+    expect(store.doc.totals!.map((x) => x.b)).toEqual(["B", "C"]);
+  });
+
+  it("marks wires to a splice as estimates even when the trunk is measured, and drops the stub with the totals", () => {
+    const store = loaded();
+    expect(findSegment(store.doc, "2S")!.est).toBe(true);
+    store.edit((d) => void delete d.totals);
+    expect(findSegment(store.doc, "2S")!.len).toBe("");
+  });
+
+  it("keeps a total when a branch is drawn on from its connector, and does not slide it", () => {
+    const store = loaded(on);
+    store.edit((d) => {
+      d.nodes.push(node("D", 400, -300, "D") as never);
+      connectNodes(d, "A", "D");
+    });
+    expect(findNode(store.doc, "A")!.kind).toBe("junction");
+    whole(store.doc);
+    expect(routeWires(store.doc).find((r) => r.wire.to === "A.1")!.lengthMm).toBe(450);
+    expect(canSlide(store.doc, "A")).toBe(false);
+  });
+
+  it("leaves no total to itself and none twice when connectors are merged", () => {
+    const store = loaded();
+    store.edit((d) => void mergeNodes(d, ["A", "ECU"], "ECU"));
+    expect(store.doc.totals!.map((x) => x.b)).toEqual(["B", "C"]);
+    store.edit((d) => void mergeNodes(d, ["B", "C"], "C"));
+    expect(store.doc.totals).toHaveLength(1);
+  });
+
+  it("does not move a breakout that is only touched, however short its branch is drawn", () => {
+    for (const mmPerSquare of [5, 20, 200, 2000]) {
+      const store = loaded({ scale: { on: true, mmPerSquare } });
+      const was = lens(store.doc);
+      const at = findNode(store.doc, "j1")!;
+      const hold = holdBreakout(store.doc, "j1")!;
+      const to = { x: at.x, y: at.y };
+      store.beginLive();
+      for (let i = 0; i < 30; i++) store.live((d) => void slideBreakout(d, "j1", to, hold), "move");
+      store.endLive("moved");
+      expect(lens(store.doc)).toEqual(was);
+    }
+  });
+
+  it("follows the hand and not the number of steps it took", () => {
+    const run = (steps: number): Record<string, number | null> => {
+      const store = loaded({ scale: { on: true, mmPerSquare: 100 } });
+      const at = { ...findNode(store.doc, "j1")! };
+      const hold = holdBreakout(store.doc, "j1")!;
+      store.beginLive();
+      for (let i = 1; i <= steps; i++)
+        store.live((d) => void slideBreakout(d, "j1", { x: at.x, y: at.y - (8 * i) / steps }, hold), "move");
+      store.endLive("moved");
+      whole(store.doc);
+      return lens(store.doc);
+    };
+    expect(run(40)).toEqual(run(1));
+  });
+
+  it("splits a short estimate into two that both have a length", () => {
+    const store = loaded();
+    store.edit((d) => {
+      writeLength(findSegment(d, "1A")!, "440 mm");
+    });
+    expect(findSegment(store.doc, "e1")).toMatchObject({ len: "10 mm", est: true });
+    splitSegment(store.doc, findSegment(store.doc, "e1")!, 0.95);
+    expect(store.doc.segments.every((s) => branchLengthMm(store.doc, s) !== null)).toBe(true);
+    whole(store.doc);
+  });
+
+  it("recovers when a mistyped total is put right", () => {
+    const store = loaded(on);
+    store.edit((d) => setTotal(d, "ECU", "A", 45));
+    store.edit((d) => setTotal(d, "ECU", "A", 450));
+    whole(store.doc);
+    store.edit(estimateAfresh);
+    whole(store.doc);
+    expect(store.doc.segments.every((s) => s.id === "2S" || branchLengthMm(store.doc, s)! > 5)).toBe(true);
+  });
+
+  it("marks the halves of a measured branch as estimates when a splice goes in the middle", () => {
+    const row = { cav: "1", net: "V" };
+    const doc = star(
+      { A: [row, { ...row, cav: "2" }], B: [row, { ...row, cav: "2" }] },
+      {
+        nets: [{ name: "V", color: "red", join: "splice" }],
+      },
+    );
+    doc.nodes = doc.nodes.filter((n) => n.id !== "J");
+    doc.segments = [{ id: "AB", a: "nA", b: "nB", len: "601 mm", refs: "" }];
+    setTotal(doc, "nA", "nB", 601);
+    connectNet(doc, "V");
+    syncDerived(doc);
+    const rows = wireRowsWithLength(doc);
+    expect(rows).toHaveLength(4);
+    expect(rows.every((r) => r.estimated && r.lengthMm! > 0)).toBe(true);
+  });
+
+  it("stays quick and still with totals that contradict each other", () => {
+    const names = Array.from({ length: 20 }, (_, i) => i);
+    const spokes = (hub: string): object[] =>
+      names.map((i) => ({ id: `${hub}${i}`, a: hub, b: `${hub}n${i}` }));
+    const doc = normalizeDoc({
+      nodes: ["p", "q"].flatMap((hub, h) => [
+        node(hub, h * 400, 0),
+        ...names.map((i) => node(`${hub}n${i}`, h * 400 + 10 * i, 300, `${hub}${i}`)),
+      ]),
+      segments: [{ id: "pq", a: "p", b: "q" }, ...spokes("p"), ...spokes("q")],
+      totals: names.flatMap((i) => [
+        { a: `pn${i}`, b: `qn${i}`, mm: 500 },
+        { a: `pn${i}`, b: `qn${(i + 1) % 20}`, mm: i ? 500 : 900 },
+      ]),
+    });
+    const text = JSON.stringify(doc);
+    const began = performance.now();
+    for (let i = 0; i < 20; i++) syncDerived(doc);
+    expect(performance.now() - began).toBeLessThan(1000);
+    expect(JSON.stringify(doc)).toBe(text);
+    // and without what was remembered from the last time
+    syncDerived(
+      trunk({
+        totals: [
+          { a: "ECU", b: "A", mm: 2 },
+          { a: "ECU", b: "B", mm: 1 },
+        ],
+      }),
+    );
+    syncDerived(doc);
+    expect(JSON.stringify(doc)).toBe(text);
+    expect(doc.totals!.filter((x) => totalState(doc, x) !== "ok")).toHaveLength(1);
+  });
+
+  it("meets every set of totals that can be true, from several ends and with measured branches", () => {
+    let seed = 11;
+    const rnd = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 150; round++) {
+      const size = 6 + rnd(45);
+      const up = [0];
+      const real = [0];
+      for (let i = 1; i < size; i++) {
+        up[i] = i < 3 ? i - 1 : rnd(i);
+        real[i] = 1 + rnd(rnd(4) ? 400 : 6) + (rnd(5) ? 0 : 0.5);
+      }
+      const way = (i: number): number[] => (i ? [i, ...way(up[i]!)] : []);
+      const degree = up.map((_, i) => up.filter((p, c) => c && p === i).length + (i ? 1 : 0));
+      const ends = degree.flatMap((d, i) => (d === 1 ? [i] : []));
+      const totals = Array.from({ length: ends.length * 2 }, () => {
+        const [a, b] = [ends[rnd(ends.length)]!, ends[rnd(ends.length)]!];
+        const [p, q] = [way(a), way(b)];
+        const path = [...p.filter((x) => !q.includes(x)), ...q.filter((x) => !p.includes(x))];
+        return { a: `n${a}`, b: `n${b}`, mm: path.reduce((sum, x) => sum + real[x]!, 0) };
+      });
+      const doc = normalizeDoc({
+        nodes: up.map((_, i) => node(`n${i}`, rnd(2000), rnd(2000), degree[i] === 1 ? `N${i}` : "")),
+        segments: up.flatMap((p, i) =>
+          i ? [{ id: `s${i}`, a: `n${p}`, b: `n${i}`, len: rnd(6) ? "" : `${real[i]} mm` }] : [],
+        ),
+        totals,
+      });
+      expect((doc.totals ?? []).filter((x) => totalState(doc, x) !== "ok")).toEqual([]);
+      const text = JSON.stringify(doc);
+      syncDerived(doc);
+      expect(JSON.stringify(doc)).toBe(text);
     }
   });
 });
