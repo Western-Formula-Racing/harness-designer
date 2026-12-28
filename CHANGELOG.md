@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Start by double-click.** `start.command` on a Mac and `start.bat` on Windows install what is missing, start the app and
+  open the browser.
 - **Project config.** File → Save project config writes the nets, wire defaults, cables and modules of a drawing to a file
   of their own, with no wiring, and Import reads it into another.
 - **Modules.** Insert → Module puts a box the harness plugs into, such as an ECU, on the sheet, as wide as its connectors.
