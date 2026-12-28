@@ -2,6 +2,8 @@
 # Senza questa regola Git su Windows registrerebbe CRLF e ogni contributo da
 # un altro sistema operativo produrrebbe diff che toccano l'intero file.
 * text=auto eol=lf
+# cmd reads a batch file properly only with its own line endings
+*.bat text eol=crlf
 
 *.png binary
 *.jpg binary
