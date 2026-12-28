@@ -916,6 +916,7 @@ export const en = {
   "connector.half.pins": "pins",
   "connector.wireSide": "Wire side",
   "connector.note.cmc": "The large contacts are columns L and M",
+  "connector.note.ultrafit": "Same colour on both halves",
   "connector.note.powerpole": "Go by colour: the two housings can be joined either way round",
   "connector.noWire": "no wire",
   "connector.noNet": "No net",

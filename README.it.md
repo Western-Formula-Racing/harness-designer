@@ -158,16 +158,17 @@ tabella.
 - Un bordo rosso vuol dire che una riga ha un errore. Anche stampe ed esportazioni mostrano solo la figura, senza la
   piedinatura.
 
-| Connettore         | Tipi                                                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| TE Superseal 1.0   | 26 (3-1437290-7) e 34 (4-1437290-0), i due che si innestano nel connettore da scheda 6437288-3                   |
-| Molex Ultra-Fit    | 16 (172258-3116), che si accoppia con 172298-1116                                                                |
-| Molex CMC          | 48 (64320-1319 e 64320-3319), che si accoppia con 500762-0483                                                    |
-| Deutsch DTM        | 2, 3, 4, 6, 8 e 12, spina e presa; 8 e 12 con chiavi da A a D                                                    |
-| Deutsch HDP20      | Le 19 disposizioni del catalogo, corpi 18 e 24, da 6 a 47 cavità, con contatti femmina o maschio                 |
-| M12                | 5, codifica A, femmina e maschio                                                                                 |
-| D-sub              | DB9, femmina e maschio                                                                                           |
-| Anderson Powerpole | 2, rosso e nero, con le cavità `RED` e `BLK`. I due si uniscono in un verso o nell’altro, quindi conta il colore |
+| Connettore          | Tipi                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| TE Superseal 1.0    | 26 (3-1437290-7) e 34 (4-1437290-0), i due che si innestano nel connettore da scheda 6437288-3                                           |
+| Molex Micro-Fit 3.0 | Due file, da 2 a 24 (43025), e una fila, da 2 a 12 (43645), con le metà maschio 43020 e 43640. I connettori da scheda sono 43045 e 43650 |
+| Molex Ultra-Fit     | Due file, da 4 a 16 (172258), e una fila, da 2 a 8 (172256), con le metà maschio 216945 e 202569                                         |
+| Molex CMC           | 48, nero (64320-3311 e 64320-1311, quello dell'inverter Cascadia CM200DZ) e marrone (64320-1319 e 64320-3319)                            |
+| Deutsch DTM         | 2, 3, 4, 6, 8 e 12, spina e presa; 8 e 12 con chiavi da A a D                                                                            |
+| Deutsch HDP20       | Le 19 disposizioni del catalogo, corpi 18 e 24, da 6 a 47 cavità, con contatti femmina o maschio                                         |
+| M12                 | 5, codifica A, femmina e maschio                                                                                                         |
+| D-sub               | DB9, femmina e maschio                                                                                                                   |
+| Anderson Powerpole  | 2, rosso e nero, con le cavità `RED` e `BLK`. I due si uniscono in un verso o nell’altro, quindi conta il colore                         |
 
 I tipi sono dati in `src/core/connectortypes.ts`: un altro connettore è un’altra voce lì.
 

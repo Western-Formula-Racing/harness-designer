@@ -259,24 +259,162 @@ const supersealTypes: ConnectorType[] = [
 
 /* ============================ Molex ============================ */
 
-/** Drawn from Molex sales drawing 172258: wire side, latch on top. */
-const ultraFit: ConnectorType = {
-  id: "ultrafit-16",
-  name: "Ultra-Fit 16",
-  part: "Molex 172258-3116",
-  also: "↔ 172298-1116",
-  labels: numbered(16),
-  face: {
-    shapes: [
-      shell(roundRect(-4, -7.4, 8, 3.4, 0.5)),
-      body(29.4, 10.1, 0.8),
-      detail("M-2.6,-6.2H2.6"),
-      detail("M-14.7,0H14.7"),
-    ],
-    pins: [...row(span(1, 8), -2.3, 3.5, 1.45), ...row(span(9, 16), 2.3, 3.5, 1.45)],
-    box: box(-14.7, -7.4, 29.4, 12.45),
+/**
+ * Micro-Fit 3.0 and Ultra-Fit: a crimp housing with a latch, its male half for
+ * joining two harnesses, and the headers of a board that take the first. Drawn
+ * with the latch on top.
+ *
+ * The two series are numbered differently, so neither can be worked out from the
+ * other. From the wire side of the housing with sockets, circuit 1 is
+ * - in Micro-Fit, on the right of the row **away** from the latch, with the
+ *   second row starting over it (drawings 43025 and 43645, which show the mating
+ *   side; the row ends are numbered in assembly drawing 214756, which says so);
+ * - in Ultra-Fit, on the left of the row **by** the latch, with the second row
+ *   starting under it (drawings 172258 and 172256, which show both sides).
+ */
+interface Fit {
+  id: string;
+  name: string;
+  /** distance between columns, and between the two rows */
+  pitch: number;
+  rows: number;
+  /** what the body adds to its columns, and how tall it is with one row and with two */
+  end: number;
+  h: readonly [one: number, two: number];
+  r: number;
+  /** width and rise of the latch, and of what it hooks on to on the male half */
+  latch: readonly [number, number];
+  keeper: readonly [number, number];
+  /** the contacts in rows from the latch down, seen from the wire side of the housing with sockets */
+  grid: (columns: number, dual: boolean) => string[];
+  sizes: { one: readonly number[]; two: readonly number[] };
+  parts: (circuits: string, dual: boolean) => { female: string; male: string; headers: string[] };
+  note?: string;
+}
+
+const range = (from: number, to: number, step = 1): number[] =>
+  Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+const reversed = (labels: string): string => labels.split(" ").reverse().join(" ");
+
+const FITS: readonly Fit[] = [
+  {
+    id: "microfit",
+    name: "Micro-Fit 3.0",
+    pitch: 3,
+    rows: 3,
+    end: 0.85,
+    h: [3.86, 6.85],
+    r: 1.25,
+    latch: [3.86, 2.4],
+    keeper: [1.4, 1.4],
+    grid: (c, dual) => (dual ? [reversed(span(c + 1, 2 * c)), reversed(span(1, c))] : [reversed(span(1, c))]),
+    sizes: { one: range(2, 12), two: range(2, 24, 2) },
+    parts: (nn, dual) => {
+      const [female, male, header] = dual ? ["43025", "43020", "43045"] : ["43645", "43640", "43650"];
+      // right angle and upright, each in tin and in the two thicknesses of gold
+      const styles = ["00", dual ? "12" : "15", "01", "02", ...(dual ? ["13", "14"] : ["16", "17"])];
+      return {
+        female: `${female}-${nn}00`,
+        male: `${male}-${nn}01 / ${male}-${nn}00`,
+        headers: styles.map((style) => `${header}-${nn}${style}`),
+      };
+    },
   },
-};
+  {
+    id: "ultrafit",
+    name: "Ultra-Fit",
+    pitch: 3.5,
+    rows: 4.6,
+    end: 1,
+    h: [5.5, 10.1],
+    r: 1.45,
+    latch: [8, 2.4],
+    keeper: [7.8, 1.6],
+    grid: (c, dual) => (dual ? [span(1, c), span(c + 1, 2 * c)] : [span(1, c)]),
+    sizes: { one: range(2, 8), two: range(4, 16, 2) },
+    parts: (nn, dual) => {
+      const [female, male] = dual ? ["172258", "216945"] : ["172256", "202569"];
+      // the first digit is the colour, and which one it is changes from series to series
+      const headers: [string, string][] = dual
+        ? [
+            ["172298", "123478"],
+            ["172299", "12"],
+            ["172316", "34"],
+          ]
+        : [
+            ["172287", "12"],
+            ["172286", "12"],
+            ["172310", "34"],
+          ];
+      return {
+        female: `${female}-31${nn} / ${female}-41${nn}`,
+        male: `${male}-30${nn} / ${male}-40${nn}`,
+        headers: headers.flatMap(([series, colours]) =>
+          ["1", "2", "3"].flatMap((plating) => [...colours].map((c) => `${series}-${c}${plating}${nn}`)),
+        ),
+      };
+    },
+    note: "connector.note.ultrafit",
+  },
+];
+
+/** The parts of a board that are headers of the types below, bare of dashes, with the type that plugs into each. */
+export const BOARD_HEADERS = new Map<string, string>();
+
+const fitTypes: ConnectorType[] = FITS.flatMap((fit) =>
+  [
+    ...fit.sizes.two.map((circuits) => ({ circuits, dual: true })),
+    ...fit.sizes.one.map((circuits) => ({ circuits, dual: false })),
+  ].flatMap(({ circuits, dual }): ConnectorType[] => {
+    const columns = dual ? circuits / 2 : circuits;
+    const w = n(columns * fit.pitch + fit.end);
+    const h = fit.h[dual ? 1 : 0];
+    const parts = fit.parts(String(circuits).padStart(2, "0"), dual);
+    const id = `${fit.id}-${dual ? "" : "1x"}${circuits}`;
+    for (const header of parts.headers) BOARD_HEADERS.set(header.replace("-", ""), id);
+    const sockets = fit
+      .grid(columns, dual)
+      .flatMap((labels, i) => row(labels, dual ? (i - 0.5) * fit.rows : 0, fit.pitch, fit.r));
+    const face = (pins: readonly FacePin[], [lw, rise]: readonly [number, number]): Face => {
+      const top = n(-h / 2 - rise);
+      return {
+        shapes: [
+          // it runs on a little into the body, which is drawn over it
+          shell(roundRect(-lw / 2, top, lw, rise + 1, 0.5)),
+          body(w, h, 0.8),
+          detail(`M${n(-lw * 0.32)},${n(top + rise / 2)}H${n(lw * 0.32)}`),
+          ...(dual ? [detail(`M${n(-w / 2)},0H${n(w / 2)}`)] : []),
+        ],
+        pins,
+        box: box(-Math.max(w, lw) / 2, top, Math.max(w, lw), h + rise),
+      };
+    };
+    const common = {
+      name: `${fit.name} ${dual ? "" : "1x"}${circuits}`,
+      labels: numbered(circuits),
+      ...(fit.note ? { note: fit.note } : {}),
+    };
+    return [
+      {
+        ...common,
+        id,
+        half: "female",
+        part: `Molex ${parts.female}`,
+        also: `↔ ${parts.headers.slice(0, 2).join(" / ")}`,
+        mates: `${id}m`,
+        face: face(sockets, fit.latch),
+      },
+      {
+        ...common,
+        id: `${id}m`,
+        half: "male",
+        part: `Molex ${parts.male}`,
+        mates: id,
+        face: face(mirrored(sockets), fit.keeper),
+      },
+    ];
+  }),
+);
 
 /** Drawn from Molex sales drawing 64320: wire side, the four rows and the two columns of large contacts. */
 const CMC_COLUMNS: readonly (readonly [string, number])[] = [
@@ -304,11 +442,7 @@ const cmcPins: FacePin[] = CMC_ROWS.flatMap((y, r) =>
   })),
 );
 
-const cmc48: ConnectorType = {
-  id: "cmc-48",
-  name: "CMC 48",
-  part: "Molex 64320-1319 / 64320-3319",
-  also: "↔ 500762-0483",
+const cmc = {
   note: "connector.note.cmc",
   // by column, as the cavities are lettered: A1 A2 A3 A4 B1 …
   labels: CMC_COLUMNS.flatMap(([column]) => [1, 2, 3, 4].map((r) => `${column}${r}`)),
@@ -321,7 +455,25 @@ const cmc48: ConnectorType = {
     pins: cmcPins,
     box: box(-394.5, -190, 789, 380),
   },
-};
+} satisfies Partial<ConnectorType>;
+
+/** The colour is the coding: each goes only into the header of its own. */
+const cmcTypes: ConnectorType[] = [
+  {
+    ...cmc,
+    id: "cmc-48",
+    name: "CMC 48 brown",
+    part: "Molex 64320-1319 / 64320-3319",
+    also: "↔ 500762-0483",
+  },
+  {
+    ...cmc,
+    id: "cmc-48-black",
+    name: "CMC 48 black",
+    part: "Molex 64320-3311 / 64320-1311",
+    also: "↔ 560083-4801, Cascadia CM200DZ / CM200DX",
+  },
+];
 
 /* ============================ M12 and D-sub ============================ */
 
@@ -510,8 +662,8 @@ const hdpTypes: ConnectorType[] = Object.entries(HDP20).flatMap(([size, arrangem
 
 const TYPES: readonly ConnectorType[] = [
   ...supersealTypes,
-  ultraFit,
-  cmc48,
+  ...fitTypes,
+  ...cmcTypes,
   ...dtmTypes,
   ...m12Types,
   ...db9Types,

@@ -8,7 +8,7 @@
  * says exactly what is connected, so nothing here is guessed at. What it does
  * not say is a pin with nothing on it: that one is simply not there.
  */
-import { connectorType } from "./connectortypes";
+import { BOARD_HEADERS, connectorType } from "./connectortypes";
 import { uid } from "./ids";
 import { isPinSet, setPin } from "./modules";
 import { netKey } from "./netgraph";
@@ -85,15 +85,26 @@ const KNOWN: readonly { part: string; plugs: readonly Plug[] }[] = [
       { type: "superseal-26", first: 35 },
     ],
   },
-  { part: "1722981116", plugs: [{ type: "ultrafit-16", first: 1 }] },
+  // black, which is what the Cascadia CM200DZ has, and brown
+  { part: "5600834801", plugs: [{ type: "cmc-48-black", first: 1 }] },
+  { part: "5007620481", plugs: [{ type: "cmc-48-black", first: 1 }] },
+  { part: "5007620483", plugs: [{ type: "cmc-48", first: 1 }] },
+  ...[...BOARD_HEADERS].map(([part, type]) => ({ part, plugs: [{ type, first: 1 }] })),
 ];
 
 const bare = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** What goes into a part, going by its part number, wherever the board has it written. */
+/**
+ * What goes into a part, going by its part number, wherever the board has it
+ * written. Cavities with names, such as A1, are only known where the board uses
+ * those names too: how it would count them otherwise is not for us to say.
+ */
 export function knownPlugs(part: BoardPart): readonly Plug[] | undefined {
   const names = [bare(part.comment), bare(part.footprint)];
-  return KNOWN.find((k) => names.some((name) => name.includes(k.part)))?.plugs;
+  const plugs = KNOWN.find((k) => names.some((name) => name.includes(k.part)))?.plugs;
+  const said = ({ type }: Plug): boolean =>
+    (connectorType(type)?.labels ?? []).some((label) => /^\d+$/.test(label) || part.pins.has(label));
+  return plugs?.every(said) ? plugs : undefined;
 }
 
 const CONNECTOR_REF = /^(J|P|X|CN|CON|CONN)\d+[A-Z]?$/i;
