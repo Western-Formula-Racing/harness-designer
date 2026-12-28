@@ -191,6 +191,10 @@ disegno, con i nomi e i colori che gli dai tu.
    colore. La prima rete aggiunge anche una colonna **Rete** a ogni tabella cavità.
 2. Doppio clic su una cella della colonna **Rete** e scegli la rete. Il filo ne prende il colore, e con lui
    tutto ciò a cui il pin è già collegato, attraverso giunzioni e connettori accoppiati.
+   - **Cerca**: scrivi nella casella in cima all'elenco, o premi prima `/`. L'ultima ricerca è ancora lì sul pin dopo,
+     selezionata: Backspace la cancella, e scrivendo se ne inizia un'altra. `Invio` prende la rete evidenziata.
+   - **Vai a una lettera**: con l'elenco attivo, premi una lettera per andare alla prima rete che inizia così, e di nuovo
+     per la successiva. `Tab` passa dalla casella all'elenco e viceversa.
 3. Scegli come unire i pin e premi **Collega**. Vengono aggiunti solo i fili che mancano.
 
 | Uniti con         | Che cosa fa Collega                                                                                                             |

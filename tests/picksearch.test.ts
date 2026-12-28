@@ -64,3 +64,28 @@ describe("searching", () => {
     expect(searchList(items, ".2")).toEqual([items[1]]);
   });
 });
+
+describe("searching the nets of a pin", () => {
+  const nets = [
+    "APPS_1_5V",
+    "APPS_2_5V",
+    "BPS_5V",
+    "BrakeTempSensor_RL_5V",
+    "BrakeTempSensor_RR_5V",
+    "ECU_Rear_24V",
+  ];
+  const find = (query: string): string[] =>
+    searchList(
+      nets.map((name) => ({ name, detail: "" })),
+      query,
+    ).map(({ name }) => name);
+
+  it("takes parts of a name in any order, and the best match first", () => {
+    expect(find("brake rl 5v")[0]).toBe("BrakeTempSensor_RL_5V");
+    expect(find("apps 2")).toEqual(["APPS_2_5V"]);
+    expect(find("24v")).toEqual(["ECU_Rear_24V"]);
+    expect(find("BPS_5V")).toEqual(["BPS_5V"]);
+    expect(find("horn")).toEqual([]);
+    expect(find(" ")).toEqual(nets);
+  });
+});
