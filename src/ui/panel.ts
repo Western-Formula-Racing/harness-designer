@@ -66,6 +66,8 @@ export interface PanelOptions {
    * at the drawing and so must not sit on top of it.
    */
   dock?: "center" | "top-right";
+  /** where on the screen it goes each time it is opened, for a panel about something that is there */
+  at?: { x: number; y: number };
   /**
    * One of the lists kept beside the drawing: opening it closes the others,
    * which would lie exactly under it, unless they have been moved out of the way.
@@ -195,6 +197,7 @@ export function openPanel(options: PanelOptions): void {
     existing.body.replaceChildren();
     options.render(existing.body);
     host.appendChild(existing.root); // in primo piano
+    if (options.at) place(existing.root, options.at.x, options.at.y);
     return;
   }
 
@@ -231,7 +234,7 @@ export function openPanel(options: PanelOptions): void {
 
   // position: the one chosen before, otherwise the centre of the screen, with
   // a small offset if another panel is already sitting there
-  const saved = positions.get(options.id);
+  const saved = options.at ?? positions.get(options.id);
   const box = root.getBoundingClientRect();
   const shift = panels.size > 1 ? (offsetSeed % 4) * 26 : 0;
   offsetSeed++;

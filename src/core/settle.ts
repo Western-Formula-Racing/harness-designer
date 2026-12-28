@@ -7,6 +7,7 @@ import { syncCables } from "./cables";
 import { syncCatalogs } from "./catalog";
 import { syncCollapsed } from "./collapse";
 import { syncDefaults } from "./filldefaults";
+import { syncModules } from "./modules";
 import { syncNets } from "./nets";
 import { syncBeyond } from "./pininfo";
 import { applyScale } from "./scale";
@@ -17,6 +18,8 @@ export function syncDerived(doc: HarnessDoc): void {
   syncNets(doc);
   syncDefaults(doc);
   syncCables(doc);
+  // before the scale, which leaves alone what is plugged in and measures the rest from there
+  syncModules(doc);
   applyScale(doc);
   syncCollapsed(doc);
   syncCatalogs(doc);

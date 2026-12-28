@@ -219,6 +219,42 @@ export interface HarnessDoc {
   scale?: DrawingScale;
   /** Wires bought and cut as one piece. Absent when there are none. */
   cables?: Cable[];
+  /** The boxes the harness plugs into. Absent when there are none. */
+  modules?: Module[];
+}
+
+/** A box the harness plugs into, such as an ECU: what it is, and what each of its pins is for. */
+export interface Module {
+  id: string;
+  /** top left corner of the enclosure */
+  x: number;
+  y: number;
+  name: string;
+  partNumber: string;
+  revision: string;
+  maker: string;
+  notes: string;
+  sockets: ModuleSocket[];
+}
+
+/** One connector of a module. */
+export interface ModuleSocket {
+  id: string;
+  /** what the module calls it, e.g. `J1` */
+  name: string;
+  /** the type of the harness connector that plugs into it, or empty for one that is not in the list */
+  type: string;
+  pins: ModulePin[];
+  /** id of the harness connector plugged into it */
+  node?: string;
+}
+
+export interface ModulePin {
+  pin: string;
+  /** what the board calls it */
+  board?: string;
+  /** the net the pin has to be on, or empty while nobody has said */
+  net: string;
 }
 
 export interface Cable {
@@ -272,7 +308,7 @@ export interface WireDefaults {
 /** Metric cross-section, or American Wire Gauge. */
 export type WireUnit = "mm2" | "awg";
 
-export type EntityType = "node" | "segment" | "inline" | "table";
+export type EntityType = "node" | "segment" | "inline" | "table" | "module";
 
 export interface Selection {
   type: EntityType;

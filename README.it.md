@@ -31,6 +31,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **Colori dei fili**         | I fili multicolore sono resi come sono davvero: il primo colore è il fondo, gli altri sono bande che lo attraversano, inclinate come se ci fossero avvolte                                                                                   |
 | **Vista schema**            | Lo stesso cablaggio letto come circuiti: un riquadro per connettore, un filo per collegamento. Da sola, o accanto al foglio, dove quello che scegli in una vista si accende anche nell'altra                                                 |
 | **Reti**                    | Dai a una rete un nome e un colore una volta sola, e ogni suo pin prende quel colore. Colleghi tutta la rete in un colpo e la evidenzi nelle due viste                                                                                       |
+| **Moduli**                  | Disegna la centralina o ogni altra scatola in cui il cablaggio si innesta, indica la rete di ogni pin e vedi subito quali sono collegati male                                                                                                |
 | **Cavi**                    | Doppini intrecciati, cavi schermati e multipolari: tagliati in un pezzo solo, con il punto in cui lo schermo va a massa                                                                                                                      |
 | **Tabelle cavità**          | Pin-out compilati direttamente sul foglio, legati al loro connettore                                                                                                                                                                         |
 | **Collegamento automatico** | Scrivi una destinazione e la cavità corrispondente all'altro capo si compila da sé, colore e sezione compresi                                                                                                                                |
@@ -217,6 +218,27 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
+
+### Moduli
+
+Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un display, un inverter. Dice quale rete vuole
+ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
+
+1. **Inserisci → Modulo**, dagli un nome e premi **Aggiungi connettore** per ogni connettore del cablaggio che vi si
+   innesta. Uno che non è in elenco è **Un altro connettore…**, con quanti pin vuoi.
+2. Scegli la rete di ogni pin, oppure premi **Incolla elenco pin** e incollalo da Excel: pin e rete, oppure pin, rete della
+   scheda e rete del cablaggio. Una rete che il disegno non ha non viene inventata: va in **Rete scheda**.
+3. Trascina un connettore del cablaggio sulla sua presa e rilascia. Si innesta, e da lì in poi si sposta con il modulo.
+
+- **Un segno giallo sul connettore** vuol dire che un pin è su un'altra rete rispetto a quella che il modulo vuole, o non ha
+  filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
+  lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.
+- **Per staccarlo** trascina via il connettore, o usa il clic destro. Entra solo un connettore del tipo giusto; uno di cui
+  non hai scelto il tipo entra ovunque.
+- **Riempi il connettore dal modulo** mette le reti del modulo sui pin del cablaggio che non ne hanno. Non cambia mai un pin
+  che ne ha già una: quella è una differenza che spetta a te risolvere.
+- **Salva nei miei moduli** tiene il modulo in questo browser, e Inserisci → Modulo lo propone in ogni disegno.
+- Con il disegno **in scala**, il ramo di un connettore innestato non è in scala: il connettore sta dove sta il modulo.
 
 ### Valori predefiniti
 

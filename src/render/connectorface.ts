@@ -12,6 +12,7 @@ import type { PinState } from "@/core/connectorpins";
 import type { ConnectorType, FacePin } from "@/core/connectortypes";
 import type { Table } from "@/core/types";
 import type { Translate } from "@/i18n";
+import { WARN_FILL } from "./modules";
 import { palette } from "./palette";
 import type { TableMarks } from "./tables";
 import type { Attrs } from "./svg";
@@ -71,7 +72,7 @@ export function faceHeight(table: Table, width: number): number {
   return Math.ceil(PAD * 2 + drawn + LINE_H * (type.note ? 2 : 1));
 }
 
-type FaceMarks = Pick<TableMarks, "lit" | "picked" | "exporting" | "info"> & {
+type FaceMarks = Pick<TableMarks, "lit" | "picked" | "exporting" | "info" | "needs"> & {
   /** rows Find matched something in */
   found?: ReadonlySet<number>;
 };
@@ -183,6 +184,10 @@ function drawPin(
 
   if (state?.rows.some((row) => marks.found?.has(row))) {
     el("circle", { cx: x, cy: y, r: r + 3, fill: "none", stroke: palette().foundEdge, "stroke-width": 3 }, g);
+  }
+
+  if (state?.rows.some((row) => marks.needs?.has(row))) {
+    el("circle", { cx: x, cy: y, r: r + 2, fill: "none", stroke: WARN_FILL, "stroke-width": 3 }, g);
   }
 
   const [first, second] = state?.wires ?? [];

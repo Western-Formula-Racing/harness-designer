@@ -31,6 +31,7 @@ every branch it runs through lit along the harness._
 | **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                                             |
 | **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                                |
 | **Nets**                    | Give a net a name and a colour once, and every pin on it takes that colour. Connect a whole net in one press, and light it up in both views                                                                                               |
+| **Modules**                 | Draw the ECU or any other box the harness plugs into, say which net each pin needs, and see at once which pins are wired wrong                                                                                                            |
 | **Cables**                  | Twisted pairs, shielded and multi-core cables: cut as one piece, with where the shield is grounded                                                                                                                                        |
 | **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                                            |
 | **Housings**                | A housing table; a cavity table picks its housing, and the counts keep themselves                                                                                                                                                         |
@@ -218,6 +219,27 @@ with whatever names and colours you give it.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
+
+### Modules
+
+A module is a box the harness plugs into: an ECU, a display, an inverter. It says which net each of its pins needs, and
+the connector you plug into it is checked against that.
+
+1. **Insert → Module**, give it a name and press **Add connector** for each harness connector that plugs into it. One
+   that is not in the list is **Another connector…**, with any number of pins.
+2. Pick the net of each pin, or press **Paste pin list** and paste it from Excel: pin and net, or pin, board net and
+   harness net. A net the drawing does not have is never made up: it goes in **Board net**.
+3. Drag a harness connector onto its socket and let go. It plugs in, and moves with the module from then on.
+
+- **A yellow mark on the connector** means a pin is on another net than the module needs, or is not wired. Click it to see
+  which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is
+  never exported or printed, and **Check** lists the same problems.
+- **Unplug** by dragging the connector away, or from its right-click menu. Only a connector of the right type goes in; one
+  whose type has not been picked goes into any.
+- **Fill connector from module** puts the module's nets on the harness pins that have none. It never changes a pin that
+  has one: that is a difference for you to settle.
+- **Save to my modules** keeps the module in this browser, and Insert → Module then offers it in every drawing.
+- With **To scale** on, the branch of a plugged connector is not drawn to scale: the connector is where the module is.
 
 ### Defaults
 

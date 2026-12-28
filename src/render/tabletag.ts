@@ -18,6 +18,8 @@ export interface TagPlace {
   cable: Point;
   /** how far the body reaches the other way */
   tip: number;
+  /** the body of a connector that is plugged into a module: the tag goes on it */
+  plug?: Rect;
 }
 
 const labelOf = (table: Table, node: HNode | undefined): string =>
@@ -30,7 +32,8 @@ const labelOf = (table: Table, node: HNode | undefined): string =>
 export function tagBox(table: Table, place: TagPlace | null): Rect {
   const w = Math.max(44, textWidth(labelOf(table, place?.node), FONT, true) + PAD * 2 + ARROW);
   if (!place) return { x: table.x, y: table.y, w, h: H };
-  const { node, cable, tip } = place;
+  const { node, cable, tip, plug } = place;
+  if (plug) return { x: plug.x + (plug.w - w) / 2, y: plug.y + (plug.h - H) / 2 + 1, w, h: H };
   const nose = { x: node.x - cable.x * tip, y: node.y - cable.y * tip };
   const x = (node.x + nose.x) / 2 - w / 2;
   if (cable.y > 0.5) return { x, y: nose.y - 6 - H, w, h: H };

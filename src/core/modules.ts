@@ -1,0 +1,454 @@
+/**
+ * Modules: the boxes a harness plugs into, such as an ECU, a display or an
+ * inverter. A module says which net each pin of each of its connectors is for,
+ * and a connector of the harness plugged into it is checked against that.
+ *
+ * The two lists are kept apart on purpose. What the module needs is written on
+ * the module and what is wired is written in the cavity table, and neither is
+ * ever filled in from the other by itself: a list copied from the one it is
+ * compared with would always agree with it.
+ */
+import { connectorType } from "./connectortypes";
+import { cell, findNode, isFreeRow, nodeDegree, tableColumns, tableForNode, unmateConnector } from "./doc";
+import { uid } from "./ids";
+import { netKey, rowNet } from "./netgraph";
+import { addNetColumn, assignNet, findNet } from "./nets";
+import type { HarnessDoc, HNode, Module, ModulePin, ModuleSocket, Point, Rect, Table } from "./types";
+
+/* ============================ reading a file ============================ */
+
+const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+const list = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null) : [];
+
+/** One module as a file, or the browser's own store, has it. Null when it is not one. */
+export function normalizeModule(raw: unknown): Module | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const src = raw as Record<string, unknown>;
+  const at = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const ids = new Set<string>();
+  const sockets = list(src["sockets"]).map((s): ModuleSocket => {
+    let id = str(s["id"]);
+    if (!id || ids.has(id)) id = uid("k");
+    ids.add(id);
+    const type = connectorType(str(s["type"]));
+    const written = new Map<string, ModulePin>();
+    for (const p of list(s["pins"])) {
+      const pin = str(p["pin"]).trim();
+      if (!pin || written.has(pin)) continue;
+      const board = str(p["board"]).trim();
+      written.set(pin, { pin, net: str(p["net"]).trim(), ...(board ? { board } : {}) });
+    }
+    // a pin the type does not have is kept: what somebody wrote is not thrown away for it
+    const labels = new Set([...(type?.labels ?? []), ...written.keys()]);
+    const socket: ModuleSocket = {
+      id,
+      name: str(s["name"]),
+      type: str(s["type"]),
+      pins: [...labels].map((pin) => written.get(pin) ?? { pin, net: "" }),
+    };
+    const node = str(s["node"]);
+    if (node) socket.node = node;
+    return socket;
+  });
+  return {
+    id: str(src["id"]) || uid("m"),
+    x: at(src["x"]),
+    y: at(src["y"]),
+    name: str(src["name"]),
+    partNumber: str(src["partNumber"]),
+    revision: str(src["revision"]),
+    maker: str(src["maker"]),
+    notes: str(src["notes"]),
+    sockets,
+  };
+}
+
+export function normalizeModules(raw: unknown): Module[] | undefined {
+  const seen = new Set<string>();
+  const modules = list(raw).flatMap((m) => {
+    const module = normalizeModule(m);
+    if (!module || seen.has(module.id)) return [];
+    seen.add(module.id);
+    return [module];
+  });
+  return modules.length ? modules : undefined;
+}
+
+/* ============================ making one ============================ */
+
+export const newModule = (name: string): Module => ({
+  id: uid("m"),
+  x: 0,
+  y: 0,
+  name,
+  partNumber: "",
+  revision: "",
+  maker: "",
+  notes: "",
+  sockets: [],
+});
+
+/** The pins of a connector type, or `1` to `count` for one that is not in the list. */
+export const pinsFor = (typeId: string, count: number): ModulePin[] =>
+  (
+    connectorType(typeId)?.labels ??
+    Array.from({ length: Math.max(1, Math.min(200, Math.floor(count))) }, (_, i) => String(i + 1))
+  ).map((pin) => ({ pin, net: "" }));
+
+export function addSocket(module: Module, typeId: string, count = 2): ModuleSocket {
+  const taken = new Set(module.sockets.map((s) => s.name));
+  let n = 1;
+  while (taken.has(`J${n}`)) n++;
+  const socket: ModuleSocket = { id: uid("k"), name: `J${n}`, type: typeId, pins: pinsFor(typeId, count) };
+  module.sockets.push(socket);
+  return socket;
+}
+
+/** A copy that stands on its own: new ids, and nothing plugged into it. */
+export function copyModule(module: Module): Module {
+  const copy = JSON.parse(JSON.stringify(module)) as Module;
+  copy.id = uid("m");
+  for (const socket of copy.sockets) {
+    socket.id = uid("k");
+    delete socket.node;
+  }
+  return copy;
+}
+
+/* ============================ shape ============================ */
+
+const BODY_H = 110;
+/** How far a socket stands out of the enclosure. */
+const SOCKET_H = 10;
+/** How far a plugged connector reaches under its socket. */
+const PLUG_H = 30;
+const GAP = 20;
+const MIN_W = 200;
+/** Everything is a multiple of this, so that a cable leaves a plugged connector on the grid. */
+const STEP = 20;
+const upTo = (v: number): number => Math.ceil(v / STEP) * STEP;
+/** Width of a name on the sheet, estimated: the shape of a module cannot wait for a font to be there. */
+const nameWidth = (name: string): number => name.length * 7.8;
+
+export interface SocketPlace {
+  socket: ModuleSocket;
+  /** the socket itself, on the edge of the enclosure */
+  rect: Rect;
+  /** the body of the connector plugged into it */
+  plug: Rect;
+  /** where the node of that connector is: the point its cable leaves from */
+  spot: Point;
+}
+
+export interface ModuleShape {
+  body: Rect;
+  sockets: SocketPlace[];
+  /** all of it, with room for what is plugged in */
+  box: Rect;
+}
+
+const labelOf = (node: HNode | undefined): string =>
+  node ? [node.name, node.refs].filter(Boolean).join(" ") : "";
+
+/** A module is as wide as its connectors need, each as wide as its pins and its name need. */
+export function moduleShape(doc: HarnessDoc, module: Module): ModuleShape {
+  const widths = module.sockets.map((socket) => {
+    const node = socket.node ? findNode(doc, socket.node) : undefined;
+    return upTo(Math.max(40, Math.min(180, 24 + socket.pins.length * 2.6), nameWidth(labelOf(node)) + 32));
+  });
+  const row = widths.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, widths.length - 1);
+  const w = upTo(Math.max(MIN_W, row + GAP * 2, nameWidth(module.name) * 1.2 + 80));
+  const { x, y } = module;
+  let left = x + (w - row) / 2;
+  const sockets = module.sockets.map((socket, i): SocketPlace => {
+    const width = widths[i]!;
+    const at = left;
+    left += width + GAP;
+    return {
+      socket,
+      rect: { x: at, y: y + BODY_H, w: width, h: SOCKET_H },
+      plug: { x: at + 3, y: y + BODY_H + SOCKET_H - 4, w: width - 6, h: PLUG_H + 4 },
+      spot: { x: at + width / 2, y: y + BODY_H + SOCKET_H + PLUG_H },
+    };
+  });
+  return {
+    body: { x, y, w, h: BODY_H },
+    sockets,
+    box: { x, y, w, h: BODY_H + SOCKET_H + PLUG_H },
+  };
+}
+
+/* ============================ queries ============================ */
+
+export const findModule = (doc: HarnessDoc, id: string): Module | undefined =>
+  doc.modules?.find((m) => m.id === id);
+
+export const findSocket = (doc: HarnessDoc, moduleId: string, socketId: string): ModuleSocket | undefined =>
+  findModule(doc, moduleId)?.sockets.find((s) => s.id === socketId);
+
+export interface Plugged {
+  module: Module;
+  socket: ModuleSocket;
+}
+
+/** The module and the socket a connector is plugged into. */
+export function pluggedInto(doc: HarnessDoc, nodeId: string): Plugged | undefined {
+  for (const module of doc.modules ?? []) {
+    const socket = module.sockets.find((s) => s.node === nodeId);
+    if (socket) return { module, socket };
+  }
+  return undefined;
+}
+
+/** The connector type a harness connector is set to, or nothing. */
+export const typeOfNode = (doc: HarnessDoc, nodeId: string): string =>
+  tableForNode(doc, nodeId)?.connector?.type ?? "";
+
+/** Only the end of a branch plugs in, and not one that is already plugged into another connector. */
+const isPlug = (doc: HarnessDoc, node: HNode | undefined): node is HNode =>
+  !!node &&
+  node.kind === "connector" &&
+  node.style !== "splice" &&
+  !node.mate &&
+  nodeDegree(doc, node.id) <= 1;
+
+export type Fit = "yes" | "type" | "no";
+
+/** Whether a connector goes into a socket: it has to be free, and of the same type where both are known. */
+export function fits(doc: HarnessDoc, nodeId: string, socket: ModuleSocket): Fit {
+  if (!isPlug(doc, findNode(doc, nodeId)) || (socket.node && socket.node !== nodeId)) return "no";
+  const type = typeOfNode(doc, nodeId);
+  return !type || !socket.type || type === socket.type ? "yes" : "type";
+}
+
+/** The free socket a connector held at `at` would go into, with whether it fits. */
+export function socketNear(
+  doc: HarnessDoc,
+  nodeId: string,
+  at: Point,
+): (Plugged & { place: SocketPlace; fit: Exclude<Fit, "no"> }) | undefined {
+  for (const module of doc.modules ?? []) {
+    for (const place of moduleShape(doc, module).sockets) {
+      const { rect, spot, socket } = place;
+      if (Math.abs(at.x - spot.x) > rect.w / 2 + 10 || at.y < rect.y - 30 || at.y > spot.y + 45) continue;
+      const fit = fits(doc, nodeId, socket);
+      if (fit !== "no") return { module, socket, place, fit };
+    }
+  }
+  return undefined;
+}
+
+/* ============================ changes ============================ */
+
+/** Plugs a connector in, taking it out of wherever it was. */
+export function plugIn(doc: HarnessDoc, nodeId: string, moduleId: string, socketId: string): boolean {
+  const socket = findSocket(doc, moduleId, socketId);
+  if (!socket) return false;
+  unmateConnector(doc, nodeId);
+  if (fits(doc, nodeId, socket) !== "yes") return false;
+  for (const m of doc.modules ?? []) for (const s of m.sockets) if (s.node === nodeId) delete s.node;
+  socket.node = nodeId;
+  syncModules(doc);
+  return true;
+}
+
+/** Takes a connector out of the module it is in. With `clear` it moves away, so that it can be seen to be out. */
+export function unplug(doc: HarnessDoc, nodeId: string, clear = false): boolean {
+  const at = pluggedInto(doc, nodeId);
+  if (!at) return false;
+  delete at.socket.node;
+  const node = findNode(doc, nodeId);
+  // it was turned to go in, and out of it the cable decides again
+  if (node) {
+    delete node.facing;
+    if (clear) node.y += 60;
+  }
+  return true;
+}
+
+/** Moves a module and everything plugged into it. */
+export function moveModule(doc: HarnessDoc, id: string, to: Point): void {
+  const module = findModule(doc, id);
+  if (!module) return;
+  const by = { x: to.x - module.x, y: to.y - module.y };
+  module.x = to.x;
+  module.y = to.y;
+  for (const socket of module.sockets) {
+    const node = socket.node ? findNode(doc, socket.node) : undefined;
+    if (!node) continue;
+    node.x += by.x;
+    node.y += by.y;
+  }
+}
+
+export function deleteModule(doc: HarnessDoc, id: string): void {
+  const module = findModule(doc, id);
+  if (!module) return;
+  for (const { node } of [...module.sockets]) if (node) unplug(doc, node);
+  doc.modules = doc.modules!.filter((m) => m.id !== id);
+  if (!doc.modules.length) delete doc.modules;
+}
+
+/**
+ * Lets go of connectors that can no longer be plugged in, and puts the others
+ * where their sockets are. Runs after every edit: a module that gets wider, or
+ * a connector that gets a longer name, moves the sockets.
+ */
+export function syncModules(doc: HarnessDoc): void {
+  if (!doc.modules) return;
+  const used = new Set<string>();
+  for (const module of doc.modules) {
+    for (const socket of module.sockets) {
+      if (!socket.node) continue;
+      if (used.has(socket.node) || !isPlug(doc, findNode(doc, socket.node))) delete socket.node;
+      else used.add(socket.node);
+    }
+    for (const { socket, spot } of moduleShape(doc, module).sockets) {
+      const node = socket.node ? findNode(doc, socket.node) : undefined;
+      if (node) Object.assign(node, spot, { facing: "up" });
+    }
+  }
+  if (!doc.modules.length) delete doc.modules;
+}
+
+/* ============================ the check ============================ */
+
+/**
+ * - `match`: wired, on the net the module needs
+ * - `different`: on another net, or wired and on none
+ * - `missing`: the module needs it and no wire goes to it
+ * - `unset`: wired, and the module does not say what it is for
+ * - `unused`: neither
+ */
+export type PinVerdict = "match" | "different" | "missing" | "unset" | "unused";
+
+export interface PinCheck {
+  pin: string;
+  verdict: PinVerdict;
+  /** the net the module needs there */
+  need: string;
+  /** the nets the harness has there */
+  has: string[];
+  /** its rows in the cavity table */
+  rows: number[];
+}
+
+export interface SocketCheck extends Plugged {
+  node: HNode;
+  table: Table | undefined;
+  pins: PinCheck[];
+  /** the connector is of another type than the socket takes */
+  wrongType: boolean;
+}
+
+/** The pins that are wrong, which are the ones marked on the sheet. */
+export const wrongPins = (check: SocketCheck): PinCheck[] =>
+  check.pins.filter((p) => p.verdict === "different" || p.verdict === "missing");
+
+export const hasProblem = (check: SocketCheck): boolean => check.wrongType || wrongPins(check).length > 0;
+
+/** What is plugged into a socket, pin by pin against what the module needs. Nothing when it is empty. */
+export function checkSocket(doc: HarnessDoc, module: Module, socket: ModuleSocket): SocketCheck | undefined {
+  const node = socket.node ? findNode(doc, socket.node) : undefined;
+  if (!node) return undefined;
+  const table = tableForNode(doc, node.id);
+  const cols = table ? tableColumns(table) : {};
+  const pins = socket.pins.map(({ pin, net }): PinCheck => {
+    const rows: number[] = [];
+    table?.rows.forEach((row, i) => {
+      if (cell(row, cols.cavity) === pin) rows.push(i);
+    });
+    const has = [
+      ...new Map(
+        rows
+          .map((i) => rowNet(table!.rows[i], cols.net))
+          .filter(Boolean)
+          .map((name) => [netKey(name), name]),
+      ).values(),
+    ];
+    const wired = rows.some((i) => !isFreeRow(table!.rows[i]!, cols));
+    const verdict: PinVerdict = !net
+      ? wired || has.length
+        ? "unset"
+        : "unused"
+      : has.some((name) => netKey(name) !== netKey(net)) || (wired && !has.length)
+        ? "different"
+        : wired
+          ? "match"
+          : "missing";
+    return { pin, verdict, need: net, has, rows };
+  });
+  const type = table?.connector?.type ?? "";
+  return { module, socket, node, table, pins, wrongType: !!type && !!socket.type && type !== socket.type };
+}
+
+/** Every connector plugged into a module, checked. */
+export const checkModules = (doc: HarnessDoc): SocketCheck[] =>
+  (doc.modules ?? []).flatMap((module) =>
+    module.sockets.flatMap((socket) => checkSocket(doc, module, socket) ?? []),
+  );
+
+/* ============================ filling in ============================ */
+
+/**
+ * Puts the nets a module needs on the pins of the connector plugged into it that
+ * have none. A pin on another net is left as it is: that is a disagreement, and
+ * for a person to settle. Returns how many pins were given one.
+ */
+export function fillFromModule(
+  doc: HarnessDoc,
+  moduleId: string,
+  socketId: string,
+  netHeading: string,
+): number {
+  const module = findModule(doc, moduleId);
+  const socket = module?.sockets.find((s) => s.id === socketId);
+  const table = module && socket ? checkSocket(doc, module, socket)?.table : undefined;
+  if (!module || !socket || !table) return 0;
+  if (tableColumns(table).net === undefined) addNetColumn(doc, netHeading, table.id);
+  let filled = 0;
+  for (const pin of checkSocket(doc, module, socket)!.pins) {
+    const row = pin.rows[0];
+    if (!pin.need || pin.has.length || row === undefined) continue;
+    assignNet(doc, table.id, row, pin.need);
+    filled++;
+  }
+  return filled;
+}
+
+export interface PinListResult {
+  /** pins that were given something */
+  set: number;
+  /** pins the connector does not have */
+  unknown: string[];
+}
+
+/**
+ * Reads a list of pins into a socket, a line for each: pin and net, or pin, name
+ * on the board and net. With two columns the second is the net when the drawing
+ * has one called that, and the name on the board when it has not, so that no net
+ * is ever made up from a list. Tabs, commas and semicolons all divide.
+ */
+export function applyPinList(doc: HarnessDoc, socket: ModuleSocket, text: string): PinListResult {
+  const byPin = new Map(socket.pins.map((p) => [p.pin.toLowerCase(), p]));
+  const result: PinListResult = { set: 0, unknown: [] };
+  const lines = text.split(/\r?\n/).filter((line) => line.trim());
+  lines.forEach((line, i) => {
+    const cells = line.split(/[\t;,]/).map((c) => c.trim().replace(/^"(.*)"$/, "$1"));
+    const [label = "", second = "", third = ""] = cells;
+    if (!label) return;
+    const pin = byPin.get(label.toLowerCase());
+    if (!pin) {
+      // the first line may well be headings
+      if (i > 0 || /^\d/.test(label)) result.unknown.push(label);
+      return;
+    }
+    const net = findNet(doc, third || second);
+    if (net) pin.net = net.name;
+    const board = third || !net ? second : "";
+    if (board) pin.board = board;
+    if (net || board) result.set++;
+  });
+  return result;
+}

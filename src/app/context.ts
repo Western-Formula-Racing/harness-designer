@@ -6,6 +6,7 @@
  * on a stable type instead of on the other modules. Read this first before
  * adding a feature.
  */
+import type { SocketPlace } from "@/core/modules";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, Issue, Point, Rect, Selection } from "@/core/types";
@@ -13,6 +14,13 @@ import type { Locale, Translate } from "@/i18n";
 import type { FoundMarks } from "@/render/tables";
 
 /* ---------------- drawing ---------------- */
+
+/** A socket of a module with a connector held over it. */
+export interface PlugTarget {
+  place: SocketPlace;
+  /** false when the connector is of another type */
+  fits: boolean;
+}
 
 export interface RendererApi {
   /** node highlighted under the pointer, the snap target */
@@ -33,6 +41,8 @@ export interface RendererApi {
   pin: { table: string; cavity: string } | null;
   /** cells Find matched, marked on the tables; null when nothing is being searched for */
   found: FoundMarks | null;
+  /** the socket the connector being dragged would go into; null when it is near none */
+  plugTarget: PlugTarget | null;
   /** redraw deferred to the next frame: safe to call on every event */
   requestRedraw(): void;
   /** immediate redraw: only when the result has to be read straight away */

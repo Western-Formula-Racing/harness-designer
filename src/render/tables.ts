@@ -9,6 +9,7 @@ import type { Translate } from "@/i18n";
 import { drawFace, faceHeight, pictureWidth, typeLabel } from "./connectorface";
 import type { Attrs } from "./svg";
 import { el, ellipsize, text, textWidth } from "./svg";
+import { WARN_FILL, drawWarning } from "./modules";
 import { palette } from "./palette";
 
 /** Row height and text size of the tables. */
@@ -135,6 +136,8 @@ export interface TableMarks {
   overrides?: ReadonlySet<number>;
   /** rows whose size is not the one of their net */
   otherSizes?: ReadonlySet<number>;
+  /** rows that are not on the net a module needs them on, with that net */
+  needs?: ReadonlyMap<number, string>;
   /** rows on the net that is lit */
   lit?: ReadonlySet<number>;
   /** the cavity that was picked */
@@ -357,6 +360,14 @@ export function drawTable(
     if (inError) {
       el("rect", { x: 0, y, width: W, height: ROW_H, fill: palette().errorFill }, g);
     }
+    const need = nets.needs?.get(rowIndex);
+    if (need !== undefined) {
+      el(
+        "rect",
+        { x: 0, y, width: W, height: ROW_H, fill: WARN_FILL, "fill-opacity": 0.3, "pointer-events": "none" },
+        g,
+      );
+    }
     const picked = !!nets.picked && (row[cavityCol ?? -1] ?? "").trim() === nets.picked;
     if (nets.lit?.has(rowIndex) || picked) {
       const strength = picked ? 0.5 : 0.28;
@@ -425,6 +436,10 @@ export function drawTable(
       }
       x += w;
     }
+    if (need !== undefined) {
+      const right = widths.slice(0, (cavityCol ?? 0) + 1).reduce((sum, w) => sum + w, 0);
+      drawWarning(right - 9, y + ROW_H / 2, 6, g);
+    }
     el("line", { x1: 0, y1: y, x2: W, y2: y, stroke: palette().tableLine, "stroke-width": 0.7 }, g);
     y += ROW_H;
   });
@@ -439,6 +454,7 @@ export function drawTable(
   // edited directly on the sheet. They stay invisible and do not steal the
   // table drag, which still starts from the group.
   for (const hit of cellHits) {
+    const need = nets.needs?.get(hit.r);
     el(
       "rect",
       {
@@ -451,6 +467,7 @@ export function drawTable(
         "data-id": table.id,
         "data-row": hit.r,
         "data-col": hit.c,
+        ...(need === undefined ? {} : { "data-tip": t("module.needs", { net: need }) }),
         style: "cursor:text",
       },
       g,

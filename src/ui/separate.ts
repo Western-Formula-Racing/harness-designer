@@ -15,6 +15,7 @@ import type { AppContext, RendererApi } from "@/app/context";
 import { expandTable, isCollapsed } from "@/core/collapse";
 import { findNode, findTable, mateOf, moveNode, nodeForTable, segmentPath } from "@/core/doc";
 import { GRID } from "@/core/geometry";
+import { moveModule, pluggedInto } from "@/core/modules";
 import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
 import { buildSchematic } from "@/core/schematic";
@@ -45,7 +46,7 @@ export type SettleResult = "clear" | "moved" | "far";
 export const MAX_WIDEN_NUDGE = 100;
 
 /** What kind of object a drop on the sheet was. */
-export type SheetObject = "node" | "table";
+export type SheetObject = "node" | "table" | "module";
 
 interface SheetItem extends Item {
   kind: SheetObject;
@@ -75,7 +76,8 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): Shee
     });
   };
   for (const node of doc.nodes) {
-    if (node.kind === "connector")
+    // plugged into a module, a connector is part of it
+    if (node.kind === "connector" && !pluggedInto(doc, node.id))
       add("node", node.id, node, renderer.entityBBox({ type: "node", id: node.id }));
   }
   for (const table of doc.tables) {
@@ -83,14 +85,20 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): Shee
     if (isCollapsed(table) && nodeForTable(doc, table)) continue;
     add("table", table.id, table, renderer.entityBBox({ type: "table", id: table.id }));
   }
+  for (const module of doc.modules ?? [])
+    add("module", module.id, module, renderer.entityBBox({ type: "module", id: module.id }));
   return items;
 }
 
 /** Puts an object of the sheet where its rectangle's corner has been moved to. */
 function moveSheetObject(doc: HarnessDoc, item: SheetItem, corner: Point): void {
+  const to = { x: corner.x + item.anchor.x, y: corner.y + item.anchor.y };
+  if (item.kind === "module") {
+    moveModule(doc, item.ref, to);
+    return;
+  }
   const target = item.kind === "node" ? findNode(doc, item.ref) : findTable(doc, item.ref);
   if (!target) return;
-  const to = { x: corner.x + item.anchor.x, y: corner.y + item.anchor.y };
   if (item.kind === "node" && item.paired) moveNode(doc, item.ref, to);
   else Object.assign(target, to);
 }
@@ -206,6 +214,18 @@ export function settleNewTable(
   keepClear: readonly Rect[] = [],
 ): SettleResult {
   const place = placeOnSheet(doc, renderer, snap, "table", tableId, true, false, keepClear);
+  if ("spot" in place) moveSheetObject(doc, place.item, place.spot);
+  return place.result;
+}
+
+/** The same for a module that has just been put on the sheet. */
+export function settleNewModule(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  snap: boolean,
+  moduleId: string,
+): SettleResult {
+  const place = placeOnSheet(doc, renderer, snap, "module", moduleId, true);
   if ("spot" in place) moveSheetObject(doc, place.item, place.spot);
   return place.result;
 }
@@ -345,7 +365,10 @@ export function growTable(
   const newlyOn = (rect: Rect): boolean => overlaps(after, rect) && !overlaps(before, rect);
 
   const items = sheetItems(doc, renderer, snap);
-  const fixed = [...items.filter((i) => i.kind === "node").map((i) => i.rect), ...bundleRects(doc, renderer)];
+  const fixed = [
+    ...items.filter((i) => i.kind !== "table").map((i) => i.rect),
+    ...bundleRects(doc, renderer),
+  ];
   const givingWay = fixed.some(newlyOn)
     ? [tableId]
     : items

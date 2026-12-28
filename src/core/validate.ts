@@ -16,6 +16,7 @@ import {
   NOT_CONNECTED_RE,
 } from "./doc";
 import type { CavityTable } from "./doc";
+import { checkModules } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
@@ -741,6 +742,43 @@ const connectorTypes: ValidationRule = {
   },
 };
 
+/** Connectors plugged into a module, against the net it needs on each pin. */
+const modules: ValidationRule = {
+  id: "modules",
+  run({ doc, t }) {
+    return checkModules(doc).flatMap((check): Issue[] => {
+      const names = { name: check.node.name, module: check.module.name };
+      const target = { type: "node", id: check.node.id } as const;
+      const issue = (severity: Issue["severity"], message: string): Issue => ({
+        rule: "modules",
+        severity,
+        message,
+        target,
+      });
+      const missing = check.pins.filter((p) => p.verdict === "missing").map((p) => p.pin);
+      return [
+        ...(check.wrongType ? [issue("error", t("validate.moduleType", names))] : []),
+        ...check.pins
+          .filter((p) => p.verdict === "different")
+          .map(({ pin, need, has }) =>
+            issue(
+              "error",
+              t(has.length ? "validate.modulePin" : "validate.moduleNoNet", {
+                ...names,
+                pin,
+                need,
+                has: has.join(" + "),
+              }),
+            ),
+          ),
+        ...(missing.length
+          ? [issue("warning", t("validate.moduleMissing", { ...names, pins: missing.join(", ") }))]
+          : []),
+      ];
+    });
+  },
+};
+
 export const builtinRules: ValidationRule[] = [
   noteReferences,
   duplicateTables,
@@ -754,6 +792,7 @@ export const builtinRules: ValidationRule[] = [
   jointCavities,
   housings,
   connectorTypes,
+  modules,
   drawingHygiene,
 ];
 

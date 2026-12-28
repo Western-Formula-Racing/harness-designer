@@ -44,6 +44,7 @@ import {
   namesATermination,
 } from "@/core/catalog";
 import { adoptCables } from "@/core/cables";
+import { findModule, pluggedInto, unplug } from "@/core/modules";
 import { adoptNets } from "@/core/nets";
 import { clearRow, connectionCount, deleteConnector, deleteFromSheet } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
@@ -67,6 +68,7 @@ import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
+import { openModule } from "./modules";
 import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
@@ -133,9 +135,20 @@ function itemsForTarget(app: AppContext, target: Selection, world: Point, cell?:
       return findTable(app.doc, target.id)
         ? tableItems(app, target.id, cell?.row, cell?.col)
         : backgroundItems(app, world);
+    case "module":
+      return findModule(app.doc, target.id) ? moduleItems(app, target.id) : backgroundItems(app, world);
     default:
       return backgroundItems(app, world);
   }
+}
+
+function moduleItems(app: AppContext, id: string): MenuItem[] {
+  const t = app.t;
+  return [
+    { label: t("module.open"), run: () => void openModule(app, id) },
+    { separator: true },
+    { label: t("module.delete"), danger: true, run: () => removeEntity(app, "module", id) },
+  ];
 }
 
 /* ============================ schematic ============================ */
@@ -236,6 +249,17 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
       label: t("menu.unmateConnector", { name: joined.name || t("validate.nodeUnnamed") }),
       run: () => editDoc(app, (doc) => void unmateConnector(doc, id), "unmate"),
     });
+  }
+  const plugged = pluggedInto(app.doc, id);
+  if (plugged) {
+    const { module } = plugged;
+    items.push(
+      { label: t("module.openNamed", { name: module.name }), run: () => void openModule(app, module.id) },
+      {
+        label: t("module.unplug", { name: module.name }),
+        run: () => editDoc(app, (doc) => void unplug(doc, id, true), "unplug"),
+      },
+    );
   }
   if (items.length) items.push({ separator: true });
 

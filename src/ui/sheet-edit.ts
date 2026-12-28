@@ -30,6 +30,7 @@ import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
+import { openModule } from "./modules";
 import { assignNetTo, assignNewNet } from "./nets";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
@@ -67,7 +68,11 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
   if (!owner) return null;
   const type = owner.dataset["ent"];
   const id = owner.dataset["id"];
-  if (!id || (type !== "node" && type !== "segment" && type !== "inline" && type !== "table")) return null;
+  if (
+    !id ||
+    (type !== "node" && type !== "segment" && type !== "inline" && type !== "table" && type !== "module")
+  )
+    return null;
 
   const target: EditTarget = { selection: { type, id } };
   const row = owner.dataset["row"];
@@ -118,6 +123,8 @@ export function editOnSheet(app: AppContext, target: EditTarget): boolean {
       return editSegment(app, selection.id);
     case "node":
       return editNode(app, selection.id);
+    case "module":
+      return openModule(app, selection.id);
     default:
       return false;
   }
