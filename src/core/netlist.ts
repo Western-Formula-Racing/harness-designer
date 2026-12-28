@@ -8,7 +8,7 @@
  * says exactly what is connected, so nothing here is guessed at. What it does
  * not say is a pin with nothing on it: that one is simply not there.
  */
-import { connectorType } from "./connectortypes";
+import { BOARD_HEADERS, connectorType } from "./connectortypes";
 import { uid } from "./ids";
 import { isPinSet, setPin } from "./modules";
 import { netKey } from "./netgraph";
@@ -85,7 +85,7 @@ const KNOWN: readonly { part: string; plugs: readonly Plug[] }[] = [
       { type: "superseal-26", first: 35 },
     ],
   },
-  { part: "1722981116", plugs: [{ type: "ultrafit-16", first: 1 }] },
+  ...[...BOARD_HEADERS].map(([part, type]) => ({ part, plugs: [{ type, first: 1 }] })),
 ];
 
 const bare = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, "");

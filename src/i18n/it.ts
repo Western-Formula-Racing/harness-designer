@@ -927,6 +927,7 @@ export const it = {
   "connector.half.pins": "contatti maschio",
   "connector.wireSide": "Lato fili",
   "connector.note.cmc": "I contatti grandi sono le colonne L e M",
+  "connector.note.ultrafit": "Stesso colore per le due metà",
   "connector.note.powerpole": "Conta il colore: i due corpi si uniscono in un verso o nell’altro",
   "connector.noWire": "nessun filo",
   "connector.noNet": "Nessuna rete",

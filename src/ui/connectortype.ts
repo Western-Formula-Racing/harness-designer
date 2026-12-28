@@ -59,7 +59,7 @@ export const pickable = (app: AppContext, type: ConnectorType): Pickable => ({
   detail: [app.t("connector.pins", { n: type.labels.length }), type.part, type.also]
     .filter(Boolean)
     .join(" · "),
-  words: `${type.half ? HALF_WORDS[type.half] : ""} ${type.key ? "key" : ""}`,
+  words: `${type.half ? HALF_WORDS[type.half] : ""} ${type.key ? "key" : ""} ${/ 1x\d/.test(type.name) ? "single row una fila" : ""}`,
 });
 
 /**

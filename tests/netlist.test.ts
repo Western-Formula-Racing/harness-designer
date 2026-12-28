@@ -253,3 +253,38 @@ describe("pins the board calls alike", () => {
     expect(suggestLike(socket, socket.pins[0]!)).toBe(0);
   });
 });
+
+describe("the headers of a board that are known", () => {
+  const plugs = (comment: string, footprint = "") =>
+    knownPlugs({ ref: "J1", footprint, comment, pins: new Map() });
+
+  it("take the housing with the same circuits, by any of their part numbers", () => {
+    for (const [header, type] of [
+      ["43045-0612", "microfit-6"],
+      ["0430451200", "microfit-12"],
+      ["43650-0315", "microfit-1x3"],
+      ["1722981116", "ultrafit-16"],
+      ["172298-3208", "ultrafit-8"],
+      ["172316-3104", "ultrafit-4"],
+      ["172287-1105", "ultrafit-1x5"],
+    ] as const) {
+      expect(plugs(header)).toEqual([{ type, first: 1 }]);
+      expect(plugs("CONN", `MOLEX_${header}`)).toEqual([{ type, first: 1 }]);
+    }
+  });
+
+  it("are not guessed at when the number does not say how many circuits there are", () => {
+    // these are a 2 and a 3 circuit header, whatever their digits say
+    expect(plugs("43045-0310")).toBeUndefined();
+    expect(plugs("43650-1300")).toBeUndefined();
+  });
+
+  it("put every pin of the board on the cavity with its number", () => {
+    const module = newModule("PDM");
+    const pins = new Map(Array.from({ length: 6 }, (_, i) => [String(i + 1), `N${i + 1}`]));
+    const part = { ref: "J3", footprint: "", comment: "43045-0612", pins };
+    const [socket] = addBoardPart(module, part, knownPlugs(part)!);
+    expect(socket).toMatchObject({ type: "microfit-6", name: "J3" });
+    expect(socket!.pins.map((p) => [p.pin, p.board])).toEqual([...pins]);
+  });
+});

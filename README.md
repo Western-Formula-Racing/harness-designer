@@ -157,16 +157,17 @@ table back.
 - Where it goes is the connector's name on the drawing, so name them `ECU` or `LINPOT` to read that.
 - A red edge means a row has an error. Prints and exports show only the picture too, without the pin-out.
 
-| Connector          | Types                                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| TE Superseal 1.0   | 26 (3-1437290-7) and 34 (4-1437290-0), the two that plug into the header 6437288-3                                |
-| Molex Ultra-Fit    | 16 (172258-3116), which mates with 172298-1116                                                                    |
-| Molex CMC          | 48 (64320-1319 and 64320-3319), which mates with 500762-0483                                                      |
-| Deutsch DTM        | 2, 3, 4, 6, 8 and 12, plug and receptacle; 8 and 12 with keys A to D                                              |
-| Deutsch HDP20      | The 19 arrangements of the catalogue, shells 18 and 24, 6 to 47 cavities, with sockets or with pins               |
-| M12                | 5, A-coded, female and male                                                                                       |
-| D-sub              | DB9, female and male                                                                                              |
-| Anderson Powerpole | 2, red and black, whose cavities are `RED` and `BLK`. The two can be joined either way round, so go by the colour |
+| Connector           | Types                                                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| TE Superseal 1.0    | 26 (3-1437290-7) and 34 (4-1437290-0), the two that plug into the header 6437288-3                                               |
+| Molex Micro-Fit 3.0 | Two rows, 2 to 24 (43025), and one row, 2 to 12 (43645), with their male halves 43020 and 43640. The headers are 43045 and 43650 |
+| Molex Ultra-Fit     | Two rows, 4 to 16 (172258), and one row, 2 to 8 (172256), with their male halves 216945 and 202569                               |
+| Molex CMC           | 48, black (64320-3311 and 64320-1311, the one the Cascadia CM200DZ inverter takes) and brown (64320-1319 and 64320-3319)         |
+| Deutsch DTM         | 2, 3, 4, 6, 8 and 12, plug and receptacle; 8 and 12 with keys A to D                                                             |
+| Deutsch HDP20       | The 19 arrangements of the catalogue, shells 18 and 24, 6 to 47 cavities, with sockets or with pins                              |
+| M12                 | 5, A-coded, female and male                                                                                                      |
+| D-sub               | DB9, female and male                                                                                                             |
+| Anderson Powerpole  | 2, red and black, whose cavities are `RED` and `BLK`. The two can be joined either way round, so go by the colour                |
 
 Types are data in `src/core/connectortypes.ts`: another connector is another entry there.
 
