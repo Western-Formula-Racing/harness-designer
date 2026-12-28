@@ -22,7 +22,8 @@ import { wireColorKey } from "./colors";
 import { followingDefaults } from "./filldefaults";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
-import type { HarnessDoc, ModulePin, Net, NetJoin } from "./types";
+import { asNetType, typeFromName } from "./nettypes";
+import type { HarnessDoc, ModulePin, Net, NetJoin, NetType } from "./types";
 
 export { netKey, rowNet } from "./netgraph";
 
@@ -58,6 +59,8 @@ export function normalizeNets(raw: unknown): Net[] | undefined {
     if (order.length) net.order = order;
     const size = text(src["size"]);
     if (size) net.size = size;
+    const type = asNetType(src["type"]);
+    if (type) net.type = type;
     out.push(net);
   }
   return out.length ? out : undefined;
@@ -67,6 +70,12 @@ export function findNet(doc: HarnessDoc, name: string): Net | undefined {
   const key = netKey(name);
   return key ? doc.nets?.find((n) => netKey(n.name) === key) : undefined;
 }
+
+/** The type of a net: the one it was given, or the one its name says. */
+export const netType = (net: Net): NetType | undefined => net.type ?? typeFromName(net.name);
+
+/** The nets whose type neither anybody nor their name has said. */
+export const netsWithoutType = (doc: HarnessDoc): Net[] => (doc.nets ?? []).filter((net) => !netType(net));
 
 /** A colour cell that says something other than the colour of its net. */
 export function isOverride(net: Net | undefined, color: string): boolean {

@@ -269,8 +269,10 @@ export interface ModulePin {
   at?: string;
   /** what the board calls it */
   board?: string;
-  /** the net the pin has to be on, or empty while nobody has said */
+  /** the one net the pin has to be on, or empty when it is not for one in particular */
   net: string;
+  /** the type of net it takes, any of them; not there when it is for one net */
+  type?: NetType;
 }
 
 export interface Cable {
@@ -300,8 +302,14 @@ export interface DrawingScale {
 /** How the pins of a net are wired together: at one splice, each from one pin, or one after the other. */
 export type NetJoin = "splice" | "separate" | "daisy";
 
+/** What kind of thing a net carries. */
+export type NetType =
+  "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "CAN_H" | "CAN_L" | "SAFETY_LOOP";
+
 export interface Net {
   name: string;
+  /** what it carries, where somebody has said; absent, it is what its name says */
+  type?: NetType;
   /** colour as a cell writes it; empty when none has been picked */
   color: string;
   join: NetJoin;

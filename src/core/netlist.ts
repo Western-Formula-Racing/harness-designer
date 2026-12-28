@@ -10,8 +10,10 @@
  */
 import { connectorType } from "./connectortypes";
 import { uid } from "./ids";
-import { findNet, netKey, netsByName } from "./nets";
-import type { HarnessDoc, Module, ModulePin, ModuleSocket, Net } from "./types";
+import { isPinSet, setPin } from "./modules";
+import { netKey } from "./netgraph";
+import { typeFromName } from "./nettypes";
+import type { HarnessDoc, Module, ModulePin, ModuleSocket, NetType } from "./types";
 
 export interface BoardPart {
   /** its reference on the board, e.g. `J1` */
@@ -197,11 +199,10 @@ export interface BoardUpdate {
 }
 
 /**
- * Reads a newer netlist of the same board into the module. The nets of the
- * harness follow the nets of the board: if CANH has moved to another pin, what
- * was set for it moves there. Where one board net has several harness nets on
- * it, as a ground has, nobody can say which goes where, so a pin that changed is
- * left to be set again.
+ * Reads a newer netlist of the same board into the module. What a pin is for
+ * follows the net of the board: if CANH has moved to another pin, what was set
+ * for it moves there. Where the pins of one board net are for different nets
+ * nobody can say which goes where, so a pin that changed is left to be set again.
  */
 export function updateBoard(module: Module, netlist: Netlist, file: string, date: string): BoardUpdate {
   const update: BoardUpdate = { changes: [], gone: [] };
@@ -216,14 +217,15 @@ export function updateBoard(module: Module, netlist: Netlist, file: string, date
     }
   }
 
-  /** the harness net each board net stands for, or null when it stands for more than one */
-  const stands = new Map<string, string | null>();
+  /** what each board net is for, or null when its pins are for different things */
+  const stands = new Map<string, Suggestion | null>();
   for (const socket of module.sockets) {
     if (!socket.part) continue;
-    for (const { board, net } of socket.pins) {
-      if (!board || !net) continue;
-      const known = stands.get(board);
-      stands.set(board, known === undefined || (known && netKey(known) === netKey(net)) ? net : null);
+    for (const pin of socket.pins) {
+      if (!pin.board || !isPinSet(pin)) continue;
+      const use: Suggestion = pin.net ? { net: pin.net } : { type: pin.type! };
+      const known = stands.get(pin.board);
+      stands.set(pin.board, known === undefined || (known && sameUse(known, use)) ? use : null);
     }
   }
 
@@ -235,7 +237,7 @@ export function updateBoard(module: Module, netlist: Netlist, file: string, date
       const to = boardNet(module, socket, pin.at);
       if (from === to) continue;
       setBoard(pin, to);
-      pin.net = stands.get(to) ?? "";
+      setPin(pin, stands.get(to) ?? {});
       update.changes.push({ socket: socket.name, pin: pin.pin, from, to });
     }
   }
@@ -248,14 +250,22 @@ export function dropBoardPart(module: Module, ref: string): void {
   if (module.board) delete module.board.nets[ref];
 }
 
+/** What a pin may be for: a type of net, or one net. */
+export type Suggestion = { type: NetType; net?: never } | { net: string; type?: never };
+
+const sameUse = (a: Suggestion, b: Suggestion): boolean =>
+  a.type === b.type && netKey(a.net ?? "") === netKey(b.net ?? "");
+
 /**
- * The net of the harness a pin is most likely for: one spelled as the board
- * spells it but for case and punctuation, `CANH` for `CAN_H`. It is only ever
- * offered, because two names that look the same need not mean the same thing.
+ * What the board's own name for a pin says it is for: its type, or with none in
+ * the name, the net of the harness that is spelled the same but for case and
+ * punctuation. It is only ever offered, because it is read off a name.
  */
-export function suggestedNet(doc: HarnessDoc, pin: ModulePin): Net | undefined {
-  if (pin.net || !pin.board) return undefined;
+export function suggestedUse(doc: HarnessDoc, pin: ModulePin): Suggestion | undefined {
+  if (isPinSet(pin) || !pin.board) return undefined;
+  const type = typeFromName(pin.board);
+  if (type) return { type };
   const key = bare(pin.board);
-  const found = findNet(doc, pin.board) ?? netsByName(doc).filter((n) => bare(n.name) === key);
-  return Array.isArray(found) ? (found.length === 1 ? found[0] : undefined) : found;
+  const same = (doc.nets ?? []).filter((net) => bare(net.name) === key);
+  return same.length === 1 ? { net: same[0]!.name } : undefined;
 }

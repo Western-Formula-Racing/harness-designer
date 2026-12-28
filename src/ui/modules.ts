@@ -19,10 +19,13 @@ import {
   fillFromModule,
   findModule,
   fits,
+  hasText,
+  isPinSet,
   moduleShape,
   newModule,
   normalizeModule,
   plugIn,
+  setPin,
   syncModules,
   unplug,
   wrongPins,
@@ -37,11 +40,12 @@ import {
   looksLikeConnector,
   parseNetlist,
   setBoardPin,
-  suggestedNet,
+  suggestedUse,
   updateBoard,
 } from "@/core/netlist";
 import type { BoardPart, BoardUpdate, Netlist, Plug } from "@/core/netlist";
-import { addNet, findNet, netKey, netsByName } from "@/core/nets";
+import { addNet, findNet, netKey, netType, netsByName } from "@/core/nets";
+import { NET_TYPES } from "@/core/nettypes";
 import type { HarnessDoc, Module, ModulePin, ModuleSocket } from "@/core/types";
 import { safeGet, safeSet } from "@/io/storage";
 import { typeLabel } from "@/render/connectorface";
@@ -211,7 +215,7 @@ class ModuleWindow {
     private readonly id: string,
     private readonly body: HTMLElement,
   ) {
-    for (const s of this.module?.sockets ?? []) if (s.pins.every((p) => !p.net)) this.whole.add(s.id);
+    for (const s of this.module?.sockets ?? []) if (!s.pins.some(isPinSet)) this.whole.add(s.id);
   }
 
   private get module(): Module | undefined {
@@ -508,7 +512,7 @@ class ModuleWindow {
     const { app } = this;
     const { t } = app;
     const sockets = this.module?.sockets.filter((s) => s.part === ref) ?? [];
-    const set = sockets.flatMap((s) => s.pins).filter((p) => p.net).length;
+    const set = sockets.flatMap((s) => s.pins).filter(isPinSet).length;
     const ok =
       !set ||
       (await app.dialogs.confirm({
@@ -637,7 +641,7 @@ class ModuleWindow {
     const actions = div("module__actions");
     if (check?.table) {
       const empty = check.pins.filter(
-        (p) => p.need && !p.has.length && p.rows.length && p.verdict !== "shared",
+        (p) => p.need && !p.type && !p.has.length && p.rows.length && p.verdict !== "shared",
       ).length;
       actions.append(
         smallButton(t("module.fill"), () => this.fill(module, socket), {
@@ -647,14 +651,14 @@ class ModuleWindow {
       );
     }
     const offered = socket.pins.flatMap((p) => {
-      const net = suggestedNet(app.doc, p);
-      return net ? [{ pin: p, net: net.name }] : [];
+      const use = suggestedUse(app.doc, p);
+      return use ? [{ pin: p, use }] : [];
     });
     if (offered.length > 1) {
       actions.append(
         smallButton(t("module.confirmAll", { n: offered.length }), () =>
           this.change(() => {
-            for (const { pin, net } of offered) pin.net = net;
+            for (const { pin, use } of offered) setPin(pin, use);
           }),
         ),
       );
@@ -680,7 +684,7 @@ class ModuleWindow {
     if (!check) return words("p", "small", t("module.notPlugged"));
     const count = (verdict: PinCheck["verdict"]): number =>
       check.pins.filter((p) => p.verdict === verdict).length;
-    const parts = (["different", "missing", "match"] as const).flatMap((verdict) => {
+    const parts = (["different", "missing", "untyped", "match"] as const).flatMap((verdict) => {
       const n = count(verdict);
       return n ? [t(`module.count.${verdict}`, { n })] : [];
     });
@@ -746,9 +750,13 @@ class ModuleWindow {
     }
     const wrong = new Set(check ? wrongPins(check).map((p) => p.pin) : []);
     for (const pin of pins) {
-      const net = socket.pins.find((p) => p.pin === pin.label)?.net;
-      const colors = net ? colorsOf(findNet(this.app.doc, net)?.color ?? "") : null;
-      const fill = colors?.[0] ?? (net ? "#9aa4b0" : undefined);
+      const set = socket.pins.find((p) => p.pin === pin.label);
+      // a pin for a type is in the colour the drawing gives the nets of that type
+      const net = set?.type
+        ? this.app.doc.nets?.find((n) => n.color && netType(n) === set.type)
+        : findNet(this.app.doc, set?.net ?? "");
+      const colors = net ? colorsOf(net.color) : null;
+      const fill = colors?.[0] ?? (set && isPinSet(set) ? "#9aa4b0" : undefined);
       el(
         "circle",
         {
@@ -788,7 +796,7 @@ class ModuleWindow {
     card.setAttribute("aria-label", socket.name);
     const checks = new Map(check?.pins.map((p) => [p.pin, p]));
     const says = (p: ModulePin): boolean =>
-      !!p.net || !!p.board || (checks.get(p.pin)?.verdict ?? "unused") !== "unused";
+      isPinSet(p) || !!p.board || (checks.get(p.pin)?.verdict ?? "unused") !== "unused";
     const whole = this.whole.has(socket.id);
     const shown = whole ? socket.pins : socket.pins.filter(says);
 
@@ -867,22 +875,24 @@ class ModuleWindow {
 
     const net = document.createElement("button");
     net.type = "button";
-    net.className = "module__net" + (pin.net ? "" : " is-empty");
-    net.textContent = pin.net || t("module.chooseNet");
+    net.className = "module__net" + (isPinSet(pin) ? "" : " is-empty");
+    const use = pin.type ? t("module.anyOf", { type: pin.type }) : pin.net;
+    net.textContent = use || t("module.chooseNet");
     net.dataset["key"] = `net:${socket.id}:${pin.pin}`;
-    net.setAttribute("aria-label", t("module.netOf", { pin: pin.pin, net: pin.net || "–" }));
+    net.setAttribute("aria-label", t("module.netOf", { pin: pin.pin, net: use || "–" }));
     net.addEventListener("click", () => this.pickNet(pin, net));
 
     const state = document.createElement("td");
     if (wrong) state.append(words("span", "module__warn", "!"));
-    const offer = suggestedNet(this.app.doc, pin);
+    const offer = suggestedUse(this.app.doc, pin);
     if (offer) {
+      const name = offer.type ?? offer.net;
       const take = smallButton(t("module.confirm"), () => {
-        this.change(() => (pin.net = offer.name));
+        this.change(() => setPin(pin, offer));
         this.focus(net.dataset["key"]!);
       });
-      take.setAttribute("aria-label", t("module.confirmOf", { net: offer.name, pin: pin.pin }));
-      state.append(div("module__offer", words("span", "", t("module.suggested", { net: offer.name })), take));
+      take.setAttribute("aria-label", t("module.confirmOf", { net: name, pin: pin.pin }));
+      state.append(div("module__offer", words("span", "", t("module.suggested", { net: name })), take));
     } else state.append(verdictText(this.app, check));
 
     const cellOf = (child: HTMLElement): HTMLTableCellElement => {
@@ -898,21 +908,29 @@ class ModuleWindow {
     const { app } = this;
     const { t } = app;
     const key = button.dataset["key"]!;
-    const put = (name: string): void => {
-      this.change(() => (pin.net = name));
+    const put = (use: Parameters<typeof setPin>[1]): void => {
+      this.change(() => setPin(pin, use));
       this.focus(key);
     };
+    const mark = (here: boolean): string => (here ? "● " : "○ ");
     const items: MenuItem[] = [
-      { header: t("menu.netPick") },
-      ...netsByName(app.doc).map((net) => ({
-        label: (netKey(net.name) === netKey(pin.net) ? "● " : "○ ") + net.name,
-        ...(net.color ? { shortcut: net.color } : {}),
-        find: net.name,
-        run: () => put(net.name),
+      { header: t("module.pickType.any") },
+      ...NET_TYPES.map((type) => ({
+        label: mark(pin.type === type) + t("module.anyOf", { type }),
+        find: type,
+        run: () => put({ type }),
       })),
       { separator: true },
-      { label: t("menu.netNew"), run: () => void this.newNet(put) },
-      { label: t("menu.netClear"), disabled: !pin.net, run: () => put("") },
+      { header: t("module.pickNet.one") },
+      ...netsByName(app.doc).map((net) => ({
+        label: mark(!!pin.net && netKey(net.name) === netKey(pin.net)) + net.name,
+        shortcut: netType(net) ?? "",
+        find: net.name,
+        run: () => put({ net: net.name }),
+      })),
+      { separator: true },
+      { label: t("menu.netNew"), run: () => void this.newNet((name) => put({ net: name })) },
+      { label: t("module.clearPin"), disabled: !isPinSet(pin), run: () => put({}) },
     ];
     const box = button.getBoundingClientRect();
     openMenu(box.left, box.bottom + 2, items, netSearch);
@@ -934,7 +952,11 @@ class ModuleWindow {
 function verdictText(app: AppContext, check: PinCheck | undefined): string {
   const { t } = app;
   if (!check) return "";
-  const has = check.has.join(" + ");
+  const has = hasText(app.doc, check);
+  if (check.verdict === "untyped") return t("module.state.untyped", { net: has });
+  // which net it is, where the pin takes any of its type
+  if (check.verdict === "match" && check.type)
+    return t("module.state.matchType", { net: check.has.join(" + ") });
   if (check.verdict === "different")
     return has ? t("module.state.different", { net: has }) : t("module.state.noNet");
   if (check.verdict === "unset") return t("module.state.unset", { net: has || t("module.state.noNet") });
@@ -999,7 +1021,7 @@ function renderPlugCheck(app: AppContext, nodeId: string, body: HTMLElement): vo
           "",
           pin.verdict === "missing"
             ? t("module.state.missing")
-            : pin.has.join(" + ") || t("module.state.noNet"),
+            : hasText(app.doc, pin) || t("module.state.noNet"),
         ),
       ),
     );

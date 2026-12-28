@@ -221,13 +221,13 @@ disegno, con i nomi e i colori che gli dai tu.
 
 ### Moduli
 
-Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un display, un inverter. Dice quale rete vuole
-ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
+Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un display, un inverter. Dice che cosa accetta ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
 
 1. **Inserisci → Modulo**, dagli un nome e premi **Aggiungi connettore** per ogni connettore del cablaggio che vi si
    innesta. Uno che non è in elenco è **Un altro connettore…**, con quanti pin vuoi.
-2. Scegli la rete di ogni pin, oppure premi **Incolla elenco pin** e incollalo da Excel: pin e rete, oppure pin, rete della
-   scheda e rete del cablaggio. Una rete che il disegno non ha non viene inventata: va in **Rete scheda**.
+2. Di' che cosa accetta ogni pin, oppure premi **Incolla elenco pin** e incollalo da Excel: pin e tipo o rete, con in mezzo la rete della scheda se ce l'hai. Una rete che il disegno non ha non viene inventata: va in **Rete scheda**.
+   - **Qualsiasi rete di un tipo** (`GROUND`, `SIGNAL`…) è ciò che serve a quasi tutti i pin. Un pin così può restare vuoto.
+   - **Solo questa rete** è per un pin in cui conta quale, come `BSPD_OK`. Quello deve avere un filo.
 3. Trascina un connettore del cablaggio sulla sua presa e rilascia. Si innesta, e da lì in poi si sposta con il modulo.
 
 **Da Altium**, trascina invece nella finestra del modulo la netlist della scheda (Design → Netlist For Project → Protel):
@@ -236,14 +236,16 @@ ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
   cablaggio, da 34 e da 26 pin. Per gli altri ti chiede che cosa vi si innesta, una volta per ogni codice.
 - **Pin scheda** è il pin della scheda su cui è ogni pin del cablaggio. Controllalo una volta sul connettore vero: una
   netlist non dice come è numerato, e cambiandolo la rete giusta viene con lui.
-- Una rete scritta come quella della scheda, `CAN_H` e `CANH`, viene proposta da confermare. Le altre le scegli tu.
-- Trascina una netlist più recente per vedere ogni pin cambiato. Le reti del cablaggio seguono quelle della scheda; dove
-  una ne ha diverse, come una massa, un pin cambiato resta da impostare di nuovo.
+- Che cosa accetta un pin viene proposto dal nome che ha sulla scheda, `GROUND` per `GND` e `PWR_SW` per `HSD1`, da confermare uno per uno o tutti insieme.
+- Trascina una netlist più recente per vedere ogni pin cambiato. Che cosa accetta un pin segue la rete della scheda; dove i suoi pin sono per reti diverse, uno cambiato resta da impostare di nuovo.
 - Dove la scheda unisce più pin, basta un filo su uno di loro.
 - Il file viene letto nel browser e non è inviato da nessuna parte.
 
-- **Un segno giallo sul connettore** vuol dire che un pin è su un'altra rete rispetto a quella che il modulo vuole, o non ha
-  filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
+**I tipi di rete** sono `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `CAN_H`, `CAN_L` e `SAFETY_LOOP`. Ogni rete ne ha uno:
+viene dal nome quando il nome lo dice (`APPS_GND`, `HORN_24V_SW`), altrimenti si imposta sulla sua scheda in **Reti**. Una rete
+senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**.
+
+- **Un segno giallo sul connettore** vuol dire che un pin è su una rete o un tipo diverso da quello che il modulo vuole, o non ha filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
   lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.
 - **Per staccarlo** trascina via il connettore, o usa il clic destro. Entra solo un connettore del tipo giusto; uno di cui
   non hai scelto il tipo entra ovunque.

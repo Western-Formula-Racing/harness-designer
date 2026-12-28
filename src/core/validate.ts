@@ -16,7 +16,7 @@ import {
   NOT_CONNECTED_RE,
 } from "./doc";
 import type { CavityTable } from "./doc";
-import { checkModules } from "./modules";
+import { checkModules, hasText } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
@@ -756,23 +756,27 @@ const modules: ValidationRule = {
         target,
       });
       const missing = check.pins.filter((p) => p.verdict === "missing").map((p) => p.pin);
+      const untyped = [...new Set(check.pins.filter((p) => p.verdict === "untyped").flatMap((p) => p.has))];
       return [
         ...(check.wrongType ? [issue("error", t("validate.moduleType", names))] : []),
         ...check.pins
           .filter((p) => p.verdict === "different")
-          .map(({ pin, need, has }) =>
+          .map((pin) =>
             issue(
               "error",
-              t(has.length ? "validate.modulePin" : "validate.moduleNoNet", {
+              t(pin.has.length ? "validate.modulePin" : "validate.moduleNoNet", {
                 ...names,
-                pin,
-                need,
-                has: has.join(" + "),
+                pin: pin.pin,
+                need: pin.need,
+                has: hasText(doc, pin),
               }),
             ),
           ),
         ...(missing.length
           ? [issue("warning", t("validate.moduleMissing", { ...names, pins: missing.join(", ") }))]
+          : []),
+        ...(untyped.length
+          ? [issue("warning", t("validate.moduleUntyped", { ...names, nets: untyped.join(", ") }))]
           : []),
       ];
     });

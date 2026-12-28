@@ -12,7 +12,8 @@ import { connectorType } from "./connectortypes";
 import { cell, findNode, isFreeRow, nodeDegree, tableColumns, tableForNode, unmateConnector } from "./doc";
 import { uid } from "./ids";
 import { netKey, rowNet } from "./netgraph";
-import { addNetColumn, assignNet, findNet } from "./nets";
+import { addNetColumn, assignNet, findNet, netType } from "./nets";
+import { asNetType, typeFromName } from "./nettypes";
 import type {
   HarnessDoc,
   HNode,
@@ -23,6 +24,7 @@ import type {
   Point,
   Rect,
   Table,
+  NetType,
 } from "./types";
 
 /* ============================ reading a file ============================ */
@@ -48,10 +50,13 @@ export function normalizeModule(raw: unknown): Module | null {
       if (!pin || written.has(pin)) continue;
       const board = str(p["board"]).trim();
       const place = str(p["at"]).trim();
+      const net = str(p["net"]).trim();
+      const takes = net ? undefined : asNetType(p["type"]);
       written.set(pin, {
         pin,
         ...(place ? { at: place } : {}),
-        net: str(p["net"]).trim(),
+        net,
+        ...(takes ? { type: takes } : {}),
         ...(board ? { board } : {}),
       });
     }
@@ -350,20 +355,23 @@ export function syncModules(doc: HarnessDoc): void {
 /* ============================ the check ============================ */
 
 /**
- * - `match`: wired, on the net the module needs
- * - `different`: on another net, or wired and on none
- * - `missing`: the module needs it and no wire goes to it
+ * - `match`: wired, on the net the module needs or on one of the type it takes
+ * - `different`: on another net or type, or wired and on none
+ * - `untyped`: wired, on a net nobody has said the type of
+ * - `missing`: no wire goes to it, and the module needs that net or the harness has given it one
  * - `shared`: not wired, but another pin on the same net of the board is, and the board joins the two
  * - `unset`: wired, and the module does not say what it is for
  * - `unused`: neither
  */
-export type PinVerdict = "match" | "different" | "missing" | "shared" | "unset" | "unused";
+export type PinVerdict = "match" | "different" | "untyped" | "missing" | "shared" | "unset" | "unused";
 
 export interface PinCheck {
   pin: string;
   verdict: PinVerdict;
-  /** the net the module needs there */
+  /** what the module needs there: a net, or a type of net */
   need: string;
+  /** the type, where any net of it will do */
+  type?: NetType;
   /** the nets the harness has there */
   has: string[];
   /** its rows in the cavity table */
@@ -384,13 +392,41 @@ export const wrongPins = (check: SocketCheck): PinCheck[] =>
 
 export const hasProblem = (check: SocketCheck): boolean => check.wrongType || wrongPins(check).length > 0;
 
+/** The type of a net by its name, whether or not the list has it. */
+const typeOf = (doc: HarnessDoc, name: string): NetType | undefined => {
+  const net = findNet(doc, name);
+  return net ? netType(net) : typeFromName(name);
+};
+
+/**
+ * A pin that takes a type is there to be used and not to be filled: with nothing
+ * on it there is nothing wrong. Which pins have to be wired is said by asking
+ * for a net.
+ */
+function typeVerdict(doc: HarnessDoc, takes: NetType, has: readonly string[], wired: boolean): PinVerdict {
+  if (!has.length) return wired ? "different" : "unused";
+  const types = has.map((name) => typeOf(doc, name));
+  if (types.some((type) => type && type !== takes)) return "different";
+  if (types.includes(undefined)) return "untyped";
+  return wired ? "match" : "missing";
+}
+
+/** What the harness has on a pin, with the types where it is the type that counts: `24V_CRT (PWR_24V)`. */
+export const hasText = (doc: HarnessDoc, check: PinCheck): string =>
+  check.has
+    .map((name) => {
+      const type = check.type && typeOf(doc, name);
+      return type ? `${name} (${type})` : name;
+    })
+    .join(" + ");
+
 /** What is plugged into a socket, pin by pin against what the module needs. Nothing when it is empty. */
 export function checkSocket(doc: HarnessDoc, module: Module, socket: ModuleSocket): SocketCheck | undefined {
   const node = socket.node ? findNode(doc, socket.node) : undefined;
   if (!node) return undefined;
   const table = tableForNode(doc, node.id);
   const cols = table ? tableColumns(table) : {};
-  const pins = socket.pins.map(({ pin, net }): PinCheck => {
+  const pins = socket.pins.map(({ pin, net, type: takes }): PinCheck => {
     const rows: number[] = [];
     table?.rows.forEach((row, i) => {
       if (cell(row, cols.cavity) === pin) rows.push(i);
@@ -404,6 +440,8 @@ export function checkSocket(doc: HarnessDoc, module: Module, socket: ModuleSocke
       ).values(),
     ];
     const wired = rows.some((i) => !isFreeRow(table!.rows[i]!, cols));
+    if (takes && !net)
+      return { pin, verdict: typeVerdict(doc, takes, has, wired), need: takes, type: takes, has, rows };
     const verdict: PinVerdict = !net
       ? wired || has.length
         ? "unset"
@@ -418,7 +456,7 @@ export function checkSocket(doc: HarnessDoc, module: Module, socket: ModuleSocke
   // a board gives CAN_H three pins for a harness to use one: the other two are not waiting for a wire
   const reached = new Set(
     socket.pins.flatMap((p, i) =>
-      p.board && pins[i]!.verdict === "match" ? [`${p.board}\n${netKey(p.net)}`] : [],
+      p.net && p.board && pins[i]!.verdict === "match" ? [`${p.board}\n${netKey(p.net)}`] : [],
     ),
   );
   socket.pins.forEach((p, i) => {
@@ -456,12 +494,22 @@ export function fillFromModule(
   let filled = 0;
   for (const pin of checkSocket(doc, module, socket)!.pins) {
     const row = pin.rows[0];
-    if (!pin.need || pin.has.length || pin.verdict === "shared" || row === undefined) continue;
+    if (!pin.need || pin.type || pin.has.length || pin.verdict === "shared" || row === undefined) continue;
     assignNet(doc, table.id, row, pin.need);
     filled++;
   }
   return filled;
 }
+
+/** Says what a pin is for: one net, any net of a type, or nothing yet. */
+export function setPin(pin: ModulePin, to: { net?: string; type?: NetType }): void {
+  pin.net = to.net ?? "";
+  if (to.type && !pin.net) pin.type = to.type;
+  else delete pin.type;
+}
+
+/** Whether anything has been said about what a pin is for. */
+export const isPinSet = (pin: ModulePin): boolean => !!pin.net || !!pin.type;
 
 export interface PinListResult {
   /** pins that were given something */
@@ -474,7 +522,7 @@ export interface PinListResult {
  * Reads a list of pins into a socket, a line for each: pin and net, or pin, name
  * on the board and net. With two columns the second is the net when the drawing
  * has one called that, and the name on the board when it has not, so that no net
- * is ever made up from a list. Tabs, commas and semicolons all divide.
+ * is ever made up from a list. A type of net may stand where the net does. Tabs, commas and semicolons all divide.
  */
 export function applyPinList(doc: HarnessDoc, socket: ModuleSocket, text: string): PinListResult {
   const byPin = new Map(socket.pins.map((p) => [p.pin.toLowerCase(), p]));
@@ -491,10 +539,12 @@ export function applyPinList(doc: HarnessDoc, socket: ModuleSocket, text: string
       return;
     }
     const net = findNet(doc, third || second);
-    if (net) pin.net = net.name;
-    const board = third || !net ? second : "";
+    const type = net ? undefined : asNetType((third || second).toUpperCase());
+    if (net) setPin(pin, { net: net.name });
+    else if (type) setPin(pin, { type });
+    const board = third || !(net || type) ? second : "";
     if (board) pin.board = board;
-    if (net || board) result.set++;
+    if (net || type || board) result.set++;
   });
   return result;
 }

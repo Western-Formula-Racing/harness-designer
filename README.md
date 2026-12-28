@@ -222,13 +222,13 @@ with whatever names and colours you give it.
 
 ### Modules
 
-A module is a box the harness plugs into: an ECU, a display, an inverter. It says which net each of its pins needs, and
-the connector you plug into it is checked against that.
+A module is a box the harness plugs into: an ECU, a display, an inverter. It says what each of its pins takes, and the connector you plug into it is checked against that.
 
 1. **Insert → Module**, give it a name and press **Add connector** for each harness connector that plugs into it. One
    that is not in the list is **Another connector…**, with any number of pins.
-2. Pick the net of each pin, or press **Paste pin list** and paste it from Excel: pin and net, or pin, board net and
-   harness net. A net the drawing does not have is never made up: it goes in **Board net**.
+2. Say what each pin takes, or press **Paste pin list** and paste it from Excel: pin and type or net, with the board net between them if you have it. A net the drawing does not have is never made up: it goes in **Board net**.
+   - **Any net of a type** (`GROUND`, `SIGNAL`…) is what most pins want. A pin like this may be left unused.
+   - **Only this net** is for a pin where it matters which, such as `BSPD_OK`. That one has to be wired.
 3. Drag a harness connector onto its socket and let go. It plugs in, and moves with the module from then on.
 
 **From Altium**, drop the board's netlist in the module's window instead (Design → Netlist For Project → Protel):
@@ -237,13 +237,16 @@ the connector you plug into it is checked against that.
   connectors by itself, 34 pins and 26. For another it asks what plugs in, once for each part number.
 - **Board pin** is the pin of the board each harness pin is on. Check it once against the real connector: a netlist does
   not say how a connector is numbered, and changing it brings the right net along.
-- A net spelled like one of the board's, `CAN_H` and `CANH`, is offered for you to confirm. The others you pick.
-- Drop a newer netlist to see every pin that changed. Harness nets follow the board's; where one board net has several, as
-  a ground does, a changed pin is left to be set again.
+- What a pin takes is offered from the board's name for it, `GROUND` for `GND` and `PWR_SW` for `HSD1`, for you to confirm one by one or all together.
+- Drop a newer netlist to see every pin that changed. What a pin takes follows the board's net; where its pins are for different nets, a changed one is left to be set again.
 - Where the board joins pins together, a wire on one of them is enough.
 - The file is read in the browser and sent nowhere.
 
-- **A yellow mark on the connector** means a pin is on another net than the module needs, or is not wired. Click it to see
+**Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `CAN_H`, `CAN_L` and `SAFETY_LOOP`. Every net has one: it
+comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is set on the net's card in **Nets** otherwise. A
+net with no type is not checked by type, and both the module and **Check** say so.
+
+- **A yellow mark on the connector** means a pin is on another net or type than the module needs, or is not wired. Click it to see
   which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is
   never exported or printed, and **Check** lists the same problems.
 - **Unplug** by dragging the connector away, or from its right-click menu. Only a connector of the right type goes in; one

@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   Double-click it to say what it is and which net each pin needs. A harness connector dragged onto it plugs in and is
   checked pin by pin: a yellow mark on the connector says when a pin is on another net or not wired. Modules can be kept
   for other drawings.
+- **Net types.** Every net has a type, such as `GROUND` or `SIGNAL`, taken from its name or set in the Nets panel. A pin of a
+  module takes any net of a type, or one net where it matters which.
 - **Altium netlists.** A module reads the Protel netlist of its board: which net is on each pin of its connectors, and for
   a header it knows, which harness connectors go into it. A newer netlist shows which pins moved.
 - **Find a net in the list.** The list of nets on a pin has a search box, which keeps the last search for the next pin.

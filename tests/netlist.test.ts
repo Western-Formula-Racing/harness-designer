@@ -10,7 +10,7 @@ import {
   looksLikeConnector,
   parseNetlist,
   setBoardPin,
-  suggestedNet,
+  suggestedUse,
   updateBoard,
 } from "@/core/netlist";
 import type { Netlist } from "@/core/netlist";
@@ -176,13 +176,28 @@ describe("a newer netlist", () => {
 describe("against the harness", () => {
   const nets = [{ name: "CAN_H" }, { name: "GND" }, { name: "APPS_GND" }];
 
-  it("offers the net spelled the same, and only while none is set", () => {
-    const doc = normalizeDoc({ nets });
-    expect(suggestedNet(doc, { pin: "1", net: "", board: "CANH" })?.name).toBe("CAN_H");
-    expect(suggestedNet(doc, { pin: "1", net: "GND", board: "CANH" })).toBeUndefined();
-    expect(suggestedNet(doc, { pin: "1", net: "", board: "AIN0" })).toBeUndefined();
-    const two = normalizeDoc({ nets: [{ name: "CAN_H" }, { name: "CAN-H" }] });
-    expect(suggestedNet(two, { pin: "1", net: "", board: "CANH" })).toBeUndefined();
+  it("offers the type in the board's name, or else the net spelled the same, while nothing is set", () => {
+    const doc = normalizeDoc({ nets: [...nets, { name: "BSPD_OK" }] });
+    const use = (board: string) => suggestedUse(doc, { pin: "1", net: "", board });
+    expect(use("CANH")).toEqual({ type: "CAN_H" });
+    expect(use("HSD8")).toEqual({ type: "PWR_SW" });
+    expect(use("BSPD-OK")).toEqual({ net: "BSPD_OK" });
+    expect(use("LED")).toBeUndefined();
+    expect(suggestedUse(doc, { pin: "1", net: "GND", board: "CANH" })).toBeUndefined();
+    expect(suggestedUse(doc, { pin: "1", net: "", type: "SIGNAL", board: "CANH" })).toBeUndefined();
+  });
+
+  it("carries a type along to a pin of the same board net that is new", () => {
+    const { module, left, right } = board();
+    left.pins[25]!.type = "GROUND";
+    right.pins[7]!.type = "GROUND";
+    updateBoard(
+      module,
+      read(FILE.replace("J1-1\n", "J1-99\n").replace("J1-26\n", "J1-26\nJ1-1\n")),
+      "f",
+      "d",
+    );
+    expect(left.pins[0]).toMatchObject({ board: "GND", type: "GROUND", net: "" });
   });
 
   it("does not ask for a wire on every pin the board joins together", () => {
