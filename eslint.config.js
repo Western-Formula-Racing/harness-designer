@@ -66,5 +66,12 @@ export default tseslint.config(
     files: ["*.config.ts", "*.config.js"],
     ...tseslint.configs.disableTypeChecked,
   },
+  {
+    // So does what starts the app, and it talks to whoever started it.
+    files: ["scripts/**/*.mjs"],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { parserOptions: { projectService: false, project: false } },
+    rules: { ...tseslint.configs.disableTypeChecked.rules, "no-undef": "off", "no-console": "off" },
+  },
   prettier,
 );
