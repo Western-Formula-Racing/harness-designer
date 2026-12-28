@@ -798,6 +798,25 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+/* stays in view while the cards go by under it */
+.nets__search {
+  position: sticky;
+  /* over the padding of the panel, where the cards would show above it */
+  top: -14px;
+  z-index: 1;
+  padding: 14px 0 6px;
+  background: var(--surface);
+}
+.nets__search ~ .netcard {
+  /* a card brought into view is not left under the box */
+  scroll-margin-top: 60px;
+}
+.nets__search input {
+  width: 100%;
+}
+.netcard[hidden] {
+  display: none;
+}
 .netcard {
   margin-top: 10px;
   padding: 9px 10px;

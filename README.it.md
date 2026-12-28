@@ -195,6 +195,7 @@ disegno, con i nomi e i colori che gli dai tu.
      selezionata: Backspace la cancella, e scrivendo se ne inizia un'altra. `Invio` prende la rete evidenziata.
    - **Vai a una lettera**: con l'elenco attivo, premi una lettera per andare alla prima rete che inizia così, e di nuovo
      per la successiva. `Tab` passa dalla casella all'elenco e viceversa.
+   - Anche il pannello **Reti** ha una casella di ricerca sopra le schede, che ricorda l'ultima ricerca.
 3. Scegli come unire i pin e premi **Collega**. Vengono aggiunti solo i fili che mancano.
 
 | Uniti con         | Che cosa fa Collega                                                                                                             |

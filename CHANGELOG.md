@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Find a net in the list.** The list of nets on a pin has a search box, which keeps the last search for the next pin.
-  A letter pressed in the list goes to the first net that starts with it.
+  A letter pressed in the list goes to the first net that starts with it. The Nets panel can be searched too.
 - **Excel workbook.** File → Excel workbook exports the whole harness: the diagram, the list of connectors, the wire
   list, the splices, and a sheet for each connector with its picture and pin table.
 - **Connector types.** The Type line of a cavity table says which connector it is, and gives the table its pins with

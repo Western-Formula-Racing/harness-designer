@@ -746,6 +746,7 @@ export const it = {
   "nets.intro":
     "I pin di una rete ne prendono il colore in tutto il disegno. Doppio clic su una cella della colonna Rete di una tabella per mettere un pin su una rete.",
   "nets.new": "Nuova rete",
+  "nets.search": "Cerca fra le reti…",
   "nets.newName": "Nuova rete, es. 24V",
   "nets.name": "Nome della rete",
   "nets.add": "Aggiungi",

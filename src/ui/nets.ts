@@ -31,6 +31,7 @@ import {
   wiredOtherwise,
 } from "@/core/nets";
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
+import { searchList } from "@/core/picksearch";
 import { otherSizePins, resetNetSize, setNetSize } from "@/core/filldefaults";
 import type { HarnessDoc, NetJoin } from "@/core/types";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
@@ -42,6 +43,8 @@ import { editDefaults, widenTables } from "./separate";
 import { setTip } from "./tooltip";
 
 const PANEL_ID = "nets";
+/** What the panel was last searched for, still there when it is opened again. */
+let query = "";
 
 /* ---------------- pins ---------------- */
 
@@ -424,6 +427,8 @@ function render(app: AppContext, body: HTMLElement): void {
     const first = !app.doc.nets?.length;
     // taken before the edit, which draws the panel again and keeps what is typed
     input.value = "";
+    // the net just made has to be seen, whatever was being looked for
+    query = "";
     app.store.edit((doc) => {
       addNet(doc, name);
       // with no Net column there would be nowhere to put a pin on the net just made
@@ -469,10 +474,50 @@ function render(app: AppContext, body: HTMLElement): void {
     ),
   );
   const graph = buildNetGraph(app.doc);
+  const cards = new Map<string, HTMLElement>();
   for (const net of netsByName(app.doc)) {
     const state = netState(app.doc, net.name, graph);
-    if (state) body.append(renderNet(app, state, graph));
+    if (state) cards.set(net.name, renderNet(app, state, graph));
   }
+  if (cards.size) body.append(searchField(app, body, cards), ...cards.values());
+}
+
+/** The box that leaves only the nets looked for. The cards are hidden and not drawn again, so typing goes on. */
+function searchField(
+  app: AppContext,
+  body: HTMLElement,
+  cards: ReadonlyMap<string, HTMLElement>,
+): HTMLElement {
+  const { t } = app;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "nets-search";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.placeholder = t("nets.search");
+  input.setAttribute("aria-label", t("nets.search"));
+  input.value = query;
+  const none = document.createElement("p");
+  none.className = "small muted";
+  none.textContent = t("catalog.noMatch");
+
+  const names = [...cards.keys()].map((name) => ({ name, detail: "" }));
+  const filter = (): void => {
+    const found = new Set(searchList(names, query).map(({ name }) => name));
+    for (const [name, card] of cards) card.hidden = !found.has(name);
+    none.hidden = found.size > 0;
+  };
+  input.addEventListener("input", () => {
+    query = input.value;
+    filter();
+    body.scrollTop = 0;
+  });
+  filter();
+
+  const field = document.createElement("div");
+  field.className = "nets__search";
+  field.append(input, none);
+  return field;
 }
 
 export function openNets(app: AppContext): void {
@@ -489,8 +534,14 @@ export function openNets(app: AppContext): void {
     },
   });
   followDocument(app, PANEL_ID);
-  // opened to name a net: left on the page, the first letters would be shortcuts
-  document.getElementById("nets-new")?.focus();
+  // left on the page, the first letters typed would be shortcuts: they name a net, or replace the last search
+  const search = document.querySelector<HTMLInputElement>("#nets-search");
+  if (query && search) {
+    search.focus();
+    search.select();
+  } else {
+    document.getElementById("nets-new")?.focus();
+  }
 }
 
 /** The panel shows which net is lit, so it is drawn again when that changes, with that net in view. */
