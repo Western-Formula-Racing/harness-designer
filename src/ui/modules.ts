@@ -91,6 +91,15 @@ function keep(app: AppContext, module: Module): void {
   else app.toast.error(t("toast.storageFull"));
 }
 
+/** Keeps the modules of a setup. One kept under the same name stays, unless it is to be replaced. */
+export function keepModules(modules: readonly Module[], replace: boolean): boolean {
+  const mine = keptModules();
+  const wanted = modules.filter((m) => replace || !mine.some((k) => sameName(k, m))).map(copyModule);
+  if (!wanted.length) return true;
+  const all = [...mine.filter((k) => !wanted.some((m) => sameName(k, m))), ...wanted];
+  return safeSet(KEPT_KEY, JSON.stringify(all)) === "ok";
+}
+
 function forget(app: AppContext, module: Module): void {
   safeSet(KEPT_KEY, JSON.stringify(keptModules().filter((m) => !sameName(m, module))));
   app.toast.show(app.t("toast.moduleForgotten", { name: module.name }));

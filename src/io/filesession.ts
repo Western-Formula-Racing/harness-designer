@@ -13,6 +13,7 @@
  *   replaced back over the file;
  * - writes go one at a time, in order, and a failed Save says so.
  */
+import { isConfig } from "@/core/config";
 import type { DialogsApi, FileApi, ToastApi } from "@/app/context";
 import type { Store } from "@/core/store";
 import type { Translate } from "@/i18n";
@@ -145,6 +146,8 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   /** Loads text read from the file as the drawing; throws if it is not a drawing. */
   const adopt = (text: string, reason: "open" | "reload"): void => {
     const parsed: unknown = JSON.parse(text);
+    // it would open as an empty drawing, and be saved over as one
+    if (isConfig(parsed)) throw new Error(t("config.notDrawing"));
     const before = serializeDoc(store.doc);
     // `load` raises an autosave, which would find the guard still tripped by the undo
     // that the Reload or Open is putting right, and put the file straight back on hold

@@ -406,6 +406,17 @@ describe("a Reload that finds nothing to protect", () => {
 });
 
 describe("a file that is not a drawing", () => {
+  it("is let go of when it is the setup of a project, which would open empty and be saved over", async () => {
+    const s = setup();
+    s.file.outside(JSON.stringify({ kind: "harness-config", version: 1, name: "WFR27", nets: [] }));
+    await s.session.open();
+    expect(s.dialogs.alert).toHaveBeenCalledTimes(1);
+    expect(s.session.attached).toBe(false);
+    s.edit("edited");
+    await s.pass(3000);
+    expect(s.file.state.writes).toBe(0);
+  });
+
   it("is not loaded: the screen stays, the file is not written, and a good file recovers", async () => {
     const s = await opened();
     s.file.outside("this is not json");
