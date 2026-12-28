@@ -1000,6 +1000,7 @@ export const it = {
   /* ---------------- moduli ---------------- */
   "insert.module": "+ Modulo (centralina, display…)",
   "cmd.insertModule": "Inserisci modulo",
+  "cmd.rotateModule": "Ruota modulo",
   "module.insert": "Inserisci un modulo",
   "module.new": "+ Nuovo modulo",
   "module.defaultName": "Modulo",
@@ -1120,9 +1121,10 @@ export const it = {
   "module.clearPin": "Non impostato",
   "module.state.matchType": "Corrisponde: {net}",
   "module.state.untyped": "{net} non ha ancora un tipo",
-  "module.count.untyped": "{n} senza tipo",
+  "module.state.loose": "{net} è SIGNAL, senza la tensione",
+  "module.count.untyped": "{n} da controllare",
   "validate.moduleUntyped":
-    "{name}: non verificate rispetto a {module}, perché queste reti non hanno un tipo: {nets}",
+    "{name}: non verificate rispetto a {module}, perché il tipo di queste reti non è impostato, o è SIGNAL su un pin 5V_SIGNAL: {nets}",
   "nets.type": "Tipo",
   "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "Nessun tipo",

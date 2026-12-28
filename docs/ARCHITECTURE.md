@@ -201,7 +201,7 @@ doc = {
   nets?:    [{ name, type?, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
-  modules?: [{ id, x, y, name, partNumber, revision, maker, notes, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, type?, board? }] }], board?: { file, date, nets } }],
+  modules?: [{ id, x, y, name, partNumber, revision, maker, notes, side?, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, type?, suggest?, board? }] }], board?: { file, date, nets } }],
 }
 ```
 

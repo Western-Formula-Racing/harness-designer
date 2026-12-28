@@ -230,6 +230,7 @@ A module is a box the harness plugs into: an ECU, a display, an inverter. It say
    - **Any net of a type** (`GROUND`, `SIGNAL`…) is what most pins want. A pin like this may be left unused.
    - **Only this net** is for a pin where it matters which, such as `BSPD_OK`. That one has to be wired.
 3. Drag a harness connector onto its socket and let go. It plugs in, and moves with the module from then on.
+4. `R` turns the selected module a quarter clockwise, with what is plugged into it.
 
 **From Altium**, drop the board's netlist in the module's window instead (Design → Netlist For Project → Protel):
 
@@ -238,13 +239,15 @@ A module is a box the harness plugs into: an ECU, a display, an inverter. It say
 - **Board pin** is the pin of the board each harness pin is on. Check it once against the real connector: a netlist does
   not say how a connector is numbered, and changing it brings the right net along.
 - What a pin takes is offered from the board's name for it, `GROUND` for `GND` and `PWR_SW` for `HSD1`, for you to confirm one by one or all together.
+- Choosing a type for one pin offers it to the pins like it on that connector: pick `5V_SIGNAL` for `AIN1`, and every other `AIN` not confirmed yet suggests it.
 - Drop a newer netlist to see every pin that changed. What a pin takes follows the board's net; where its pins are for different nets, a changed one is left to be set again.
 - Where the board joins pins together, a wire on one of them is enough.
 - The file is read in the browser and sent nowhere.
 
-**Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `CAN_H`, `CAN_L` and `SAFETY_LOOP`. Every net has one: it
+**Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL`, `CAN_H`, `CAN_L` and `SAFETY_LOOP`. Every net has one: it
 comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is set on the net's card in **Nets** otherwise. A
-net with no type is not checked by type, and both the module and **Check** say so.
+net with no type is not checked by type, and both the module and **Check** say so. `SIGNAL` is a signal of any voltage: a pin for
+one also takes a `5V_SIGNAL`, and a `5V_SIGNAL` pin asks you to check a net that is only `SIGNAL`.
 
 - **A yellow mark on the connector** means a pin is on another net or type than the module needs, or is not wired. Click it to see
   which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is

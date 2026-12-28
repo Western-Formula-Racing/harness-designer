@@ -68,7 +68,7 @@ import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
-import { openModule } from "./modules";
+import { openModule, rotateModule } from "./modules";
 import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
@@ -146,6 +146,7 @@ function moduleItems(app: AppContext, id: string): MenuItem[] {
   const t = app.t;
   return [
     { label: t("module.open"), run: () => void openModule(app, id) },
+    { label: t("cmd.rotateModule"), shortcut: "R", run: () => rotateModule(app, id) },
     { separator: true },
     { label: t("module.delete"), danger: true, run: () => removeEntity(app, "module", id) },
   ];

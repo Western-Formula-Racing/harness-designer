@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDoc } from "@/core/doc";
-import { checkModules, newModule, normalizeModule, plugIn } from "@/core/modules";
+import { addSocket, checkModules, newModule, normalizeModule, plugIn, setPin } from "@/core/modules";
 import {
   addBoardPart,
   boardParts,
@@ -10,6 +10,7 @@ import {
   looksLikeConnector,
   parseNetlist,
   setBoardPin,
+  suggestLike,
   suggestedUse,
   updateBoard,
 } from "@/core/netlist";
@@ -211,5 +212,43 @@ describe("against the harness", () => {
     // with none of them wired, all of them are missing
     doc.tables[0]!.rows[0] = ["19", "", "", "", "", "", ""];
     expect(verdicts()).toEqual(["missing", "missing", "missing"]);
+  });
+});
+
+describe("pins the board calls alike", () => {
+  const socketOf = (names: string[]) => {
+    const socket = addSocket(newModule("ECU"), "", names.length);
+    names.forEach((name, i) => (socket.pins[i]!.board = name));
+    return socket;
+  };
+
+  it("are offered the type chosen for one of them, unless they are set already", () => {
+    const socket = socketOf(["AIN_1", "AIN_2", "ain_13", "AIN_4", "5VIO1", "HSD1", "CANH"]);
+    const doc = normalizeDoc({});
+    setPin(socket.pins[3]!, { type: "PWR_5V" });
+    setPin(socket.pins[0]!, { type: "5V_SIGNAL" });
+    expect(suggestLike(socket, socket.pins[0]!)).toBe(2);
+    expect(socket.pins.map((p) => suggestedUse(doc, p)?.type)).toEqual([
+      undefined,
+      "5V_SIGNAL",
+      "5V_SIGNAL",
+      undefined,
+      "SIGNAL",
+      "PWR_SW",
+      "CAN_H",
+    ]);
+    expect(socket.pins[1]).toMatchObject({ net: "" });
+    expect(socket.pins[1]!.type).toBeUndefined();
+    setPin(socket.pins[1]!, { type: "5V_SIGNAL" });
+    expect("suggest" in socket.pins[1]!).toBe(false);
+  });
+
+  it("are not the ones of another voltage, and one net is never offered on", () => {
+    const socket = socketOf(["5V_IO1", "24V_IO1", "5V_IO2", "5V"]);
+    setPin(socket.pins[0]!, { type: "5V_SIGNAL" });
+    expect(suggestLike(socket, socket.pins[0]!)).toBe(1);
+    expect(socket.pins.map((p) => p.suggest)).toEqual([undefined, undefined, "5V_SIGNAL", undefined]);
+    setPin(socket.pins[0]!, { net: "X" });
+    expect(suggestLike(socket, socket.pins[0]!)).toBe(0);
   });
 });

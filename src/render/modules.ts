@@ -1,11 +1,12 @@
 /**
- * Modules on the sheet: an enclosure with its connectors along the bottom edge,
+ * Modules on the sheet: an enclosure with its connectors along one edge,
  * and the harness connectors plugged into them.
  *
  * Like the symbols of the terminations, an enclosure stands for a thing one can
  * pick up, so it is black in both guises of the sheet and on paper.
  */
-import { moduleShape } from "@/core/modules";
+import type { Facing } from "@/core/doc";
+import { CAP, moduleShape, plateWidth, sideOf, socketNames } from "@/core/modules";
 import type { SocketPlace } from "@/core/modules";
 import type { HarnessDoc, Module, Rect } from "@/core/types";
 import type { Translate } from "@/i18n";
@@ -31,17 +32,20 @@ export function drawModule(
   exporting: boolean,
 ): void {
   const { body, sockets } = moduleShape(doc, module);
+  const side = sideOf(module);
+  const level = side === "down" || side === "up";
   const g = el("g", { "data-ent": "module", "data-id": module.id, style: "cursor:move" }, parent);
   if (!exporting) g.setAttribute("data-tip", t("module.open.tip"));
 
+  // each runs on under the enclosure, which is drawn over it
   for (const { rect } of sockets) {
     el(
       "rect",
       {
-        x: rect.x,
-        y: rect.y - 4,
-        width: rect.w,
-        height: rect.h + 4,
+        x: rect.x - (side === "right" ? 4 : 0),
+        y: rect.y - (side === "down" ? 4 : 0),
+        width: rect.w + (level ? 0 : 4),
+        height: rect.h + (level ? 4 : 0),
         rx: 2,
         fill: CASE_LINE,
         stroke: CASE_EDGE,
@@ -64,41 +68,61 @@ export function drawModule(
     },
     g,
   );
-  const step = body.y + body.h * 0.4;
-  el("path", { d: `M${body.x},${step}H${body.x + body.w}`, stroke: CASE_LINE, "stroke-width": 1.4 }, g);
-  for (const x of [body.x + 12, body.x + body.w - 12])
-    for (const y of [body.y + 12, step - 10])
+  const cap = cut(body, side, body[level ? "h" : "w"] - CAP);
+  const line =
+    side === "down"
+      ? `M${body.x},${cap.y + cap.h}h${body.w}`
+      : side === "up"
+        ? `M${body.x},${cap.y}h${body.w}`
+        : `M${side === "right" ? cap.x + cap.w : cap.x},${body.y}v${body.h}`;
+  el("path", { d: line, stroke: CASE_LINE, "stroke-width": 1.4 }, g);
+  for (const x of [cap.x + 12, cap.x + cap.w - 12])
+    for (const y of [cap.y + 12, cap.y + cap.h - 12])
       el(
         "circle",
         { cx: x, cy: y, r: 3.6, fill: palette().paper, stroke: CASE_EDGE, "stroke-width": 0.8 },
         g,
       );
 
-  const plate = Math.min(body.w - 24, Math.max(110, module.name.length * 9 + 28));
-  const cx = body.x + body.w / 2;
-  const top = step + 9;
-  el("rect", { x: cx - plate / 2, y: top, width: plate, height: PLATE_H, rx: 4, fill: PLATE }, g);
+  // the name is level whichever way the module is turned, between the screws and the sockets
+  const names = socketNames(module);
+  const { x, y, w, h } = cut(cut(body, side, names), OTHER[side], CAP);
+  const [cx, cy] = [x + w / 2, y + h / 2];
+  const plate = Math.min(w - 12, plateWidth(module.name));
+  el(
+    "rect",
+    { x: cx - plate / 2, y: cy - PLATE_H / 2, width: plate, height: PLATE_H, rx: 4, fill: PLATE },
+    g,
+  );
   text(
     cx,
-    top + PLATE_H / 2 + 5,
+    cy + 5,
     ellipsize(module.name || t("module.unnamed"), NAME_FONT, plate - 10, true),
     { "font-size": NAME_FONT, "font-weight": 700, "text-anchor": "middle", fill: INK },
     g,
   );
 
   for (const { socket, rect } of sockets) {
+    const at = level
+      ? { x: rect.x + rect.w / 2, y: side === "down" ? body.y + body.h - 7 : body.y + 15 }
+      : { x: side === "right" ? body.x + body.w - 8 : body.x + 8, y: rect.y + rect.h / 2 + 3.5 };
     text(
-      rect.x + rect.w / 2,
-      body.y + body.h - 7,
-      ellipsize(socket.name, 10, rect.w),
-      { "font-size": 10, "font-weight": 600, "text-anchor": "middle", fill: "#c9d2dc" },
+      at.x,
+      at.y,
+      ellipsize(socket.name, 10, level ? rect.w : names),
+      {
+        "font-size": 10,
+        "font-weight": 600,
+        "text-anchor": level ? "middle" : side === "right" ? "end" : "start",
+        fill: "#c9d2dc",
+      },
       g,
     );
   }
   if (!sockets.length && !exporting) {
     text(
       cx,
-      body.y + body.h - 10,
+      side === "up" ? body.y + 16 : body.y + body.h - 10,
       t("module.empty"),
       { "font-size": 10, "text-anchor": "middle", fill: "#c9d2dc" },
       g,
@@ -106,16 +130,29 @@ export function drawModule(
   }
 }
 
-/** The body of a connector that is plugged in, as wide as its socket. */
-export function drawPlug({ plug }: SocketPlace, parent: Element): void {
-  const r = 7;
+const OTHER: Record<Facing, Facing> = { down: "up", up: "down", left: "right", right: "left" };
+
+/** A rectangle with `by` taken off one of its sides. */
+function cut({ x, y, w, h }: Rect, side: Facing, by: number): Rect {
+  if (side === "down") return { x, y, w, h: h - by };
+  if (side === "up") return { x, y: y + by, w, h: h - by };
+  if (side === "right") return { x, y, w: w - by, h };
+  return { x: x + by, y, w: w - by, h };
+}
+
+/** The body of a connector that is plugged in, as long as its socket and rounded at its outer end. */
+export function drawPlug({ plug, side }: SocketPlace, parent: Element): void {
   const [right, bottom] = [plug.x + plug.w, plug.y + plug.h];
+  const r = (...sides: Facing[]): number => (sides.includes(side) ? 7 : 0);
+  const [tl, tr, br, bl] = [r("up", "left"), r("up", "right"), r("down", "right"), r("down", "left")];
   el(
     "path",
     {
       d:
-        `M${plug.x},${plug.y}H${right}V${bottom - r}A${r},${r} 0 0 1 ${right - r},${bottom}` +
-        `H${plug.x + r}A${r},${r} 0 0 1 ${plug.x},${bottom - r}Z`,
+        `M${plug.x + tl},${plug.y}H${right - tr}A${tr},${tr} 0 0 1 ${right},${plug.y + tr}` +
+        `V${bottom - br}A${br},${br} 0 0 1 ${right - br},${bottom}` +
+        `H${plug.x + bl}A${bl},${bl} 0 0 1 ${plug.x},${bottom - bl}` +
+        `V${plug.y + tl}A${tl},${tl} 0 0 1 ${plug.x + tl},${plug.y}Z`,
       fill: "#c9d2dc",
       stroke: "#5b6773",
       "stroke-width": 1.3,
@@ -138,13 +175,18 @@ export function drawWarning(x: number, y: number, r: number, parent: Element): S
 }
 
 /** Where the connector in hand would go: its socket lit, and what letting go of it does. */
-export function drawPlugTarget(rect: Rect, label: string, fits: boolean, parent: Element): void {
+export function drawPlugTarget(
+  { rect, side }: SocketPlace,
+  label: string,
+  fits: boolean,
+  parent: Element,
+): void {
   const color = fits ? palette().selection : palette().errorStroke;
   el(
     "rect",
     {
       x: rect.x - 5,
-      y: rect.y - 3,
+      y: rect.y - 4,
       width: rect.w + 10,
       height: rect.h + 8,
       rx: 5,
@@ -156,7 +198,8 @@ export function drawPlugTarget(rect: Rect, label: string, fits: boolean, parent:
   );
   const w = label.length * 6.6 + 18;
   const x = rect.x + rect.w / 2;
-  const y = rect.y - 34;
+  // over the enclosure, and not over the connector being held
+  const y = side === "up" ? rect.y + rect.h + 12 : rect.y - 34;
   el("rect", { x: x - w / 2, y, width: w, height: 22, rx: 6, fill: color }, parent);
   text(
     x,

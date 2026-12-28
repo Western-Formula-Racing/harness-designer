@@ -235,6 +235,8 @@ export interface Module {
   maker: string;
   notes: string;
   sockets: ModuleSocket[];
+  /** the edge its connectors are on; absent, the bottom one */
+  side?: "left" | "up" | "right";
   /** the netlist its connectors were read from */
   board?: ModuleBoard;
 }
@@ -273,6 +275,8 @@ export interface ModulePin {
   net: string;
   /** the type of net it takes, any of them; not there when it is for one net */
   type?: NetType;
+  /** the type chosen for a pin like it, offered here until somebody confirms it */
+  suggest?: NetType;
 }
 
 export interface Cable {
@@ -304,7 +308,7 @@ export type NetJoin = "splice" | "separate" | "daisy";
 
 /** What kind of thing a net carries. */
 export type NetType =
-  "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "CAN_H" | "CAN_L" | "SAFETY_LOOP";
+  "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "5V_SIGNAL" | "CAN_H" | "CAN_L" | "SAFETY_LOOP";
 
 export interface Net {
   name: string;

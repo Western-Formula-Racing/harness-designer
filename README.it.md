@@ -229,6 +229,7 @@ Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un disp
    - **Qualsiasi rete di un tipo** (`GROUND`, `SIGNAL`…) è ciò che serve a quasi tutti i pin. Un pin così può restare vuoto.
    - **Solo questa rete** è per un pin in cui conta quale, come `BSPD_OK`. Quello deve avere un filo.
 3. Trascina un connettore del cablaggio sulla sua presa e rilascia. Si innesta, e da lì in poi si sposta con il modulo.
+4. `R` ruota di un quarto di giro in senso orario il modulo selezionato, con ciò che vi è innestato.
 
 **Da Altium**, trascina invece nella finestra del modulo la netlist della scheda (Design → Netlist For Project → Protel):
 
@@ -237,13 +238,15 @@ Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un disp
 - **Pin scheda** è il pin della scheda su cui è ogni pin del cablaggio. Controllalo una volta sul connettore vero: una
   netlist non dice come è numerato, e cambiandolo la rete giusta viene con lui.
 - Che cosa accetta un pin viene proposto dal nome che ha sulla scheda, `GROUND` per `GND` e `PWR_SW` per `HSD1`, da confermare uno per uno o tutti insieme.
+- Il tipo scelto per un pin viene proposto ai pin simili di quel connettore: scegli `5V_SIGNAL` per `AIN1` e ogni altro `AIN` non ancora confermato lo propone.
 - Trascina una netlist più recente per vedere ogni pin cambiato. Che cosa accetta un pin segue la rete della scheda; dove i suoi pin sono per reti diverse, uno cambiato resta da impostare di nuovo.
 - Dove la scheda unisce più pin, basta un filo su uno di loro.
 - Il file viene letto nel browser e non è inviato da nessuna parte.
 
-**I tipi di rete** sono `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `CAN_H`, `CAN_L` e `SAFETY_LOOP`. Ogni rete ne ha uno:
+**I tipi di rete** sono `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL`, `CAN_H`, `CAN_L` e `SAFETY_LOOP`. Ogni rete ne ha uno:
 viene dal nome quando il nome lo dice (`APPS_GND`, `HORN_24V_SW`), altrimenti si imposta sulla sua scheda in **Reti**. Una rete
-senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**.
+senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**. `SIGNAL` è un segnale di qualsiasi tensione: un pin
+che ne vuole uno accetta anche un `5V_SIGNAL`, e un pin `5V_SIGNAL` chiede di controllare una rete che è solo `SIGNAL`.
 
 - **Un segno giallo sul connettore** vuol dire che un pin è su una rete o un tipo diverso da quello che il modulo vuole, o non ha filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
   lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.

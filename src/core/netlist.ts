@@ -130,7 +130,9 @@ export const contactCount = (part: BoardPart): number => contacts(part).length;
 const boardNet = (module: Module, socket: ModuleSocket, at: string | undefined): string =>
   (socket.part && at && module.board?.nets[socket.part]?.[at]) || "";
 
-function setBoard(pin: ModulePin, name: string): void {
+/** Says what the board calls a pin. What was offered for the name it had goes with that name. */
+export function setBoard(pin: ModulePin, name: string): void {
+  if (name !== (pin.board ?? "")) delete pin.suggest;
   if (name) pin.board = name;
   else delete pin.board;
 }
@@ -257,15 +259,38 @@ const sameUse = (a: Suggestion, b: Suggestion): boolean =>
   a.type === b.type && netKey(a.net ?? "") === netKey(b.net ?? "");
 
 /**
- * What the board's own name for a pin says it is for: its type, or with none in
- * the name, the net of the harness that is spelled the same but for case and
+ * What a pin is probably for: the type chosen for one like it, or what the
+ * board's own name for it says, which is its type, or with none in the name, the net of the harness that is spelled the same but for case and
  * punctuation. It is only ever offered, because it is read off a name.
  */
 export function suggestedUse(doc: HarnessDoc, pin: ModulePin): Suggestion | undefined {
   if (isPinSet(pin) || !pin.board) return undefined;
+  if (pin.suggest) return { type: pin.suggest };
   const type = typeFromName(pin.board);
   if (type) return { type };
   const key = bare(pin.board);
   const same = (doc.nets ?? []).filter((net) => bare(net.name) === key);
   return same.length === 1 ? { net: same[0]!.name } : undefined;
+}
+
+/**
+ * A name without the number that tells it from others of its kind: `AIN_1` and
+ * `AIN_12` are the same. That number is the last one that is not a voltage.
+ */
+function family(name: string): string {
+  const numbers = [...name.matchAll(/\d+v\d*|\d+/gi)].filter(([n]) => !/v/i.test(n));
+  const last = numbers[numbers.length - 1];
+  return bare(last ? `${name.slice(0, last.index)}#${name.slice(last.index + last[0].length)}` : name);
+}
+
+/**
+ * A type chosen for one pin is offered to the others of its connector that the
+ * board calls alike and that nobody has confirmed yet. Returns how many.
+ */
+export function suggestLike(socket: ModuleSocket, chosen: ModulePin): number {
+  const { board, type } = chosen;
+  if (!board || !type) return 0;
+  const like = socket.pins.filter((p) => !isPinSet(p) && p.board && family(p.board) === family(board));
+  for (const pin of like) pin.suggest = type;
+  return like.length;
 }

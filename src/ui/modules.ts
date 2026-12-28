@@ -27,6 +27,7 @@ import {
   plugIn,
   setPin,
   syncModules,
+  turnModule,
   unplug,
   wrongPins,
 } from "@/core/modules";
@@ -39,7 +40,9 @@ import {
   knownPlugs,
   looksLikeConnector,
   parseNetlist,
+  setBoard,
   setBoardPin,
+  suggestLike,
   suggestedUse,
   updateBoard,
 } from "@/core/netlist";
@@ -61,7 +64,7 @@ import { viewCenter } from "./insert";
 import { openMenu } from "./menu";
 import type { MenuItem, MenuSearch } from "./menu";
 import { closePanel, followDocument, openPanel } from "./panel";
-import { settleNewModule } from "./separate";
+import { settleNewModule, settleSheetDrop } from "./separate";
 
 /* ============================ kept for other drawings ============================ */
 
@@ -146,6 +149,15 @@ export async function insertModule(app: AppContext): Promise<void> {
   if (box) app.renderer.centerOn(box);
   if (from) store.endLive("module");
   else openModule(app, module.id);
+}
+
+/** Turns a module a quarter clockwise, clear of what it would then lie on, in one undo step. */
+export function rotateModule(app: AppContext, id: string): void {
+  const { store, t } = app;
+  store.beginLive();
+  store.live((doc) => turnModule(doc, id), "module");
+  if (settleSheetDrop(app, "module", id) === "far") app.toast.show(t("toast.dropFar"));
+  store.endLive("module");
 }
 
 /* ============================ the window ============================ */
@@ -307,9 +319,15 @@ class ModuleWindow {
   private drawPicture(): void {
     const { module } = this;
     if (!module) return;
-    const { box } = moduleShape(this.app.doc, module);
+    const { body, sockets } = moduleShape(this.app.doc, module);
+    // without the room for what is plugged in, which is not drawn here
+    const all = [body, ...sockets.map((s) => s.rect)];
+    const x = Math.min(...all.map((r) => r.x)) - 4;
+    const y = Math.min(...all.map((r) => r.y)) - 4;
+    const w = Math.max(...all.map((r) => r.x + r.w)) + 4 - x;
+    const h = Math.max(...all.map((r) => r.y + r.h)) + 4 - y;
     const svg = el("svg", {
-      viewBox: `${box.x - 4} ${box.y - 4} ${box.w + 8} ${box.h - 20}`,
+      viewBox: `${x} ${y} ${w} ${h}`,
       role: "img",
       "aria-label": module.name,
     });
@@ -847,13 +865,7 @@ class ModuleWindow {
       board.spellcheck = false;
       board.setAttribute("aria-label", t("module.boardOf", { pin: pin.pin }));
       leaveOnEnter(board);
-      board.addEventListener("input", () =>
-        this.change(() => {
-          const name = board.value.trim();
-          if (name) pin.board = name;
-          else delete pin.board;
-        }, false),
-      );
+      board.addEventListener("input", () => this.change(() => setBoard(pin, board.value.trim()), false));
     } else board.textContent = pin.board ?? t("module.board.nothing");
 
     const at = document.createElement("input");
@@ -880,7 +892,7 @@ class ModuleWindow {
     net.textContent = use || t("module.chooseNet");
     net.dataset["key"] = `net:${socket.id}:${pin.pin}`;
     net.setAttribute("aria-label", t("module.netOf", { pin: pin.pin, net: use || "–" }));
-    net.addEventListener("click", () => this.pickNet(pin, net));
+    net.addEventListener("click", () => this.pickNet(socket, pin, net));
 
     const state = document.createElement("td");
     if (wrong) state.append(words("span", "module__warn", "!"));
@@ -904,12 +916,15 @@ class ModuleWindow {
     return row;
   }
 
-  private pickNet(pin: ModulePin, button: HTMLElement): void {
+  private pickNet(socket: ModuleSocket, pin: ModulePin, button: HTMLElement): void {
     const { app } = this;
     const { t } = app;
     const key = button.dataset["key"]!;
     const put = (use: Parameters<typeof setPin>[1]): void => {
-      this.change(() => setPin(pin, use));
+      this.change(() => {
+        setPin(pin, use);
+        suggestLike(socket, pin);
+      });
       this.focus(key);
     };
     const mark = (here: boolean): string => (here ? "● " : "○ ");
@@ -953,7 +968,14 @@ function verdictText(app: AppContext, check: PinCheck | undefined): string {
   const { t } = app;
   if (!check) return "";
   const has = hasText(app.doc, check);
-  if (check.verdict === "untyped") return t("module.state.untyped", { net: has });
+  if (check.verdict === "untyped")
+    // a net with a type is here only when that type does not say the voltage the pin is for
+    return t(
+      check.type === "5V_SIGNAL" && has.includes("(SIGNAL)") ? "module.state.loose" : "module.state.untyped",
+      {
+        net: check.has.join(" + "),
+      },
+    );
   // which net it is, where the pin takes any of its type
   if (check.verdict === "match" && check.type)
     return t("module.state.matchType", { net: check.has.join(" + ") });

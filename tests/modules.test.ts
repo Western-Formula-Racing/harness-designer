@@ -18,6 +18,7 @@ import {
   newModule,
   plugIn,
   socketNear,
+  turnModule,
   unplug,
   wrongPins,
 } from "@/core/modules";
@@ -133,6 +134,45 @@ describe("plugging in", () => {
     const { spot } = moduleShape(once, once.modules![0]!).sockets[0]!;
     expect(findNode(once, "nA")).toMatchObject(spot);
     expect(normalizeDoc(JSON.parse(JSON.stringify(once)))).toEqual(once);
+  });
+});
+
+describe("turning a module", () => {
+  it("takes what is plugged in round with it, facing the module, and is back after four turns", () => {
+    const { doc, module } = plant();
+    addSocket(module, "", 34);
+    plug(doc, module);
+    const before = JSON.stringify(doc);
+    for (const [side, facing] of [
+      ["left", "right"],
+      ["up", "down"],
+      ["right", "left"],
+      [undefined, "up"],
+    ]) {
+      turnModule(doc, module.id);
+      expect(module.side).toBe(side);
+      const { body, box, sockets } = moduleShape(doc, module);
+      const { spot, rect } = sockets[0]!;
+      expect(findNode(doc, "nA")).toMatchObject({ ...spot, facing });
+      expect([spot.x % 10, spot.y % 10, module.x % 10, module.y % 10].map(Math.abs)).toEqual([0, 0, 0, 0]);
+      const inside = (x: number, y: number, r: typeof box): boolean =>
+        x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      expect(inside(spot.x, spot.y, box)).toBe(true);
+      expect(inside(spot.x, spot.y, body)).toBe(false);
+      expect(inside(rect.x + rect.w / 2, rect.y + rect.h / 2, box)).toBe(true);
+      expect(socketNear(doc, "nA", spot)?.socket).toBe(module.sockets[0]);
+      expect(normalizeDoc(JSON.parse(JSON.stringify(doc))).modules![0]!.side).toBe(side);
+    }
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("lets a connector out on the side it went in", () => {
+    const { doc, module } = plant();
+    plug(doc, module);
+    turnModule(doc, module.id);
+    const { x, y } = findNode(doc, "nA")!;
+    unplug(doc, "nA", true);
+    expect(findNode(doc, "nA")).toMatchObject({ x: x - 60, y });
   });
 });
 

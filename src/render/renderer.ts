@@ -1057,7 +1057,7 @@ export class Renderer implements RendererApi {
     if (this.plugTarget) {
       const { place, fits } = this.plugTarget;
       const label = fits ? this.t("module.release") : this.t("module.wrongType");
-      drawPlugTarget(place.rect, label, fits, parent);
+      drawPlugTarget(place, label, fits, parent);
     }
 
     this.drawSelection(doc, parent);

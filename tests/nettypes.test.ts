@@ -24,6 +24,8 @@ describe("the type a name says", () => {
     ["AGND", "GROUND"],
     ["APPS_1_Signal", "SIGNAL"],
     ["AIN13", "SIGNAL"],
+    ["5V_Signal", "5V_SIGNAL"],
+    ["HVBoard_5V_Signal", "5V_SIGNAL"],
     ["RS232_P", "SIGNAL"],
     ["CAN_H", "CAN_H"],
     ["CANL", "CAN_L"],
@@ -79,6 +81,14 @@ describe("a pin that takes a type", () => {
       ["PWR_SW", "Sense_GND (GROUND)"],
       ["CAN_H", "CAN_L (CAN_L)"],
     ]);
+  });
+
+  it("takes a signal of any voltage for SIGNAL, and is not sure of one for 5V_SIGNAL", () => {
+    const doc = plugged(
+      ["A_5V_Signal", "A_5V_Signal", "B_Signal", "B_5V"],
+      ["SIGNAL", "5V_SIGNAL", "5V_SIGNAL", "5V_SIGNAL"],
+    );
+    expect(verdicts(doc)).toEqual(["match", "match", "untyped", "different"]);
   });
 
   it("does not have to be used", () => {

@@ -9,11 +9,22 @@
  * compared with would always agree with it.
  */
 import { connectorType } from "./connectortypes";
-import { cell, findNode, isFreeRow, nodeDegree, tableColumns, tableForNode, unmateConnector } from "./doc";
+import {
+  FACINGS,
+  cell,
+  facingVector,
+  findNode,
+  isFreeRow,
+  nodeDegree,
+  tableColumns,
+  tableForNode,
+  unmateConnector,
+} from "./doc";
+import type { Facing } from "./doc";
 import { uid } from "./ids";
 import { netKey, rowNet } from "./netgraph";
 import { addNetColumn, assignNet, findNet, netType } from "./nets";
-import { asNetType, typeFromName } from "./nettypes";
+import { asNetType, takesType, typeFromName } from "./nettypes";
 import type {
   HarnessDoc,
   HNode,
@@ -52,11 +63,13 @@ export function normalizeModule(raw: unknown): Module | null {
       const place = str(p["at"]).trim();
       const net = str(p["net"]).trim();
       const takes = net ? undefined : asNetType(p["type"]);
+      const suggest = net || takes ? undefined : asNetType(p["suggest"]);
       written.set(pin, {
         pin,
         ...(place ? { at: place } : {}),
         net,
         ...(takes ? { type: takes } : {}),
+        ...(suggest ? { suggest } : {}),
         ...(board ? { board } : {}),
       });
     }
@@ -75,6 +88,7 @@ export function normalizeModule(raw: unknown): Module | null {
     return socket;
   });
   const board = normalizeBoard(src["board"]);
+  const side = FACINGS.find((f) => f === src["side"]);
   return {
     id: str(src["id"]) || uid("m"),
     x: at(src["x"]),
@@ -85,6 +99,7 @@ export function normalizeModule(raw: unknown): Module | null {
     maker: str(src["maker"]),
     notes: str(src["notes"]),
     sockets,
+    ...(side && side !== "down" ? { side } : {}),
     ...(board ? { board } : {}),
   };
 }
@@ -158,27 +173,48 @@ export function copyModule(module: Module): Module {
 
 /* ============================ shape ============================ */
 
+/** How thick the enclosure is, away from its connectors, with those along the bottom or the top. */
 const BODY_H = 110;
+/** The end of the enclosure away from the connectors, which has the screws. */
+export const CAP = 44;
 /** How far a socket stands out of the enclosure. */
 const SOCKET_H = 10;
-/** How far a plugged connector reaches under its socket. */
+/** How far a plugged connector reaches out of its socket. */
 const PLUG_H = 30;
 const GAP = 20;
 const MIN_W = 200;
+const MIN_H = 120;
 /** Everything is a multiple of this, so that a cable leaves a plugged connector on the grid. */
 const STEP = 20;
 const upTo = (v: number): number => Math.ceil(v / STEP) * STEP;
 /** Width of a name on the sheet, estimated: the shape of a module cannot wait for a font to be there. */
 const nameWidth = (name: string): number => name.length * 7.8;
+/** Width of the white plate with the name of the module. */
+export const plateWidth = (name: string): number => Math.max(110, name.length * 9 + 28);
+/** Room for the names of the sockets inside the edge they are on. */
+export const socketNames = (module: Module): number =>
+  sideways(module) ? Math.max(0, ...module.sockets.map((s) => s.name.length)) * 6.4 + 16 : 22;
+
+/** The edge of the enclosure its connectors are on. */
+export const sideOf = (module: Module): Facing => module.side ?? "down";
+const sideways = (module: Module): boolean => module.side === "left" || module.side === "right";
+
+const OPPOSITE: Record<Facing, Facing> = { down: "up", up: "down", left: "right", right: "left" };
+/** A quarter turn clockwise. */
+const TURNED: Record<Facing, Facing> = { down: "left", left: "up", up: "right", right: "down" };
 
 export interface SocketPlace {
   socket: ModuleSocket;
+  /** the edge of the enclosure it is on */
+  side: Facing;
   /** the socket itself, on the edge of the enclosure */
   rect: Rect;
   /** the body of the connector plugged into it */
   plug: Rect;
   /** where the node of that connector is: the point its cable leaves from */
   spot: Point;
+  /** how far the spot is from the enclosure */
+  reach: number;
 }
 
 export interface ModuleShape {
@@ -191,31 +227,65 @@ export interface ModuleShape {
 const labelOf = (node: HNode | undefined): string =>
   node ? [node.name, node.refs].filter(Boolean).join(" ") : "";
 
-/** A module is as wide as its connectors need, each as wide as its pins and its name need. */
+/**
+ * A module is as long as its connectors need, each as long as its pins need. Names
+ * stay level whichever way it is turned: along the bottom or the top they make a
+ * connector longer, and on a side they make it reach further out.
+ */
 export function moduleShape(doc: HarnessDoc, module: Module): ModuleShape {
-  const widths = module.sockets.map((socket) => {
-    const node = socket.node ? findNode(doc, socket.node) : undefined;
-    return upTo(Math.max(40, Math.min(180, 24 + socket.pins.length * 2.6), nameWidth(labelOf(node)) + 32));
-  });
-  const row = widths.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, widths.length - 1);
-  const w = upTo(Math.max(MIN_W, row + GAP * 2, nameWidth(module.name) * 1.2 + 80));
+  const side = sideOf(module);
+  const level = !sideways(module);
   const { x, y } = module;
-  let left = x + (w - row) / 2;
-  const sockets = module.sockets.map((socket, i): SocketPlace => {
-    const width = widths[i]!;
-    const at = left;
-    left += width + GAP;
+  const sizes = module.sockets.map((socket) => {
+    const name = nameWidth(labelOf(socket.node ? findNode(doc, socket.node) : undefined));
+    const pins = Math.max(40, Math.min(180, 24 + socket.pins.length * 2.6));
     return {
-      socket,
-      rect: { x: at, y: y + BODY_H, w: width, h: SOCKET_H },
-      plug: { x: at + 3, y: y + BODY_H + SOCKET_H - 4, w: width - 6, h: PLUG_H + 4 },
-      spot: { x: at + width / 2, y: y + BODY_H + SOCKET_H + PLUG_H },
+      long: upTo(level ? Math.max(pins, name + 32) : pins),
+      reach: SOCKET_H + (level ? PLUG_H : upTo(Math.max(60, name + 32))),
     };
   });
+  const row = sizes.reduce((sum, { long }) => sum + long, 0) + GAP * Math.max(0, sizes.length - 1);
+  const w = level
+    ? upTo(Math.max(MIN_W, row + GAP * 2, nameWidth(module.name) * 1.2 + 80))
+    : upTo(CAP + plateWidth(module.name) + 20 + socketNames(module));
+  const h = level ? BODY_H : upTo(Math.max(MIN_H, row + GAP * 2));
+  /** What is `from` to `to` out of the edge, and `long` along it from `at`. */
+  const out = (at: number, long: number, from: number, to: number): Rect => {
+    const deep = to - from;
+    if (side === "down") return { x: x + at, y: y + h + from, w: long, h: deep };
+    if (side === "up") return { x: x + at, y: y - to, w: long, h: deep };
+    if (side === "right") return { x: x + w + from, y: y + at, w: deep, h: long };
+    return { x: x - to, y: y + at, w: deep, h: long };
+  };
+  const edge = level ? w : h;
+  // turned like the real thing, so the first connector is at the other end on two of the four sides
+  const back = side === "up" || side === "right";
+  let along = (edge - row) / 2;
+  const sockets = module.sockets.map((socket, i): SocketPlace => {
+    const { long, reach } = sizes[i]!;
+    const at = back ? edge - along - long : along;
+    along += long + GAP;
+    const end = out(at + long / 2, 0, reach, reach);
+    return {
+      socket,
+      side,
+      rect: out(at, long, 0, SOCKET_H),
+      plug: out(at + 3, long - 6, SOCKET_H - 4, reach),
+      spot: { x: end.x, y: end.y },
+      reach,
+    };
+  });
+  const far = Math.max(SOCKET_H + PLUG_H, ...sizes.map((s) => s.reach));
+  const room = out(0, edge, 0, far);
   return {
-    body: { x, y, w, h: BODY_H },
+    body: { x, y, w, h },
     sockets,
-    box: { x, y, w, h: BODY_H + SOCKET_H + PLUG_H },
+    box: {
+      x: Math.min(x, room.x),
+      y: Math.min(y, room.y),
+      w: level ? w : w + far,
+      h: level ? h + far : h,
+    },
   };
 }
 
@@ -270,8 +340,11 @@ export function socketNear(
 ): (Plugged & { place: SocketPlace; fit: Exclude<Fit, "no"> }) | undefined {
   for (const module of doc.modules ?? []) {
     for (const place of moduleShape(doc, module).sockets) {
-      const { rect, spot, socket } = place;
-      if (Math.abs(at.x - spot.x) > rect.w / 2 + 10 || at.y < rect.y - 30 || at.y > spot.y + 45) continue;
+      const { rect, spot, socket, side, reach } = place;
+      const away = facingVector(side);
+      const past = (at.x - spot.x) * away.x + (at.y - spot.y) * away.y;
+      const off = Math.abs((at.x - spot.x) * away.y + (at.y - spot.y) * away.x);
+      if (off > (away.x ? rect.h : rect.w) / 2 + 10 || past < -reach - 30 || past > 45) continue;
       const fit = fits(doc, nodeId, socket);
       if (fit !== "no") return { module, socket, place, fit };
     }
@@ -302,7 +375,11 @@ export function unplug(doc: HarnessDoc, nodeId: string, clear = false): boolean 
   // it was turned to go in, and out of it the cable decides again
   if (node) {
     delete node.facing;
-    if (clear) node.y += 60;
+    if (clear) {
+      const away = facingVector(sideOf(at.module));
+      node.x += away.x * 60;
+      node.y += away.y * 60;
+    }
   }
   return true;
 }
@@ -320,6 +397,22 @@ export function moveModule(doc: HarnessDoc, id: string, to: Point): void {
     node.x += by.x;
     node.y += by.y;
   }
+}
+
+/** Turns a module a quarter clockwise about its middle, with everything plugged into it. */
+export function turnModule(doc: HarnessDoc, id: string): void {
+  const module = findModule(doc, id);
+  if (!module) return;
+  const was = moduleShape(doc, module).body;
+  const side = TURNED[sideOf(module)];
+  if (side === "down") delete module.side;
+  else module.side = side;
+  const now = moduleShape(doc, module).body;
+  // cut and not rounded: four turns then bring it back to exactly where it was
+  const half = (d: number): number => Math.trunc(d / STEP) * (STEP / 2);
+  module.x += half(was.w - now.w);
+  module.y += half(was.h - now.h);
+  syncModules(doc);
 }
 
 export function deleteModule(doc: HarnessDoc, id: string): void {
@@ -344,9 +437,9 @@ export function syncModules(doc: HarnessDoc): void {
       if (used.has(socket.node) || !isPlug(doc, findNode(doc, socket.node))) delete socket.node;
       else used.add(socket.node);
     }
-    for (const { socket, spot } of moduleShape(doc, module).sockets) {
+    for (const { socket, spot, side } of moduleShape(doc, module).sockets) {
       const node = socket.node ? findNode(doc, socket.node) : undefined;
-      if (node) Object.assign(node, spot, { facing: "up" });
+      if (node) Object.assign(node, spot, { facing: OPPOSITE[side] });
     }
   }
   if (!doc.modules.length) delete doc.modules;
@@ -357,7 +450,7 @@ export function syncModules(doc: HarnessDoc): void {
 /**
  * - `match`: wired, on the net the module needs or on one of the type it takes
  * - `different`: on another net or type, or wired and on none
- * - `untyped`: wired, on a net nobody has said the type of
+ * - `untyped`: wired, on a net whose type nobody has said, or not closely enough
  * - `missing`: no wire goes to it, and the module needs that net or the harness has given it one
  * - `shared`: not wired, but another pin on the same net of the board is, and the board joins the two
  * - `unset`: wired, and the module does not say what it is for
@@ -405,9 +498,9 @@ const typeOf = (doc: HarnessDoc, name: string): NetType | undefined => {
  */
 function typeVerdict(doc: HarnessDoc, takes: NetType, has: readonly string[], wired: boolean): PinVerdict {
   if (!has.length) return wired ? "different" : "unused";
-  const types = has.map((name) => typeOf(doc, name));
-  if (types.some((type) => type && type !== takes)) return "different";
-  if (types.includes(undefined)) return "untyped";
+  const right = has.map((name) => takesType(takes, typeOf(doc, name)));
+  if (right.includes(false)) return "different";
+  if (right.includes(undefined)) return "untyped";
   return wired ? "match" : "missing";
 }
 
@@ -504,6 +597,7 @@ export function fillFromModule(
 /** Says what a pin is for: one net, any net of a type, or nothing yet. */
 export function setPin(pin: ModulePin, to: { net?: string; type?: NetType }): void {
   pin.net = to.net ?? "";
+  delete pin.suggest;
   if (to.type && !pin.net) pin.type = to.type;
   else delete pin.type;
 }

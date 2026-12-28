@@ -15,12 +15,23 @@ export const NET_TYPES: readonly NetType[] = [
   "PWR_SW",
   "GROUND",
   "SIGNAL",
+  "5V_SIGNAL",
   "CAN_H",
   "CAN_L",
   "SAFETY_LOOP",
 ];
 
 export const asNetType = (value: unknown): NetType | undefined => NET_TYPES.find((type) => type === value);
+
+/**
+ * Whether a net of a type is right for a pin that takes one: `false` when it is
+ * not, and nothing when that cannot be told. `SIGNAL` is a signal of any voltage,
+ * so a pin for one takes a 5 V one, and a pin for a 5 V one is not sure of it.
+ */
+export function takesType(takes: NetType, type: NetType | undefined): boolean | undefined {
+  if (!type || (takes === "5V_SIGNAL" && type === "SIGNAL")) return undefined;
+  return type === takes || (takes === "SIGNAL" && type === "5V_SIGNAL");
+}
 
 const SIGNALS =
   /^(signal|sig|rs232|rs485|rx|tx|rxd|txd|sda|scl|pwm|adc\d*|ain\d*|aio\d*|dio\d*|gpio\d*|din\d*|(5v|3v3)io\d*)$/;
@@ -39,7 +50,7 @@ export function typeFromName(name: string): NetType | undefined {
   if (has(/^[adps]?gnd\d*$/) || has(/^ground$/)) return "GROUND";
   const can = /^can\d*(h|l)$/.exec(last) ?? (/^(h|l)$/.test(last) && has(/^can\d*$/) ? [last, last] : null);
   if (can) return can[1] === "h" ? "CAN_H" : "CAN_L";
-  if (has(SIGNALS)) return "SIGNAL";
+  if (has(SIGNALS)) return has(/^5v$/) ? "5V_SIGNAL" : "SIGNAL";
   if (has(/^hsd\d*$/) || (last === "sw" && has(/^(24v|pwr)$/))) return "PWR_SW";
   if (has(/^24v(in|out)?$/)) return "PWR_24V";
   if (has(/^5v(in|out)?$/)) return "PWR_5V";

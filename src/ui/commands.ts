@@ -43,7 +43,7 @@ import { exportPngFile, exportSvgFile, exportWireCsv, exportXlsxFile, printDrawi
 import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalog";
 import { anyTable, setAllCollapsed } from "@/ui/collapse";
 import { insertTable, viewCenter } from "@/ui/insert";
-import { insertModule } from "@/ui/modules";
+import { insertModule, rotateModule } from "@/ui/modules";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
@@ -509,6 +509,17 @@ export function registerBuiltinCommands(app: AppContext): void {
       palette: false,
       enabled: (a) => a.store.selection !== null,
       run: (a) => a.commands.run("edit.delete"),
+    },
+
+    {
+      id: "module.rotate",
+      titleKey: "cmd.rotateModule",
+      shortcut: "R",
+      enabled: (a) => a.store.selection?.type === "module",
+      run: (a) => {
+        const sel = a.store.selection;
+        if (sel?.type === "module") rotateModule(a, sel.id);
+      },
     },
 
     /* ---- tools and view ---- */
