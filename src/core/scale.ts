@@ -167,6 +167,8 @@ export function applyScale(doc: HarnessDoc): void {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]));
   const placed = new Map<string, Point>();
   const bends = new Map<Segment, Point[]>();
+  // plugged into a module, a connector is where the module is, and it is its branch that is out of scale
+  const plugged = new Set((doc.modules ?? []).flatMap((m) => m.sockets.flatMap((s) => s.node ?? [])));
 
   for (const start of doc.nodes) {
     if (placed.has(start.id)) continue;
@@ -179,6 +181,11 @@ export function applyScale(doc: HarnessDoc): void {
       for (const { to, seg } of steps.get(at) ?? []) {
         const node = byId.get(to);
         if (!node || placed.has(to)) continue;
+        if (plugged.has(to)) {
+          placed.set(to, { x: node.x, y: node.y });
+          queue.push(to);
+          continue;
+        }
         const factor = seg ? stretch(doc, seg) : 1;
         const put = (p: Point): Point => ({
           x: origin.x + (p.x - from.x) * factor,

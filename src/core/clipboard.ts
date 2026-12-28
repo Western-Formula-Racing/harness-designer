@@ -26,7 +26,8 @@
 import { nodeForTable, tableColumns } from "./doc";
 import { snapTo } from "./geometry";
 import { uid } from "./ids";
-import type { HNode, HarnessDoc, Inline, Point, Segment, Selection, Table } from "./types";
+import { copyModule, findModule } from "./modules";
+import type { HNode, HarnessDoc, Inline, Module, Point, Segment, Selection, Table } from "./types";
 
 /** A piece of a drawing, on its own. */
 export interface Clipping {
@@ -34,13 +35,18 @@ export interface Clipping {
   segments: Segment[];
   inlines: Inline[];
   tables: Table[];
+  modules: Module[];
 }
 
 export const isEmptyClipping = (clip: Clipping): boolean =>
-  !clip.nodes.length && !clip.segments.length && !clip.inlines.length && !clip.tables.length;
+  !clip.nodes.length &&
+  !clip.segments.length &&
+  !clip.inlines.length &&
+  !clip.tables.length &&
+  !clip.modules.length;
 
 export const countOf = (clip: Clipping): number =>
-  clip.nodes.length + clip.segments.length + clip.inlines.length + clip.tables.length;
+  clip.nodes.length + clip.segments.length + clip.inlines.length + clip.tables.length + clip.modules.length;
 
 /**
  * What a selection stands for, copied out of the document.
@@ -51,7 +57,7 @@ export const countOf = (clip: Clipping): number =>
  * contradiction of it.
  */
 export function copySelection(doc: HarnessDoc, selection: readonly Selection[]): Clipping {
-  const clip: Clipping = { nodes: [], segments: [], inlines: [], tables: [] };
+  const clip: Clipping = { nodes: [], segments: [], inlines: [], tables: [], modules: [] };
   const seen = new Set<string>();
   const once = (id: string): boolean => (seen.has(id) ? false : (seen.add(id), true));
 
@@ -75,6 +81,9 @@ export function copySelection(doc: HarnessDoc, selection: readonly Selection[]):
       const table = doc.tables.find((t) => t.id === sel.id);
       // the title block and the housing and termination tables are one to a drawing
       if (table && table.kind === "table" && once(table.id)) clip.tables.push(structuredCopy(table));
+    } else if (sel.type === "module") {
+      const module = findModule(doc, sel.id);
+      if (module && once(module.id)) clip.modules.push(structuredCopy(module));
     }
   }
   return clip;
@@ -93,7 +102,7 @@ export function copySelection(doc: HarnessDoc, selection: readonly Selection[]):
 export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: boolean): Selection[] {
   let x0 = Infinity;
   let y0 = Infinity;
-  for (const placed of [...clip.nodes, ...clip.tables]) {
+  for (const placed of [...clip.nodes, ...clip.tables, ...clip.modules]) {
     x0 = Math.min(x0, placed.x);
     y0 = Math.min(y0, placed.y);
   }
@@ -186,6 +195,17 @@ export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: 
     }
     doc.tables.push(copy);
     made.push({ type: "table", id: copy.id });
+  }
+
+  for (const module of clip.modules) {
+    const copy: Module = { ...copyModule(module), x: module.x + dx, y: module.y + dy };
+    // what was plugged in and came along is plugged into the copy
+    module.sockets.forEach((socket, i) => {
+      const node = socket.node ? idOf.get(socket.node) : undefined;
+      if (node) copy.sockets[i]!.node = node;
+    });
+    doc.modules = [...(doc.modules ?? []), copy];
+    made.push({ type: "module", id: copy.id });
   }
 
   return made;

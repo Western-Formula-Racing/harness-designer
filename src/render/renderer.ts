@@ -1,4 +1,4 @@
-import type { RendererApi } from "@/app/context";
+import type { PlugTarget, RendererApi } from "@/app/context";
 import { colorOf, isLightColor } from "@/core/colors";
 import {
   FACINGS,
@@ -19,6 +19,8 @@ import {
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { otherSizeRows } from "@/core/filldefaults";
+import { checkModules, findModule, hasProblem, moduleShape, pluggedInto, wrongPins } from "@/core/modules";
+import type { SocketCheck, SocketPlace } from "@/core/modules";
 import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
@@ -38,6 +40,7 @@ import type {
 import type { Translate } from "@/i18n";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
+import { drawModule, drawPlug, drawPlugTarget, drawWarning } from "./modules";
 import { drawTable, tableSize } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
 import type { TagPlace } from "./tabletag";
@@ -130,6 +133,7 @@ export class Renderer implements RendererApi {
   pin: { table: string; cavity: string } | null = null;
   /** what Find has turned up in the tables, while the Find panel is open */
   found: FoundMarks | null = null;
+  plugTarget: PlugTarget | null = null;
 
   private readonly store: Store;
   private readonly t: Translate;
@@ -237,6 +241,8 @@ export class Renderer implements RendererApi {
     // the branch labels have a layer of their own up here rather than sitting
     // with the branch that owns them.
     const gStrands = el("g", { "pointer-events": "none" }, world);
+    // a branch that crosses a module goes behind it, and so do its wires
+    const gModules = el("g", {}, world);
     const gSegLabels = el("g", {}, world);
     const gInlines = el("g", {}, world);
     const gConnectors = el("g", {}, world);
@@ -264,6 +270,15 @@ export class Renderer implements RendererApi {
     // apply to every table involved
     const wireErrors = checkWireEnds(doc).rowsByTable;
     const info = exporting ? undefined : pinInfo(doc);
+    // like the other marks of the check, what is wrong with a plugged connector is not part of the drawing
+    const plugged = exporting ? [] : checkModules(doc);
+    /** by table, the rows that are not what the module needs, with what it does need */
+    const needs = new Map<string, Map<number, string>>();
+    for (const check of plugged) {
+      if (!check.table) continue;
+      const rows = wrongPins(check).flatMap(({ rows, need }) => rows.map((row) => [row, need] as const));
+      if (rows.length) needs.set(check.table.id, new Map(rows));
+    }
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
@@ -279,6 +294,7 @@ export class Renderer implements RendererApi {
         {
           overrides: overrides.get(table.id),
           otherSizes: otherSizes.get(table.id),
+          needs: needs.get(table.id),
           lit: net?.rows.get(table.id),
           picked: !exporting && this.pin?.table === table.id ? this.pin.cavity : undefined,
           ...(info ? { info } : {}),
@@ -286,6 +302,8 @@ export class Renderer implements RendererApi {
         },
       );
     }
+    for (const module of doc.modules ?? [])
+      drawModule(doc, module, this.t, layer(gModules, false), exporting);
     const litSegment = (id: string): boolean => !!net?.segments.has(id);
     /** nodes on the net, and the junctions its branches meet at */
     const litNode = (id: string): boolean =>
@@ -322,12 +340,14 @@ export class Renderer implements RendererApi {
       });
     }
 
+    for (const check of plugged) if (hasProblem(check)) this.drawPlugWarning(doc, check, gConnectors);
+
     // the four ways to point a connector, offered only on the one selected and
     // never in an export: it is a control, not part of the drawing
     const picked = this.store.selection;
     if (!exporting && picked?.type === "node") {
       const node = findNode(doc, picked.id);
-      if (node?.kind === "connector") this.drawFacingPicker(node, gConnectors);
+      if (node?.kind === "connector" && !this.plugOf(doc, node.id)) this.drawFacingPicker(node, gConnectors);
     }
 
     this.drawScaleBar(doc, gSegLabels);
@@ -624,7 +644,34 @@ export class Renderer implements RendererApi {
     if (!node) return null;
     const angle = this.attachAngle(doc, node);
     const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
-    return { node, cable: { x: Math.cos(angle), y: Math.sin(angle) }, tip };
+    const plug = this.plugOf(doc, node.id)?.plug;
+    return { node, cable: { x: Math.cos(angle), y: Math.sin(angle) }, tip, ...(plug ? { plug } : {}) };
+  }
+
+  /** The place a connector has in the module it is plugged into, if it is and is not being pulled out of it. */
+  private plugOf(doc: HarnessDoc, nodeId: string): SocketPlace | undefined {
+    const at = pluggedInto(doc, nodeId);
+    const place = at && moduleShape(doc, at.module).sockets.find((s) => s.socket === at.socket);
+    const node = findNode(doc, nodeId);
+    return place && node && node.x === place.spot.x && node.y === place.spot.y ? place : undefined;
+  }
+
+  /** The yellow mark on a connector that is not wired as its module needs; pressing it says which pins. */
+  private drawPlugWarning(doc: HarnessDoc, check: SocketCheck, parent: SVGGElement): void {
+    const place = this.plugOf(doc, check.node.id);
+    if (!place) return;
+    const n = wrongPins(check).length;
+    const g = drawWarning(place.plug.x + 1, place.plug.y + 3, 10, parent);
+    const attrs = {
+      "data-ent": "node",
+      "data-id": check.node.id,
+      "data-plugwarn": check.node.id,
+      "data-tip": n
+        ? this.t(n === 1 ? "module.warn.one" : "module.warn.many", { n, name: check.module.name })
+        : this.t("module.wrongType"),
+      style: "cursor:pointer",
+    };
+    for (const [name, value] of Object.entries(attrs)) g.setAttribute(name, value);
   }
 
   /** The room a table takes on the sheet: its tag's, while it is folded. */
@@ -784,6 +831,7 @@ export class Renderer implements RendererApi {
   private drawConnector(doc: HarnessDoc, node: HNode, parent: SVGGElement): void {
     const angle = this.attachAngle(doc, node);
     const symbol = connectorSymbol(node.style) ?? connectorSymbol("plug");
+    const plug = this.plugOf(doc, node.id);
 
     const g = el(
       "g",
@@ -796,8 +844,13 @@ export class Renderer implements RendererApi {
       parent,
     );
     // the symbol is drawn with the wire entering from the right, so rotating the group is enough
-    const rotated = el("g", { transform: `rotate(${(angle * 180) / Math.PI})` }, g);
-    symbol?.draw(rotated);
+    if (plug) {
+      // plugged in it is drawn as wide as its socket, which it fills
+      drawPlug(plug, el("g", { transform: `translate(${-node.x},${-node.y})` }, g));
+    } else {
+      const rotated = el("g", { transform: `rotate(${(angle * 180) / Math.PI})` }, g);
+      symbol?.draw(rotated);
+    }
 
     const label = [node.name, node.refs].filter(Boolean).join(" ");
     // folded, its table is a tag that says the name
@@ -820,7 +873,8 @@ export class Renderer implements RendererApi {
       {
         "font-size": 12.5,
         "font-weight": 600,
-        fill: palette().text,
+        // the body of a plugged connector is as light on the dark sheet as on paper
+        fill: plug ? "#222222" : palette().text,
         "text-anchor": "middle",
         "data-ent": "node",
         "data-id": node.id,
@@ -832,6 +886,8 @@ export class Renderer implements RendererApi {
 
   /** The middle of a connector's name: past its nose, or over its body when `busy` with something else there. */
   private labelPlace(doc: HarnessDoc, node: HNode, busy: boolean): Point {
+    const plug = this.plugOf(doc, node.id)?.plug;
+    if (plug) return { x: plug.x + plug.w / 2, y: plug.y + plug.h / 2 + 1 };
     const angle = this.attachAngle(doc, node);
     const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
     if (busy)
@@ -998,6 +1054,12 @@ export class Renderer implements RendererApi {
       }
     }
 
+    if (this.plugTarget) {
+      const { place, fits } = this.plugTarget;
+      const label = fits ? this.t("module.release") : this.t("module.wrongType");
+      drawPlugTarget(place, label, fits, parent);
+    }
+
     this.drawSelection(doc, parent);
   }
 
@@ -1117,6 +1179,8 @@ export class Renderer implements RendererApi {
     if (selection.type === "node") {
       const node = findNode(doc, selection.id);
       if (!node) return null;
+      const plug = this.plugOf(doc, node.id)?.plug;
+      if (plug) return plug;
       const box = nodeBox(node);
       const table = tableForNode(doc, node.id);
       if (!table || !isCollapsed(table)) return box;
@@ -1152,6 +1216,12 @@ export class Renderer implements RendererApi {
       const at = alongPolyline(path, inline.t).point;
       return { x: at.x - 30, y: at.y - 14, w: 60, h: 28 };
     }
+    if (selection.type === "module") {
+      const module = findModule(doc, selection.id);
+      if (!module) return null;
+      const { x, y, w, h } = moduleShape(doc, module).box;
+      return { x: x - 5, y: y - 5, w: w + 10, h: h + 10 };
+    }
     return this.tableBox(doc, selection.id);
   }
 
@@ -1185,6 +1255,11 @@ export class Renderer implements RendererApi {
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {
       const { x, y, w, h } = this.tableRect(doc, table);
+      add(x, y);
+      add(x + w, y + h);
+    }
+    for (const module of doc.modules ?? []) {
+      const { x, y, w, h } = moduleShape(doc, module).box;
       add(x, y);
       add(x + w, y + h);
     }

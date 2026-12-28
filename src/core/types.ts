@@ -219,6 +219,64 @@ export interface HarnessDoc {
   scale?: DrawingScale;
   /** Wires bought and cut as one piece. Absent when there are none. */
   cables?: Cable[];
+  /** The boxes the harness plugs into. Absent when there are none. */
+  modules?: Module[];
+}
+
+/** A box the harness plugs into, such as an ECU: what it is, and what each of its pins is for. */
+export interface Module {
+  id: string;
+  /** top left corner of the enclosure */
+  x: number;
+  y: number;
+  name: string;
+  partNumber: string;
+  revision: string;
+  maker: string;
+  notes: string;
+  sockets: ModuleSocket[];
+  /** the edge its connectors are on; absent, the bottom one */
+  side?: "left" | "up" | "right";
+  /** the netlist its connectors were read from */
+  board?: ModuleBoard;
+}
+
+/** What is kept of a netlist: the nets on the pins of the connectors that were taken from it. */
+export interface ModuleBoard {
+  /** name of the file */
+  file: string;
+  /** when it was read */
+  date: string;
+  /** by the part's reference and its pin; a pin with nothing on it is not there */
+  nets: Record<string, Record<string, string>>;
+}
+
+/** One connector of a module. */
+export interface ModuleSocket {
+  id: string;
+  /** what the module calls it, e.g. `J1` */
+  name: string;
+  /** the type of the harness connector that plugs into it, or empty for one that is not in the list */
+  type: string;
+  pins: ModulePin[];
+  /** reference of the part of the board it is on, where it was read from a netlist */
+  part?: string;
+  /** id of the harness connector plugged into it */
+  node?: string;
+}
+
+export interface ModulePin {
+  pin: string;
+  /** the pin of the board's part it is, which may be numbered on across several connectors */
+  at?: string;
+  /** what the board calls it */
+  board?: string;
+  /** the one net the pin has to be on, or empty when it is not for one in particular */
+  net: string;
+  /** the type of net it takes, any of them; not there when it is for one net */
+  type?: NetType;
+  /** the type chosen for a pin like it, offered here until somebody confirms it */
+  suggest?: NetType;
 }
 
 export interface Cable {
@@ -248,8 +306,13 @@ export interface DrawingScale {
 /** How the pins of a net are wired together: at one splice, each from one pin, or one after the other. */
 export type NetJoin = "splice" | "separate" | "daisy";
 
+/** What kind of thing a net carries. */
+export type NetType = "PWR_24V" | "PWR_5V" | "PWR_SW" | "GROUND" | "SIGNAL" | "5V_SIGNAL" | "SAFETY_LOOP";
+
 export interface Net {
   name: string;
+  /** what it carries, where somebody has said; absent, it is what its name says */
+  type?: NetType;
   /** colour as a cell writes it; empty when none has been picked */
   color: string;
   join: NetJoin;
@@ -272,7 +335,7 @@ export interface WireDefaults {
 /** Metric cross-section, or American Wire Gauge. */
 export type WireUnit = "mm2" | "awg";
 
-export type EntityType = "node" | "segment" | "inline" | "table";
+export type EntityType = "node" | "segment" | "inline" | "table" | "module";
 
 export interface Selection {
   type: EntityType;

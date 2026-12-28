@@ -43,6 +43,7 @@ import { exportPngFile, exportSvgFile, exportWireCsv, exportXlsxFile, printDrawi
 import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalog";
 import { anyTable, setAllCollapsed } from "@/ui/collapse";
 import { insertTable, viewCenter } from "@/ui/insert";
+import { insertModule, rotateModule } from "@/ui/modules";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
@@ -510,6 +511,17 @@ export function registerBuiltinCommands(app: AppContext): void {
       run: (a) => a.commands.run("edit.delete"),
     },
 
+    {
+      id: "module.rotate",
+      titleKey: "cmd.rotateModule",
+      shortcut: "R",
+      enabled: (a) => a.store.selection?.type === "module",
+      run: (a) => {
+        const sel = a.store.selection;
+        if (sel?.type === "module") rotateModule(a, sel.id);
+      },
+    },
+
     /* ---- tools and view ---- */
     {
       id: "tool.branch",
@@ -671,6 +683,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "insert.cavity",
       titleKey: "cmd.insertCavity",
       run: (a) => insertTable(a, cavityTable(a.t, 0, 0, undefined, a.doc.wireUnit)),
+    },
+    {
+      id: "insert.module",
+      titleKey: "cmd.insertModule",
+      run: (a) => insertModule(a),
     },
     {
       id: "insert.housings",

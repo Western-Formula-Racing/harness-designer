@@ -17,6 +17,7 @@ import {
   addNet,
   addNetColumn,
   netsByName,
+  netsWithoutType,
   adoptNets,
   assignNet,
   deleteNet,
@@ -30,10 +31,11 @@ import {
   unusedNetNames,
   wiredOtherwise,
 } from "@/core/nets";
+import { NET_TYPES, asNetType, typeFromName } from "@/core/nettypes";
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
 import { searchList } from "@/core/picksearch";
 import { otherSizePins, resetNetSize, setNetSize } from "@/core/filldefaults";
-import type { HarnessDoc, NetJoin } from "@/core/types";
+import type { HarnessDoc, NetJoin, Net } from "@/core/types";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
 import { openColorPicker, swatch } from "./colorpicker";
 import { datalist, iconButton, line, nameField, select, smallButton, suggested } from "./controls";
@@ -328,6 +330,7 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
       ),
       status,
     ),
+    line(t("nets.type"), typeSelect(app, net)),
   );
 
   if (wiredOtherwise(graph, state)) {
@@ -406,6 +409,28 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
   return card;
 }
 
+/** What a net carries. Left alone it is what its name says, and the first choice says what that is. */
+function typeSelect(app: AppContext, net: Net): HTMLSelectElement {
+  const { t } = app;
+  const said = typeFromName(net.name);
+  return select(
+    [
+      { value: "", label: said ? t("nets.typeAuto", { type: said }) : t("nets.typeNone") },
+      ...NET_TYPES.map((type) => ({ value: type, label: type })),
+    ],
+    net.type ?? "",
+    t("nets.type"),
+    (value) =>
+      app.store.edit((doc) => {
+        const target = findNet(doc, net.name);
+        const type = asNetType(value);
+        if (!target) return;
+        if (type) target.type = type;
+        else delete target.type;
+      }, "net-type"),
+  );
+}
+
 function render(app: AppContext, body: HTMLElement): void {
   const { t } = app;
   const intro = document.createElement("p");
@@ -463,6 +488,27 @@ function render(app: AppContext, body: HTMLElement): void {
       line(
         t("nets.noColumn", { n: without }),
         smallButton(t("nets.addColumn"), () => addNetColumns(app)),
+      ),
+    );
+  }
+
+  const untyped = netsWithoutType(app.doc);
+  if (untyped.length) {
+    body.append(
+      line(
+        t("nets.untyped", {
+          n: untyped.length,
+          list:
+            untyped
+              .slice(0, 4)
+              .map((net) => net.name)
+              .join(", ") + (untyped.length > 4 ? ", …" : ""),
+        }),
+        smallButton(t("nets.untypedSignal"), () =>
+          app.store.edit((doc) => {
+            for (const net of netsWithoutType(doc)) net.type = "SIGNAL";
+          }, "net-type"),
+        ),
       ),
     );
   }

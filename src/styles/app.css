@@ -890,7 +890,8 @@ body {
 
 .menu {
   position: fixed;
-  z-index: 60;
+  /* over a dialog, which may have a list to pick from */
+  z-index: 75;
   min-width: 224px;
   max-height: 80vh;
   overflow-y: auto;
@@ -1110,6 +1111,259 @@ body {
 .dialog__compare th {
   color: var(--txt-dim);
   font-weight: 600;
+}
+
+/* ---------------- modules ---------------- */
+
+/* wide, because it holds pin tables, and only its middle scrolls: Done stays in reach */
+.dialog--module {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 100%);
+  max-height: 100%;
+}
+.dialog--module .dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  white-space: normal;
+  /* room for the outline of a field at the edge */
+  padding: 2px;
+  outline: none;
+}
+.module__top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-start;
+}
+.module__picture {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.module__picture svg {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+}
+.module__fields {
+  flex: 2 1 340px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 12px;
+}
+.module__notes {
+  grid-column: 1 / -1;
+}
+.module__notes textarea {
+  resize: vertical;
+}
+.module__drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--txt-faint);
+  border-radius: 11px;
+}
+.module__drop.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.module__drop p,
+.module__note p {
+  margin: 2px 0 0;
+}
+.module__note {
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-radius: 11px;
+  font-size: 12.5px;
+}
+.module__note ul {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.module__offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.module__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+.module__heading h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.module__card {
+  padding: 14px;
+}
+.module__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.module__face {
+  flex: 0 1 230px;
+  max-height: 130px;
+}
+.module__shell {
+  fill: var(--surface-3);
+  stroke: var(--txt-faint);
+}
+.module__detail {
+  fill: none;
+  stroke: var(--txt-faint);
+}
+.module__pin {
+  fill: var(--surface);
+}
+.module__pinlabel {
+  fill: var(--txt-dim);
+}
+.module__what {
+  flex: 1 1 240px;
+}
+.module__what .small {
+  margin: 7px 0 0;
+}
+.nets .module__socketname {
+  flex: 0 1 110px;
+  width: 110px;
+  font-weight: 600;
+}
+.module__actions,
+.module__library {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.module__library {
+  margin-top: 14px;
+}
+.module__pins {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.module__pins th,
+.module__pins td {
+  padding: 4px 8px;
+  text-align: left;
+  border-top: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.module__pins thead th {
+  border-top: 0;
+  color: var(--txt-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.module__pins tbody th {
+  width: 52px;
+}
+.module__pins td:nth-child(2) {
+  width: 24%;
+}
+.module__pins td:nth-child(3) {
+  width: 36%;
+}
+.module__pins input:not([type="checkbox"]),
+.module__net {
+  width: 100%;
+}
+.module__pins.is-board td:nth-child(2) {
+  width: 90px;
+}
+.module__pins.is-board td:nth-child(3) {
+  width: 15%;
+}
+.module__pins.is-board td:nth-child(4) {
+  width: 36%;
+}
+.module__pins.module__parts td {
+  width: auto;
+}
+.module__pins.module__parts tbody th {
+  width: auto;
+  white-space: nowrap;
+}
+.module__net {
+  padding: 6px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--txt);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.module__net:hover {
+  border-color: var(--accent);
+}
+.module__net:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.module__net.is-empty {
+  color: var(--txt-dim);
+}
+.module__net.is-offer {
+  background: none;
+  border-style: dashed;
+  color: var(--txt-dim);
+  font-style: italic;
+}
+.module__pins .is-wrong {
+  background: var(--warn-bg);
+}
+/* the same mark as on the sheet */
+.module__warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #ffc21a;
+  color: #14151a;
+  font-size: 12px;
+  font-weight: 800;
+}
+.module__more {
+  margin-top: 10px;
+  text-align: center;
+}
+.module__problem {
+  background: var(--warn-bg);
+  border-color: var(--warn-bd);
+}
+.module__pair {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.module__problem .netcard__line {
+  margin-top: 9px;
 }
 
 /* ---------------- picking from a catalogue ---------------- */

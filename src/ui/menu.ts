@@ -238,10 +238,17 @@ function filterRows(rows: HTMLElement, list: readonly MenuItem[], query: string)
     query,
   ).map(({ item }) => item);
   const first = list.findIndex(findable);
+  const last = list.map(findable).lastIndexOf(true);
+  // two lists under a heading each are searched as one, and what is found stands under neither
+  const several = list.slice(first, last + 1).some((item) => !findable(item));
   const shown: MenuItem[] = found.length
     ? found
     : [{ label: t("catalog.noMatch"), disabled: true, run: () => {} }];
-  drawRows(rows, [...list.slice(0, first), ...shown, ...list.slice(first).filter((item) => !findable(item))]);
+  drawRows(rows, [
+    ...list.slice(0, first).filter((item) => !several || !isHeader(item)),
+    ...shown,
+    ...list.slice(last + 1),
+  ]);
   // Enter takes the best match, and with none it must not make a new one or empty the cell
   if (found.length) setActive(0);
 }

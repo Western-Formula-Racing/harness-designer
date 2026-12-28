@@ -23,6 +23,7 @@ import {
   segmentPath,
 } from "@/core/doc";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
+import { findModule, moveModule, plugIn, pluggedInto, socketNear, unplug } from "@/core/modules";
 import { swingNode } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { Facing } from "@/core/doc";
@@ -42,9 +43,9 @@ const TURN_AFTER = 12;
 const WHEEL_LINE_PX = 16;
 const WHEEL_PAGE_PX = 400;
 
-const ENTITY_TYPES: readonly string[] = ["node", "segment", "inline", "table"];
+const ENTITY_TYPES: readonly string[] = ["node", "segment", "inline", "table", "module"];
 
-type DragKind = "node" | "table" | "inline" | "bend";
+type DragKind = "node" | "table" | "inline" | "bend" | "module";
 
 interface DragState {
   pointerId: number;
@@ -219,6 +220,7 @@ export function attachInteraction(opts: {
 
   const cancelGestures = (): void => {
     click = null;
+    renderer.plugTarget = null;
     if (drag) {
       if (drag.live) store.cancelLive();
       releaseCapture(drag.pointerId);
@@ -244,6 +246,7 @@ export function attachInteraction(opts: {
   /** A second finger cancels the gesture in progress and switches to zoom plus pan. */
   const beginPinch = (): void => {
     click = null;
+    renderer.plugTarget = null;
     if (drag) {
       if (drag.live) store.endLive("moved");
       releaseCapture(drag.pointerId);
@@ -383,6 +386,9 @@ export function attachInteraction(opts: {
     } else if (target.type === "table") {
       const tb = findTable(store.doc, target.id);
       if (tb) drag = { ...base, kind: "table", ox: world.x - tb.x, oy: world.y - tb.y, fx: tb.x, fy: tb.y };
+    } else if (target.type === "module") {
+      const m = findModule(store.doc, target.id);
+      if (m) drag = { ...base, kind: "module", ox: world.x - m.x, oy: world.y - m.y, fx: m.x, fy: m.y };
     } else if (target.type === "inline") {
       drag = { ...base, kind: "inline", ox: 0, oy: 0, fx: world.x, fy: world.y };
     }
@@ -420,6 +426,8 @@ export function attachInteraction(opts: {
           faceNode(doc, n.id, sideways);
           if (n.mate && !ev.shiftKey) faceNode(doc, n.mate, sideways);
         }
+      } else if (state.kind === "module") {
+        moveModule(doc, state.id, { x: snap(world.x - state.ox), y: snap(world.y - state.oy) });
       } else if (state.kind === "bend") {
         const bend = findSegment(doc, state.id)?.points?.[state.bend ?? -1];
         if (!bend) return;
@@ -438,7 +446,41 @@ export function attachInteraction(opts: {
         inline.t = projectPolyline(path, world);
       }
     }, "move");
+    if (state.kind === "node") {
+      const over = plugUnder(state.id);
+      renderer.plugTarget = over ? { place: over.place, fits: over.fit === "yes" } : null;
+    }
   };
+
+  /** The socket a connector being dragged is over. Judged by its middle, which is what the hand is on. */
+  const plugUnder = (id: string): ReturnType<typeof socketNear> => {
+    const node = findNode(store.doc, id);
+    return node && socketNear(store.doc, id, node);
+  };
+
+  /**
+   * What a drop means for a module: a connector let go of over a socket goes into
+   * it, and one pulled out of its socket is out. True when it went in, and has no
+   * place of its own to be found.
+   */
+  const settlePlug = (id: string): boolean => {
+    const over = plugUnder(id);
+    const was = pluggedInto(store.doc, id);
+    if (over?.fit === "yes") {
+      store.live((doc) => void plugIn(doc, id, over.module.id, over.socket.id), "move");
+      if (was?.socket !== over.socket) {
+        opts.notify?.(t("toast.plugged", { name: nameOf(id), module: over.module.name }));
+      }
+      return true;
+    }
+    if (over) opts.notify?.(t("module.wrongType"));
+    if (was) {
+      store.live((doc) => void unplug(doc, id), "move");
+      opts.notify?.(t("toast.unplugged", { name: nameOf(id), module: was.module.name }));
+    }
+    return false;
+  };
+  const nameOf = (id: string): string => findNode(store.doc, id)?.name || t("validate.nodeUnnamed");
 
   const updateHover = (ev: PointerEvent, world: Point): void => {
     if (store.tool === "branch") {
@@ -494,12 +536,15 @@ export function attachInteraction(opts: {
     if (pointers.size < 2) pinch = null;
     if (pan && pan.pointerId === ev.pointerId) pan = null;
     if (drag && drag.pointerId === ev.pointerId) {
+      renderer.plugTarget = null;
       if (drag.live) {
         if (aborted) store.cancelLive();
         else {
           // a drop on top of something is nudged to the nearest free place, in the same undo step
+          const pluggedIn = drag.kind === "node" && settlePlug(drag.id);
           if (
-            (drag.kind === "node" || drag.kind === "table") &&
+            !pluggedIn &&
+            (drag.kind === "node" || drag.kind === "table" || drag.kind === "module") &&
             settleSheetDrop({ store, renderer }, drag.kind, drag.id, ev.shiftKey) === "far"
           )
             opts.notify?.(t("toast.dropFar"));

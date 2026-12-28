@@ -31,6 +31,7 @@ every branch it runs through lit along the harness._
 | **Wire colours**            | Multi-colour wires marked the way they really are: the first colour is the ground, the rest are bands across it, leaning as if wound round it                                                                                             |
 | **Schematic view**          | The same harness read as circuits: one box per connector, one line per connection. On its own, or beside the sheet, where what you pick in one view lights up in the other                                                                |
 | **Nets**                    | Give a net a name and a colour once, and every pin on it takes that colour. Connect a whole net in one press, and light it up in both views                                                                                               |
+| **Modules**                 | Draw the ECU or any other box the harness plugs into, say which net each pin needs, and see at once which pins are wired wrong                                                                                                            |
 | **Cables**                  | Twisted pairs, shielded and multi-core cables: cut as one piece, with where the shield is grounded                                                                                                                                        |
 | **Cavity tables**           | Pin-outs edited straight on the sheet, tied to their connector                                                                                                                                                                            |
 | **Housings**                | A housing table; a cavity table picks its housing, and the counts keep themselves                                                                                                                                                         |
@@ -218,6 +219,45 @@ with whatever names and colours you give it.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
+
+### Modules
+
+A module is a box the harness plugs into: an ECU, a display, an inverter. It says what each of its pins takes, and the connector you plug into it is checked against that.
+
+1. **Insert → Module**, give it a name and press **Add connector** for each harness connector that plugs into it. One
+   that is not in the list is **Another connector…**, with any number of pins.
+2. Say what each pin takes, or press **Paste pin list** and paste it from Excel: pin and type or net, with the board net between them if you have it. A net the drawing does not have is never made up: it goes in **Board net**.
+   - **Any net of a type** (`GROUND`, `SIGNAL`…) is what most pins want. A pin like this may be left unused.
+   - **Only this net** is for a pin where it matters which, such as `BSPD_OK`. That one has to be wired.
+3. Drag a harness connector onto its socket and let go. It plugs in, and moves with the module from then on.
+4. `R` turns the selected module a quarter clockwise, with what is plugged into it.
+
+**From Altium**, drop the board's netlist in the module's window instead (Design → Netlist For Project → Protel):
+
+- Tick the parts that are connectors of the harness. A header the app knows, such as TE 6437288-3, makes its harness
+  connectors by itself, 34 pins and 26. For another it asks what plugs in, once for each part number.
+- **Board pin** is the pin of the board each harness pin is on. Check it once against the real connector: a netlist does
+  not say how a connector is numbered, and changing it brings the right net along.
+- What a pin takes is offered from the board's name for it, `GROUND` for `GND` and `PWR_SW` for `HSD1`, for you to confirm one by one or all together.
+- Choosing a type for one pin offers it to the pins like it on that connector: pick `5V_SIGNAL` for `AIN1`, and every other `AIN` not confirmed yet suggests it.
+- Drop a newer netlist to see every pin that changed. What a pin takes follows the board's net; where its pins are for different nets, a changed one is left to be set again.
+- Where the board joins pins together, a wire on one of them is enough.
+- The file is read in the browser and sent nowhere.
+
+**Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL` and `SAFETY_LOOP`. Every net has one: it
+comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is set on the net's card in **Nets** otherwise. A
+net with no type is not checked by type, and both the module and **Check** say so. `SIGNAL` is a signal of any voltage: a pin for
+one also takes a `5V_SIGNAL`, and a `5V_SIGNAL` pin asks you to check a net that is only `SIGNAL`. CAN nets are `SIGNAL` too, so a CAN pin takes the net itself, `CAN_H` or `CAN_L`.
+
+- **A yellow mark on the connector** means a pin is on another net or type than the module needs, or is not wired. Click it to see
+  which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is
+  never exported or printed, and **Check** lists the same problems.
+- **Unplug** by dragging the connector away, or from its right-click menu. Only a connector of the right type goes in; one
+  whose type has not been picked goes into any.
+- **Fill connector from module** puts the module's nets on the harness pins that have none. It never changes a pin that
+  has one: that is a difference for you to settle.
+- **Save to my modules** keeps the module in this browser, and Insert → Module then offers it in every drawing.
+- With **To scale** on, the branch of a plugged connector is not drawn to scale: the connector is where the module is.
 
 ### Defaults
 

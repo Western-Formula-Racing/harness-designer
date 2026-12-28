@@ -22,7 +22,8 @@ import { wireColorKey } from "./colors";
 import { followingDefaults } from "./filldefaults";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
-import type { HarnessDoc, Net, NetJoin } from "./types";
+import { asNetType, typeFromName } from "./nettypes";
+import type { HarnessDoc, ModulePin, Net, NetJoin, NetType } from "./types";
 
 export { netKey, rowNet } from "./netgraph";
 
@@ -58,6 +59,8 @@ export function normalizeNets(raw: unknown): Net[] | undefined {
     if (order.length) net.order = order;
     const size = text(src["size"]);
     if (size) net.size = size;
+    const type = asNetType(src["type"]);
+    if (type) net.type = type;
     out.push(net);
   }
   return out.length ? out : undefined;
@@ -67,6 +70,12 @@ export function findNet(doc: HarnessDoc, name: string): Net | undefined {
   const key = netKey(name);
   return key ? doc.nets?.find((n) => netKey(n.name) === key) : undefined;
 }
+
+/** The type of a net: the one it was given, or the one its name says. */
+export const netType = (net: Net): NetType | undefined => net.type ?? typeFromName(net.name);
+
+/** The nets whose type neither anybody nor their name has said. */
+export const netsWithoutType = (doc: HarnessDoc): Net[] => (doc.nets ?? []).filter((net) => !netType(net));
 
 /** A colour cell that says something other than the colour of its net. */
 export function isOverride(net: Net | undefined, color: string): boolean {
@@ -289,6 +298,10 @@ export function addNet(doc: HarnessDoc, name: string, color = ""): Net {
   return net;
 }
 
+/** Every pin of every module: they name nets too. */
+const modulePins = (doc: HarnessDoc): ModulePin[] =>
+  (doc.modules ?? []).flatMap((m) => m.sockets.flatMap((s) => s.pins));
+
 export type RenameProblem = "empty" | "taken";
 
 /** Renames a net and every pin on it. Refused when the name is empty or another net has it. */
@@ -302,6 +315,7 @@ export function renameNet(doc: HarnessDoc, name: string, next: string): RenamePr
   const key = netKey(net.name);
   net.name = wanted;
   for (const { row, net: col } of netRows(doc)) if (netKey(rowNet(row, col)) === key) row[col] = wanted;
+  for (const pin of modulePins(doc)) if (netKey(pin.net) === key) pin.net = wanted;
   return null;
 }
 
@@ -325,6 +339,7 @@ export function setNetColor(doc: HarnessDoc, name: string, color: string): void 
 export function deleteNet(doc: HarnessDoc, name: string): void {
   const key = netKey(name);
   for (const { row, net } of netRows(doc)) if (netKey(rowNet(row, net)) === key) row[net] = "";
+  for (const pin of modulePins(doc)) if (netKey(pin.net) === key) pin.net = "";
   const left = (doc.nets ?? []).filter((n) => netKey(n.name) !== key);
   if (left.length) doc.nets = left;
   else delete doc.nets;

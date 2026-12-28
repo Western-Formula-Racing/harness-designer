@@ -30,6 +30,8 @@ export interface DialogConfig<T> {
   danger?: boolean;
   /** starts on cancel, for a question Enter may already be on its way to */
   cautious?: boolean;
+  /** a class of its own, for a window that is laid out differently */
+  className?: string;
   /** more answers, as buttons between cancel and confirm */
   extra?: { label: string; value: T }[];
   /**
@@ -67,7 +69,7 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     backdrop.className = "backdrop";
 
     const dialog = document.createElement("div");
-    dialog.className = "dialog";
+    dialog.className = "dialog" + (config.className ? ` ${config.className}` : "");
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", `dialog-title-${seq}`);

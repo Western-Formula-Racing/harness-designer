@@ -38,6 +38,7 @@ import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
+import { openPlugCheck } from "@/ui/modules";
 import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
 import { renderPluginGuide } from "./ui/pluginGuide";
@@ -437,6 +438,12 @@ attachInteraction({
     if (tag) {
       toggledAt = ev.timeStamp;
       expand(app, tag);
+      return;
+    }
+    const warned = (ev.target as Element | null)?.closest<SVGElement>("[data-plugwarn]");
+    if (warned) {
+      toggledAt = ev.timeStamp;
+      openPlugCheck(app, warned.dataset["plugwarn"]!, { x: ev.clientX + 16, y: ev.clientY + 16 });
       return;
     }
     const hit = target?.type === "table" ? editTargetFrom(ev.target as Element | null) : null;

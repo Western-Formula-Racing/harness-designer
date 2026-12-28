@@ -6,6 +6,7 @@ import { normalizeExemptColors } from "./exempt";
 import { normalizeCables } from "./cables";
 import { normalizeCollapsed } from "./collapse";
 import { normalizeConnector } from "./connectortypes";
+import { deleteModule, normalizeModules } from "./modules";
 import { normalizeNets } from "./nets";
 import { syncDerived } from "./settle";
 import { normalizeScale } from "./scale";
@@ -219,6 +220,10 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   // --- schematic layout: positions keyed by a connector the drawing still has
   const layout = normalizeLayout(doc, raw.schematic);
   if (layout) doc.schematic = layout;
+
+  // --- modules: `syncDerived` lets go of what cannot be plugged into them
+  const modules = normalizeModules(raw.modules);
+  if (modules) doc.modules = modules;
 
   doc.version = DOC_VERSION;
   normalizeConnectors(doc);
@@ -1134,6 +1139,8 @@ export function deleteEntity(doc: HarnessDoc, type: string, id: string): void {
     doc.inlines = doc.inlines.filter((i) => i.id !== id);
   } else if (type === "table") {
     doc.tables = doc.tables.filter((t) => t.id !== id);
+  } else if (type === "module") {
+    deleteModule(doc, id);
   }
   normalizeConnectors(doc);
   normalizeMates(doc);

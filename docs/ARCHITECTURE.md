@@ -46,6 +46,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `doc.ts`            | Costruzione, **normalizzazione** e interrogazione del documento: creazione di nodi e rami, divisione di un ramo, rinomina propagata alle tabelle, riconoscimento delle colonne e delle tabelle cavità, eliminazione con le sue conseguenze              |
 | `catalog.ts`        | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
 | `nets.ts`           | Le **reti**: elenco, assegnazione dei pin, colori e colori diversi dalla rete, `syncNets` che dopo ogni modifica riempie le celle vuote                                                                                                                 |
+| `nettypes.ts`       | I tipi di rete e quello che dice un nome                                                                                                                                                                                                                |
 | `netgraph.ts`       | Che cosa è un solo punto elettrico: pin uniti da fili, giunzioni, capocorda e connettori accoppiati                                                                                                                                                     |
 | `pininfo.ts`        | Che cosa è un pin e a quali connettori va il suo filo, seguito attraverso le giunzioni                                                                                                                                                                  |
 | `wiretargets.ts`    | Dove può andare il filo di un pin: i connettori raggiunti dai rami, gli altri, e i loro pin                                                                                                                                                             |
@@ -53,6 +54,8 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `netview.ts`        | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
 | `scale.ts`          | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
 | `cables.ts`         | I **cavi**: fili tagliati in un pezzo solo, tipo, conduttori e messa a massa dello schermo; `syncCables` allinea la colonna Cavo ai due capi di ogni filo                                                                                               |
+| `modules.ts`        | I **moduli** in cui il cablaggio si innesta: forma, innesto, `syncModules` che tiene i connettori nelle loro prese, e il confronto fra la rete che ogni pin vuole e quella che ha. I due elenchi non si copiano mai da soli                             |
+| `netlist.ts`        | La **netlist** Protel di Altium: lettura, che cosa si innesta nei connettori noti di una scheda, e che cosa cambia con una netlist più recente                                                                                                          |
 | `connectortypes.ts` | I **tipi di connettore**: solo dati, cioè pin, nomi e posizioni di ciascuno visti dal lato fili. Un connettore in più è una voce in più                                                                                                                 |
 | `picksearch.ts`     | La ricerca negli elenchi da cui si sceglie: parole in ogni ordine, numeri interi, prima chi ha la parola nel nome                                                                                                                                       |
 | `hdp20.ts`          | Le disposizioni dei Deutsch HDP20, lette dai disegni del catalogo                                                                                                                                                                                       |
@@ -76,6 +79,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `tables.ts`        | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                       |
 | `connectorface.ts` | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                      |
 | `tabletag.ts`      | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                            |
+| `modules.ts`       | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                               |
 | `boot.ts`          | Il simbolo della giunzione (il «boot» del fascio)                                                                                                      |
 | `renderer.ts`      | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa |
 | `schematic.ts`     | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente          |
@@ -101,6 +105,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `nets.ts`          | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                              |
 | `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                         |
 | `wireto.ts`        | Scegliere da un elenco dove va un filo, connettore e pin                                                                                           |
+| `modules.ts`       | La finestra di un modulo, i moduli tenuti per altri disegni e il pannello con ciò che non va in un connettore innestato                            |
 | `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                         |
 | `scale.ts`         | Interruttore e pannello della scala                                                                                                                |
 | `cables.ts`        | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                            |
@@ -193,9 +198,10 @@ doc = {
   segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y }, beyond? }],
-  nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
+  nets?:    [{ name, type?, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
+  modules?: [{ id, x, y, name, partNumber, revision, maker, notes, side?, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, type?, suggest?, board? }] }], board?: { file, date, nets } }],
 }
 ```
 
@@ -208,6 +214,8 @@ Invarianti garantite da `normalizeDoc()` all'apertura e da `normalizeConnectors(
 5. **Righe rettangolari**: tutte le righe di una tabella hanno lo stesso numero di celle dell'intestazione.
 6. **Un solo cartiglio**: `kind: "title"` compare al massimo una volta.
 7. **`t` di un'etichetta inline** resta in `[0.05, 0.95]`, così non finisce mai sopra un nodo.
+
+8. **Un connettore innestato in un modulo** è all'estremità di un ramo, non è accoppiato con un altro e sta in una presa sola: `syncModules` lascia andare quelli che non lo sono più e rimette gli altri al loro posto.
 
 Grazie a queste garanzie il resto del programma **non si difende**: il renderer non controlla se un segmento ha i suoi nodi, perché non può non averli. La barriera è una sola, all'ingresso.
 

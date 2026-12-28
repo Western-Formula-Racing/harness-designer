@@ -31,6 +31,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **Colori dei fili**         | I fili multicolore sono resi come sono davvero: il primo colore è il fondo, gli altri sono bande che lo attraversano, inclinate come se ci fossero avvolte                                                                                   |
 | **Vista schema**            | Lo stesso cablaggio letto come circuiti: un riquadro per connettore, un filo per collegamento. Da sola, o accanto al foglio, dove quello che scegli in una vista si accende anche nell'altra                                                 |
 | **Reti**                    | Dai a una rete un nome e un colore una volta sola, e ogni suo pin prende quel colore. Colleghi tutta la rete in un colpo e la evidenzi nelle due viste                                                                                       |
+| **Moduli**                  | Disegna la centralina o ogni altra scatola in cui il cablaggio si innesta, indica la rete di ogni pin e vedi subito quali sono collegati male                                                                                                |
 | **Cavi**                    | Doppini intrecciati, cavi schermati e multipolari: tagliati in un pezzo solo, con il punto in cui lo schermo va a massa                                                                                                                      |
 | **Tabelle cavità**          | Pin-out compilati direttamente sul foglio, legati al loro connettore                                                                                                                                                                         |
 | **Collegamento automatico** | Scrivi una destinazione e la cavità corrispondente all'altro capo si compila da sé, colore e sezione compresi                                                                                                                                |
@@ -217,6 +218,44 @@ disegno, con i nomi e i colori che gli dai tu.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
+
+### Moduli
+
+Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un display, un inverter. Dice che cosa accetta ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
+
+1. **Inserisci → Modulo**, dagli un nome e premi **Aggiungi connettore** per ogni connettore del cablaggio che vi si
+   innesta. Uno che non è in elenco è **Un altro connettore…**, con quanti pin vuoi.
+2. Di' che cosa accetta ogni pin, oppure premi **Incolla elenco pin** e incollalo da Excel: pin e tipo o rete, con in mezzo la rete della scheda se ce l'hai. Una rete che il disegno non ha non viene inventata: va in **Rete scheda**.
+   - **Qualsiasi rete di un tipo** (`GROUND`, `SIGNAL`…) è ciò che serve a quasi tutti i pin. Un pin così può restare vuoto.
+   - **Solo questa rete** è per un pin in cui conta quale, come `BSPD_OK`. Quello deve avere un filo.
+3. Trascina un connettore del cablaggio sulla sua presa e rilascia. Si innesta, e da lì in poi si sposta con il modulo.
+4. `R` ruota di un quarto di giro in senso orario il modulo selezionato, con ciò che vi è innestato.
+
+**Da Altium**, trascina invece nella finestra del modulo la netlist della scheda (Design → Netlist For Project → Protel):
+
+- Spunta i componenti che sono connettori del cablaggio. Un connettore noto, come TE 6437288-3, crea da sé quelli del
+  cablaggio, da 34 e da 26 pin. Per gli altri ti chiede che cosa vi si innesta, una volta per ogni codice.
+- **Pin scheda** è il pin della scheda su cui è ogni pin del cablaggio. Controllalo una volta sul connettore vero: una
+  netlist non dice come è numerato, e cambiandolo la rete giusta viene con lui.
+- Che cosa accetta un pin viene proposto dal nome che ha sulla scheda, `GROUND` per `GND` e `PWR_SW` per `HSD1`, da confermare uno per uno o tutti insieme.
+- Il tipo scelto per un pin viene proposto ai pin simili di quel connettore: scegli `5V_SIGNAL` per `AIN1` e ogni altro `AIN` non ancora confermato lo propone.
+- Trascina una netlist più recente per vedere ogni pin cambiato. Che cosa accetta un pin segue la rete della scheda; dove i suoi pin sono per reti diverse, uno cambiato resta da impostare di nuovo.
+- Dove la scheda unisce più pin, basta un filo su uno di loro.
+- Il file viene letto nel browser e non è inviato da nessuna parte.
+
+**I tipi di rete** sono `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL` e `SAFETY_LOOP`. Ogni rete ne ha uno:
+viene dal nome quando il nome lo dice (`APPS_GND`, `HORN_24V_SW`), altrimenti si imposta sulla sua scheda in **Reti**. Una rete
+senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**. `SIGNAL` è un segnale di qualsiasi tensione: un pin
+che ne vuole uno accetta anche un `5V_SIGNAL`, e un pin `5V_SIGNAL` chiede di controllare una rete che è solo `SIGNAL`. Anche le reti CAN sono `SIGNAL`, quindi un pin CAN vuole la rete stessa, `CAN_H` o `CAN_L`.
+
+- **Un segno giallo sul connettore** vuol dire che un pin è su una rete o un tipo diverso da quello che il modulo vuole, o non ha filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
+  lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.
+- **Per staccarlo** trascina via il connettore, o usa il clic destro. Entra solo un connettore del tipo giusto; uno di cui
+  non hai scelto il tipo entra ovunque.
+- **Riempi il connettore dal modulo** mette le reti del modulo sui pin del cablaggio che non ne hanno. Non cambia mai un pin
+  che ne ha già una: quella è una differenza che spetta a te risolvere.
+- **Salva nei miei moduli** tiene il modulo in questo browser, e Inserisci → Modulo lo propone in ogni disegno.
+- Con il disegno **in scala**, il ramo di un connettore innestato non è in scala: il connettore sta dove sta il modulo.
 
 ### Valori predefiniti
 
