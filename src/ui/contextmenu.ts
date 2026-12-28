@@ -33,6 +33,7 @@ import {
   isCavityTable,
   spliceNode,
   isBlankCell,
+  writeLength,
 } from "@/core/doc";
 import { isCollapsed } from "@/core/collapse";
 import {
@@ -561,7 +562,7 @@ function segmentItems(app: AppContext, id: string, world: Point): MenuItem[] {
           () => findSegment(app.doc, id)?.len ?? "",
           (doc, value) => {
             const segment = findSegment(doc, id);
-            if (segment) segment.len = value.trim();
+            if (segment) writeLength(segment, value);
           },
         ),
     },
@@ -691,7 +692,7 @@ function splitAt(app: AppContext, segmentId: string, world: Point): void {
     (doc) => {
       const segment = findSegment(doc, segmentId);
       if (!segment) return;
-      len = segment.len.trim();
+      len = segment.est ? "" : segment.len.trim();
       created = splitSegment(doc, segment, pos)?.id ?? "";
     },
     "split",

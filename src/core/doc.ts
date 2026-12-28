@@ -8,7 +8,9 @@ import { normalizeCollapsed } from "./collapse";
 import { normalizeConnector } from "./connectortypes";
 import { normalizeNets } from "./nets";
 import { syncDerived } from "./settle";
+import { parseLengthMm } from "./length";
 import { normalizeScale } from "./scale";
+import { normalizeTotals } from "./totals";
 import { seedIds, uid } from "./ids";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
@@ -147,8 +149,12 @@ export function normalizeDoc(input: unknown): HarnessDoc {
       .map((p) => ({ x: num((p as Partial<Point>).x), y: num((p as Partial<Point>).y) }));
     if (bends.length) segment.points = bends;
     if (src.flip === true) segment.flip = true;
+    if (src.est === true && segment.len.trim()) segment.est = true;
     doc.segments.push(segment);
   }
+
+  const totals = normalizeTotals(raw.totals, doc);
+  if (totals) doc.totals = totals;
 
   // --- inline labels: must sit on a segment that exists
   const seenInlineIds = new Set<string>();
@@ -942,6 +948,14 @@ export function connectNodes(doc: HarnessDoc, a: string, b: string): Segment | n
   return s;
 }
 
+/** Writes a length somebody typed. One that was estimated stays so until it is changed. */
+export function writeLength(seg: Segment, value: string): void {
+  const len = value.trim();
+  if (len === seg.len.trim()) return;
+  seg.len = len;
+  delete seg.est;
+}
+
 export function addInline(doc: HarnessDoc, segId: string, t: number, text: string): Inline {
   const it: Inline = { id: uid("i"), seg: segId, t: clamp(t, T_MIN, T_MAX), text, color: "#e8942a" };
   doc.inlines.push(it);
@@ -991,7 +1005,8 @@ export function removeBend(seg: Segment, index: number): boolean {
  * The length written on the branch is cleared rather than shared out: the
  * junction is put where it is easy to draw, not where it sits on the real
  * harness, so neither half of the number would be true. Callers that want the
- * person told read `seg.len` first.
+ * person told read `seg.len` first. An estimate is shared out: its halves are
+ * estimates too, and the total they are part of still adds up.
  */
 export function splitSegment(doc: HarnessDoc, seg: Segment, t: number): HNode | null {
   const path = segmentPath(doc, seg);
@@ -1025,7 +1040,16 @@ export function splitSegment(doc: HarnessDoc, seg: Segment, t: number): HNode | 
   }
 
   seg.b = mid.id;
-  seg.len = "";
+  const mm = seg.est ? parseLengthMm(seg.len) : null;
+  if (mm !== null) {
+    const near = Number((mm * t).toFixed(mm < 10 ? 3 : 0));
+    seg.len = `${near} mm`;
+    tail.len = `${Number((mm - near).toFixed(3))} mm`;
+    tail.est = true;
+  } else {
+    seg.len = "";
+    delete seg.est;
+  }
   if (before.length) seg.points = before;
   else delete seg.points;
   normalizeConnectors(doc);
@@ -1066,6 +1090,11 @@ export function mergeNodes(doc: HarnessDoc, ids: readonly string[], intoId: stri
   for (const s of doc.segments) {
     if (gone.has(s.a)) s.a = intoId;
     if (gone.has(s.b)) s.b = intoId;
+  }
+
+  for (const total of doc.totals ?? []) {
+    if (gone.has(total.a)) total.a = intoId;
+    if (gone.has(total.b)) total.b = intoId;
   }
 
   const dropped = new Set<string>();

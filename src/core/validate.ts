@@ -20,7 +20,9 @@ import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
 import { endpointConnector, routeWires } from "./routing";
+import { formatLengthMm } from "./length";
 import { scaleState } from "./scale";
+import { totalState } from "./totals";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
 import { columnUnit, sameSize, sizeForCell, wireUnitOf } from "./wiresize";
@@ -581,6 +583,32 @@ const scaleLoops: ValidationRule = {
   },
 };
 
+/** Wire totals the branches do not add up to, and how many cut lengths still rest on an estimate. */
+const wireTotals: ValidationRule = {
+  id: "wire-totals",
+  run({ doc, t }) {
+    const issues: Issue[] = [];
+    for (const total of doc.totals ?? []) {
+      const state = totalState(doc, total);
+      if (state === "ok") continue;
+      const name = (id: string): string => findNode(doc, id)?.name ?? "";
+      issues.push({
+        rule: "wire-totals",
+        severity: "error",
+        message: t(`totals.bad.${state}`, {
+          a: name(total.a),
+          b: name(total.b),
+          len: formatLengthMm(total.mm),
+        }),
+        target: { type: "node", id: total.b },
+      });
+    }
+    const n = doc.totals ? routeWires(doc).filter((r) => r.estimated).length : 0;
+    if (n) issues.push({ rule: "wire-totals", severity: "warning", message: t("validate.estimated", { n }) });
+    return issues;
+  },
+};
+
 /**
  * A joint whose two sides do not line up.
  *
@@ -751,6 +779,7 @@ export const builtinRules: ValidationRule[] = [
   cables,
   wireRouting,
   scaleLoops,
+  wireTotals,
   jointCavities,
   housings,
   connectorTypes,

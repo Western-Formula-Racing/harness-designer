@@ -257,7 +257,7 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: st
       .sort((p, q) => (parseLengthMm(q.len) ?? 0) - (parseLengthMm(p.len) ?? 0))[0];
     const segment = between ? findSegment(doc, between.id) : undefined;
     if (segment) {
-      const len = segment.len.trim();
+      const len = segment.est ? "" : segment.len.trim();
       const count = doc.segments.length;
       anchor = splitSegment(doc, segment, 0.5) ?? undefined;
       const tail = doc.segments[count];

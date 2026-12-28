@@ -234,6 +234,8 @@ export interface CableState {
   ends: readonly [string, string] | null;
   /** cut length, when every wire has the same known one */
   lengthMm: number | null;
+  /** the length rests on an estimate */
+  estimated: boolean;
 }
 
 /** Every cable of the drawing with the wires in it, the ones with none included. */
@@ -255,6 +257,7 @@ export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): Ca
       wires,
       ends: same ? ends : null,
       lengthMm: same && wires.every((r) => r.lengthMm === length) ? length : null,
+      estimated: wires.some((r) => r.estimated),
     };
   });
 }

@@ -5,6 +5,8 @@
 import type { AppContext } from "@/app/context";
 import { MAX_MM, MIN_MM, applyScale, scaleState, suggestScale } from "@/core/scale";
 import type { ScaleState } from "@/core/scale";
+import { syncTotals } from "@/core/totals";
+import type { HarnessDoc } from "@/core/types";
 import { followDocument, openPanel } from "./panel";
 import { separateTables } from "./separate";
 
@@ -12,12 +14,16 @@ const PANEL_ID = "scale";
 /** The values offered; any other can be typed. */
 const USUAL = [10, 20, 25, 50, 100, 200, 250, 500];
 
-/** Turns the scale on or off, or changes it, as one undo step, and brings the drawing back into view. */
-function setScale(app: AppContext, on: boolean, mmPerSquare: number): void {
+/**
+ * An edit that can change many lengths at once, as one undo step: the drawing is
+ * laid out again, cleared of tables that met, and brought back into view.
+ */
+export function editLengths(app: AppContext, change: (doc: HarnessDoc) => void, reason: string): void {
   const changed = app.store.edit((doc) => {
     const was = new Map(doc.tables.map((table) => [table.id, `${table.x},${table.y}`]));
-    doc.scale = { on, mmPerSquare };
-    if (!on) return;
+    change(doc);
+    if (!doc.scale?.on) return;
+    syncTotals(doc);
     applyScale(doc);
     // the tables went along with their connectors, and may have met on the way
     const carried = doc.tables.filter((table) => was.get(table.id) !== `${table.x},${table.y}`);
@@ -27,19 +33,24 @@ function setScale(app: AppContext, on: boolean, mmPerSquare: number): void {
       app.store.snapEnabled,
       carried.map((table) => table.id),
     );
-  }, "scale");
-  if (changed && on) app.renderer.fitView();
+  }, reason);
+  if (changed && app.doc.scale?.on) app.renderer.fitView();
+}
+
+/** Turns the scale on or off, or changes it. */
+function setScale(app: AppContext, on: boolean, mmPerSquare: number): void {
+  editLengths(app, (doc) => void (doc.scale = { on, mmPerSquare }), "scale");
 }
 
 /**
  * The switch in the bar: the first time, it picks a scale that keeps the drawing
  * about its size. Turning it on shows what it did; turning it off needs no saying.
  */
-export function toggleScale(app: AppContext): void {
+export function toggleScale(app: AppContext, show = true): void {
   const { scale } = app.doc;
   const on = !scale?.on;
   setScale(app, on, scale?.mmPerSquare ?? suggestScale(app.doc));
-  if (on) openScale(app);
+  if (on && show) openScale(app);
 }
 
 function render(app: AppContext, body: HTMLElement): void {

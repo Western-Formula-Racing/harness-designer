@@ -22,6 +22,7 @@ import { otherSizeRows } from "@/core/filldefaults";
 import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
+import { ESTIMATE } from "@/core/wirelist";
 import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type {
@@ -492,7 +493,7 @@ export class Renderer implements RendererApi {
     }
 
     // the stub that shows a splice has no length to give, and says nothing
-    const len = branchLengthMm(doc, seg) === 0 ? "" : seg.len;
+    const len = branchLengthMm(doc, seg) === 0 ? "" : (seg.est ? ESTIMATE : "") + seg.len;
     // with the scale on, a branch that could not be drawn to it has to say so,
     // on paper too: a formboard is measured with a ruler
     const offScale = doc.scale?.on && scaleState(doc, seg) !== "true" ? this.t("scale.nts") : "";

@@ -19,6 +19,7 @@ import {
   tableColumns,
   titleProblem,
   isBlankCell,
+  writeLength,
 } from "@/core/doc";
 import type { TitleProblem } from "@/core/doc";
 import { lerpPoint } from "@/core/geometry";
@@ -581,7 +582,7 @@ function editSegment(app: AppContext, id: string): boolean {
     onCommit: (value) => {
       app.store.edit((d) => {
         const s = findSegment(d, id);
-        if (s) s.len = value.trim();
+        if (s) writeLength(s, value);
       }, "segment");
     },
   });

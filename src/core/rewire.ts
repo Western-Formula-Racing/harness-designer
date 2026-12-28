@@ -636,7 +636,7 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: st
     anchor = along.map((id) => findNode(doc, id)).find((n) => n?.kind === "junction");
     const first = findSegment(doc, path[0] ?? "");
     if (!anchor && first) {
-      const len = first.len.trim();
+      const len = first.est ? "" : first.len.trim();
       anchor = splitSegment(doc, first, 0.5) ?? undefined;
       if (anchor) split = len;
     }

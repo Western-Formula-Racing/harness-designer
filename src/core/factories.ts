@@ -101,7 +101,7 @@ const shieldEnds = (t: Translate, cable: Cable, ends: readonly [string, string])
 
 /** The cables of the drawing as lines of the wire list, leaving out those that cannot be made as they are. */
 export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
-  cableStates(doc).flatMap(({ cable, wires, ends, lengthMm }) =>
+  cableStates(doc).flatMap(({ cable, wires, ends, lengthMm, estimated }) =>
     ends
       ? [
           {
@@ -111,6 +111,7 @@ export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
             from: ends[0],
             to: ends[1],
             lengthMm,
+            estimated,
             within: t("wirelist.inCable", { name: cable.name }),
           },
         ]

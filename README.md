@@ -249,6 +249,27 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   them back afterwards.
 - The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
 
+### Whole wire lengths
+
+When you know how long the wires are but not where the bundle forks, enter the wires and let the branches follow.
+
+1. Press **Lengths** in the bar.
+2. Press _Read from the tables_ to take the **Length** column of the pin tables, or **Notes** where there is none. Or pick
+   two connectors, type a length and press **Add**. Bends and splices are part of the length.
+3. Press _Draw to scale_.
+
+- Every branch gets a length, and the branches between two connectors always add up to the length you entered.
+- **Drag a breakout** to slide it along the bundle, with the scale on. Move it 60 mm away from the first connector of the
+  pair and the branch before it gains 60 mm, while every branch past it loses 60 mm. It stops where a branch would run out.
+- **Drag a connector** and its branch swings. Bends change no length.
+- **≈** marks an estimate: totals do not say where a breakout sits. Wires between two connectors with a length are
+  exact. A wire to a splice depends on where the splice is, so it has ≈ in the wire list and its CSV too. Check counts
+  them.
+- **Measured a branch?** Type its length on it. It is no longer an estimate, and the rest go round it. A breakout next to
+  a measured branch does not slide. Clear the length to go back to an estimate.
+- If the lengths cannot all be true, the panel and Check say which one, and its wires get no cut length.
+- _Read from the tables_ reads once. Press it again after changing the tables.
+
 ### Drawing to scale
 
 **To scale** in the bar draws every branch as long as its length says. The first time, it picks a scale that keeps

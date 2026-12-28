@@ -19,8 +19,8 @@ import {
 } from "@/core/cables";
 import type { CableKind, CableNameProblem, CableState } from "@/core/cables";
 import { cavityTables, cell, tableColumns } from "@/core/doc";
-import { formatLengthMm } from "@/core/length";
 import { routeWires } from "@/core/routing";
+import { shownLength } from "@/core/wirelist";
 import type { HarnessDoc, WireRow } from "@/core/types";
 import { iconButton, line, nameField, select, smallButton } from "./controls";
 import { openMenu } from "./menu";
@@ -146,7 +146,7 @@ function renderShield(app: AppContext, state: CableState): HTMLElement[] {
 
 function renderCable(app: AppContext, state: CableState, loose: readonly WireRow[]): HTMLElement {
   const { t } = app;
-  const { cable, wires, ends, lengthMm } = state;
+  const { cable, wires, ends, lengthMm, estimated } = state;
   const card = document.createElement("section");
   card.className = "netcard";
   card.setAttribute("aria-label", cable.name);
@@ -222,7 +222,7 @@ function renderCable(app: AppContext, state: CableState, loose: readonly WireRow
       ? t("cables.runs", {
           a: ends[0],
           b: ends[1],
-          len: lengthMm ? formatLengthMm(lengthMm) : t("cables.noLength"),
+          len: lengthMm ? shownLength(lengthMm, estimated) : t("cables.noLength"),
         })
       : t("cables.badEnds");
   card.append(status);

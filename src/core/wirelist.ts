@@ -84,6 +84,7 @@ export interface CableLine {
   from: string;
   to: string;
   lengthMm: number | null;
+  estimated?: boolean;
   /** what stands in the length column of its wires, so none is cut on its own */
   within: string;
 }
@@ -115,7 +116,8 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
     ...(nets ? [r.net ?? ""] : []),
     ...(inCables ? [r.cable ?? ""] : []),
   ];
-  const cut = (mm: number | null | undefined): string => (mm ? formatLengthMm(mm) : "");
+  const cut = ({ lengthMm, estimated }: Pick<CableLine, "lengthMm" | "estimated"> | WireRow): string =>
+    lengthMm ? shownLength(lengthMm, estimated) : "";
 
   const out: string[][] = [];
   const done = new Set<CableLine>();
@@ -125,7 +127,7 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
     if (!cable) {
       // with no cable in the list the numbers are the ones the wires came with
       number++;
-      out.push(cells(row, String(cables.length ? number : row.index), cut(row.lengthMm)));
+      out.push(cells(row, String(cables.length ? number : row.index), cut(row)));
       continue;
     }
     if (done.has(cable)) continue;
@@ -140,13 +142,19 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
       section: "",
       cable: cable.name,
     };
-    out.push(cells(whole, String(number), cut(cable.lengthMm)));
+    out.push(cells(whole, String(number), cut(cable)));
     rows
       .filter((r) => cable.wires.has(r.index))
       .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, cable.within)));
   }
   return out;
 }
+
+/** A length as people read it, with a sign before one that is only estimated. */
+export const shownLength = (mm: number, estimated?: boolean): string =>
+  (estimated ? ESTIMATE : "") + formatLengthMm(mm);
+/** Before a figure that was worked out and not measured. */
+export const ESTIMATE = "≈ ";
 
 /** a, b … z, aa, ab … */
 const letter = (i: number): string =>

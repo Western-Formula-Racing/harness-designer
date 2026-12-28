@@ -53,6 +53,8 @@ export interface Segment {
   b: string;
   /** Length as free text, e.g. "600 mm". */
   len: string;
+  /** The length was worked out from the wire totals and not measured. */
+  est?: true;
   refs: string;
   /**
    * Points the branch bends through on its way from `a` to `b`, in order.
@@ -219,6 +221,16 @@ export interface HarnessDoc {
   scale?: DrawingScale;
   /** Wires bought and cut as one piece. Absent when there are none. */
   cables?: Cable[];
+  /** Lengths of whole wires, which the branches add up to. Absent when there are none. */
+  totals?: WireTotal[];
+}
+
+/** How long every wire between two connectors is, through any splice on the way. */
+export interface WireTotal {
+  /** ids of the two connectors, in the order it is read: from, to */
+  a: string;
+  b: string;
+  mm: number;
 }
 
 export interface Cable {
@@ -329,4 +341,6 @@ export interface WireRow {
    * wire cut to a guessed figure is scrap.
    */
   lengthMm?: number;
+  /** The length rests on where a breakout was estimated to be, and is not one to cut to yet. */
+  estimated?: true;
 }

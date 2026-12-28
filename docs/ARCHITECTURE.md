@@ -52,6 +52,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `netconnect.ts`     | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
 | `netview.ts`        | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
 | `scale.ts`          | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
+| `totals.ts`         | Le **lunghezze dei fili interi**: `syncTotals` ricava dai totali le lunghezze stimate dei rami (`est`) dopo ogni modifica, `slideBreakout` fa scorrere una diramazione senza cambiarli, `importTotals` li legge dalle tabelle                           |
 | `cables.ts`         | I **cavi**: fili tagliati in un pezzo solo, tipo, conduttori e messa a massa dello schermo; `syncCables` allinea la colonna Cavo ai due capi di ogni filo                                                                                               |
 | `connectortypes.ts` | I **tipi di connettore**: solo dati, cioè pin, nomi e posizioni di ciascuno visti dal lato fili. Un connettore in più è una voce in più                                                                                                                 |
 | `picksearch.ts`     | La ricerca negli elenchi da cui si sceglie: parole in ogni ordine, numeri interi, prima chi ha la parola nel nome                                                                                                                                       |
@@ -102,6 +103,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                         |
 | `wireto.ts`        | Scegliere da un elenco dove va un filo, connettore e pin                                                                                           |
 | `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                         |
+| `totals.ts`        | Pannello delle lunghezze dei fili interi                                                                                                           |
 | `scale.ts`         | Interruttore e pannello della scala                                                                                                                |
 | `cables.ts`        | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                            |
 | `controls.ts`      | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                         |
@@ -188,12 +190,13 @@ doc = {
   version,                    // documents without the field are still accepted
   meta,                       // cartiglio: titolo, descrizione, part number, revisione, azienda, autore, data
   nodes:    [{ id, x, y, kind: "junction"|"connector", name, style, refs }],
-  segments: [{ id, a, b, len, refs }],     // a, b: id di nodi
+  segments: [{ id, a, b, len, est?, refs }], // a, b: id di nodi; est: lunghezza stimata
   inlines:  [{ id, seg, t, text, color }], // t: posizione lungo il segmento
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y }, beyond? }],
   nets?:    [{ name, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
+  totals?:  [{ a, b, mm }],                // a, b: id di connettori
 }
 ```
 

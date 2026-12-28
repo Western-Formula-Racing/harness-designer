@@ -48,6 +48,7 @@ import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
+import { openTotals } from "@/ui/totals";
 import { openCommandPalette } from "@/ui/palette";
 import { separateOverlaps } from "@/ui/separate";
 import { cycleViewMode, setViewMode, showsBoard, showsSchematic } from "@/ui/viewmode";
@@ -649,6 +650,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.cables",
       titleKey: "cmd.cables",
       run: (a) => openCables(a),
+    },
+    {
+      id: "doc.totals",
+      titleKey: "cmd.totals",
+      run: (a) => openTotals(a),
     },
     {
       id: "insert.netColumn",

@@ -841,6 +841,14 @@ body {
   flex: 0 0 48px;
   width: 48px;
 }
+.netcard__line > .totals__ends {
+  flex: 1 1 150px;
+  overflow-wrap: anywhere;
+}
+.nets .netcard__line > input.totals__length {
+  flex: 0 1 100px;
+  width: 100px;
+}
 .cable__ground {
   display: inline-flex;
   align-items: center;

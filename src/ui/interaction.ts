@@ -24,6 +24,7 @@ import {
 } from "@/core/doc";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
 import { swingNode } from "@/core/scale";
+import { slideBreakout } from "@/core/totals";
 import type { Store } from "@/core/store";
 import type { Facing } from "@/core/doc";
 import type { EntityType, Point, Selection } from "@/core/types";
@@ -408,6 +409,8 @@ export function attachInteraction(opts: {
         // to scale, a branch has the length it says: the node swings and does not stretch it
         // a mated pair is dragged as one, and with Shift each half by itself
         const spot = { x: snap(to.x), y: snap(to.y) };
+        // a breakout whose place was estimated slides instead, and every total stays
+        if (slideBreakout(doc, n.id, to)) return;
         if (doc.scale?.on) swingNode(doc, n.id, to, ev.shiftKey);
         else if (ev.shiftKey) Object.assign(n, spot);
         else moveNode(doc, n.id, spot);

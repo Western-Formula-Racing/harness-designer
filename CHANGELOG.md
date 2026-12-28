@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Whole wire lengths.** Enter how long the wires between two connectors are, or read them from the Length or Notes
+  column of the pin tables, and the branches are worked out to add up to them. With the scale on, dragging a breakout
+  slides it along the bundle and no wire length changes. Estimated lengths have ≈, in the wire list and its CSV too.
 - **Connector types.** The Type line of a cavity table says which connector it is, and gives the table its pins with
   the names the maker uses: TE Superseal 1.0, Molex Ultra-Fit and CMC, Deutsch DTM and HDP20, M12, DB9 and Anderson
   Powerpole. If changing it would take away pins in use, it asks first.

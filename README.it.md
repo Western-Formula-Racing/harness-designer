@@ -248,6 +248,27 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   Rimettili dopo.
 - La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
+### Lunghezze dei fili interi
+
+Se sai quanto sono lunghi i fili ma non dove si dirama il fascio, scrivi i fili e lascia che i rami seguano.
+
+1. Premi **Lunghezze** nella barra.
+2. Premi _Leggi dalle tabelle_ per prendere la colonna **Lunghezza** delle tabelle dei pin, o **Note** dove non c'è. Oppure
+   scegli due connettori, scrivi una lunghezza e premi **Aggiungi**. Pieghe e giunzioni sono comprese.
+3. Premi _Disegna in scala_.
+
+- Ogni ramo riceve una lunghezza, e i rami fra due connettori danno sempre la lunghezza che hai scritto.
+- **Trascina una diramazione** per farla scorrere lungo il fascio, con la scala attiva. Se la allontani di 60 mm dal primo
+  connettore della coppia, il ramo prima guadagna 60 mm e ogni ramo dopo ne perde 60. Si ferma dove un ramo finirebbe.
+- **Trascina un connettore** e il suo ramo ruota. Le pieghe non cambiano le lunghezze.
+- **≈** segna una stima: i totali non dicono dove sta una diramazione. I fili fra due connettori con una lunghezza sono
+  esatti. Un filo verso una giunzione dipende da dove sta la giunzione, quindi ha ≈ anche nella distinta fili e nel suo
+  CSV. La verifica li conta.
+- **Hai misurato un ramo?** Scrivici la lunghezza: non è più una stima e gli altri si adattano. Una diramazione accanto a un
+  ramo misurato non scorre. Cancella la lunghezza per tornare a una stima.
+- Se le lunghezze non possono essere tutte vere, il pannello e la verifica dicono quale, e i suoi fili restano senza misura.
+- _Leggi dalle tabelle_ legge una volta sola. Premilo di nuovo dopo aver cambiato le tabelle.
+
 ### Disegno in scala
 
 **In scala** nella barra disegna ogni ramo lungo quanto dice la sua misura. La prima volta sceglie una scala che

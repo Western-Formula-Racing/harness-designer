@@ -159,9 +159,10 @@ function carryTables(doc: HarnessDoc, moved: ReadonlyMap<string, Point>): void {
  * Laid out from the middle outwards: each branch is stretched or shrunk along
  * its own shape, bends included, and whatever is past it is carried along. A
  * branch with no length keeps the one it is drawn with. Does nothing to a
- * drawing that is already to scale, so it can run after every edit.
+ * drawing that is already to scale, so it can run after every edit. `still` is
+ * a node to hold in its place instead of the middle one.
  */
-export function applyScale(doc: HarnessDoc): void {
+export function applyScale(doc: HarnessDoc, still?: string): void {
   if (!doc.scale?.on) return;
   const steps = neighbours(doc);
   const byId = new Map(doc.nodes.map((n) => [n.id, n]));
@@ -170,7 +171,8 @@ export function applyScale(doc: HarnessDoc): void {
 
   for (const start of doc.nodes) {
     if (placed.has(start.id)) continue;
-    const root = byId.get(middleOf(steps, reach(steps, start.id)))!;
+    const part = reach(steps, start.id);
+    const root = byId.get(still && part.has(still) ? still : middleOf(steps, part))!;
     placed.set(root.id, { x: root.x, y: root.y });
     const queue = [root.id];
     for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
@@ -245,9 +247,10 @@ function stretch(doc: HarnessDoc, seg: Segment): number {
  * gives, as every branch does with the scale off.
  *
  * Two mated connectors swing as one, round the neighbour of either. With
- * `alone` only the one that is held moves, to change how the two lie.
+ * `alone` only the one that is held moves, to change how the two lie. `on` is
+ * the branch to swing on, instead of the one with most behind it.
  */
-export function swingNode(doc: HarnessDoc, id: string, to: Point, alone = false): void {
+export function swingNode(doc: HarnessDoc, id: string, to: Point, alone = false, on?: string): void {
   const node = doc.nodes.find((n) => n.id === id);
   if (!node) return;
   const mate = alone ? undefined : mateOf(doc, id);
@@ -264,6 +267,7 @@ export function swingNode(doc: HarnessDoc, id: string, to: Point, alone = false)
 
   let pivot: Segment | undefined;
   for (const [s, { past }] of sides) if (!pivot || past.size > sides.get(pivot)!.past.size) pivot = s;
+  for (const s of sides.keys()) if (s.id === on) pivot = s;
 
   let by = { x: to.x - node.x, y: to.y - node.y };
   if (pivot) {

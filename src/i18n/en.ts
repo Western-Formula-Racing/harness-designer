@@ -966,4 +966,37 @@ export const en = {
   "collapse.none": "Open every pin table",
   "guide.collapse":
     "The line at the end of a pin table’s title <b>collapses</b> it into a name tag under its connector. Click the tag to open it. Right-click empty space to collapse or open them all.",
+  /* ---------------- wire totals ---------------- */
+  "topbar.totals": "Lengths",
+  "topbar.totals.tip": "Enter whole wire lengths and work out the branches",
+  "cmd.totals": "Wire lengths…",
+  "totals.title": "Wire lengths",
+  "totals.intro":
+    "Enter how long the wires between two connectors are, bends and splices included. The branches are worked out to add up to it. Where a breakout sits is an estimate, marked ≈.",
+  "totals.import": "Read from the tables",
+  "totals.import.tip": "Takes the Length column of the pin tables, or Notes where there is none",
+  "totals.from": "From…",
+  "totals.to": "To…",
+  "totals.newLength": "Length of the wires",
+  "totals.length": "Length from {a} to {b}",
+  "totals.between": "Wires from {a} to {b}",
+  "totals.delete": "Remove the length from {a} to {b}",
+  "totals.slide":
+    "Drag a breakout to slide it along the bundle: every length here stays the same. A length typed on a branch is taken as measured and stays put; clear it to go back to an estimate.",
+  "totals.scaleOff": "Turn the scale on to see the lengths and slide the breakouts.",
+  "totals.bad.apart": "{a} to {b}, {len}: no branches join the two",
+  "totals.bad.joint":
+    "{a} to {b}, {len}: mated connectors lie on the way. Give the length of each side by itself",
+  "totals.bad.text": "{a} to {b}, {len}: a branch on the way has text that is not a length",
+  "totals.bad.conflict": "{a} to {b}: the branches cannot come to {len} with the other lengths as they are",
+  "validate.estimated":
+    "Wires whose cut length depends on an estimated breakout: {n}. They have ≈ in the wire list",
+  "toast.totalsRead": "Lengths read: {n}.",
+  "toast.totalsDiffer": "Rows disagree, so left alone: {list}.",
+  "toast.totalsLoose": "Rows whose wire does not lead to one connector: {n}.",
+  "toast.totalsNone": "No lengths in a Length or Notes column of the pin tables",
+  "toast.totalInvalid": "Type a length, for example 600 mm",
+  "toast.totalEnds": "Pick two different connectors",
+  "guide.totals":
+    "<b>Lengths</b> in the bar takes the length of whole wires and works out the branches. With the scale on, drag a breakout to slide it: the wire lengths stay the same.",
 } as const;

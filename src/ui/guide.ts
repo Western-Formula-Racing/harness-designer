@@ -16,6 +16,7 @@ const LINES = [
   "guide.nets",
   "guide.cables",
   "guide.scale",
+  "guide.totals",
   "guide.copy",
   "guide.keys",
   "guide.views",

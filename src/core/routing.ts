@@ -10,7 +10,7 @@
 
 import { parseLengthMm } from "./length";
 import { buildWireList } from "./wirelist";
-import type { HarnessDoc, HNode, Segment, WireRow } from "./types";
+import type { HarnessDoc, HNode, Segment, WireRow, WireTotal } from "./types";
 
 /** One wire and the branches it runs through. */
 export interface RoutedWire {
@@ -32,6 +32,8 @@ export interface RoutedWire {
    * two ends as descriptions of the same piece of wire.
    */
   jointed: boolean;
+  /** the length depends on a branch whose own was estimated */
+  estimated?: true;
 }
 
 interface Link {
@@ -167,6 +169,16 @@ export function pathLengthMm(doc: HarnessDoc, path: readonly string[]): number |
   return total;
 }
 
+/** The total given for the wires between two connectors, whichever way round it was written. */
+export const totalFor = (
+  totals: readonly WireTotal[] | undefined,
+  a: string,
+  b: string,
+): WireTotal | undefined => totals?.find((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a));
+
+/** Whether branches come to a length, give or take less than anyone can cut to. */
+export const addsUp = (sum: number | null, mm: number): boolean => sum !== null && Math.abs(sum - mm) < 0.1;
+
 /**
  * Where a route steps from one branch to the next without a node in common:
  * it crossed a joint there.
@@ -175,7 +187,7 @@ export function pathLengthMm(doc: HarnessDoc, path: readonly string[]): number |
  * seam is found by asking the geometry instead: the branch it lands on does
  * not touch the node it left, and the two nodes are mated.
  */
-function jumpsJoint(doc: HarnessDoc, from: string, path: readonly string[]): boolean {
+export function crossesJoint(doc: HarnessDoc, from: string, path: readonly string[]): boolean {
   let at = from;
   for (const id of path) {
     const seg = doc.segments.find((s) => s.id === id);
@@ -224,14 +236,14 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
     // and the branches on both sides added together are not the length of
     // either. There is no single figure to cut to, so there is none to give:
     // an unknown length has to stay visibly unknown.
-    const jointed = jumpsJoint(doc, a.id, path);
-    return {
-      wire,
-      path,
-      lengthMm: jointed ? null : pathLengthMm(doc, path),
-      unreachable: false,
-      jointed,
-    };
+    const jointed = crossesJoint(doc, a.id, path);
+    const sum = jointed ? null : pathLengthMm(doc, path);
+    const total = totalFor(doc.totals, a.id, b.id);
+    // branches that contradict the total leave two figures, and no telling which to cut to
+    const lengthMm = total && sum !== null ? (addsUp(sum, total.mm) ? total.mm : null) : sum;
+    const estimated =
+      lengthMm !== null && !total && path.some((id) => doc.segments.find((s) => s.id === id)?.est);
+    return { wire, path, lengthMm, unreachable: false, jointed, ...(estimated ? { estimated } : {}) };
   });
 }
 
@@ -251,7 +263,9 @@ export function segmentLoad(routes: readonly RoutedWire[]): Map<string, number> 
 
 /** Wire list rows carrying their computed cut length. */
 export function wireRowsWithLength(doc: HarnessDoc): WireRow[] {
-  return routeWires(doc).map(({ wire, lengthMm }) => (lengthMm === null ? wire : { ...wire, lengthMm }));
+  return routeWires(doc).map(({ wire, lengthMm, estimated }) =>
+    lengthMm === null ? wire : { ...wire, lengthMm, ...(estimated ? { estimated } : {}) },
+  );
 }
 
 /**

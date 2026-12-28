@@ -977,4 +977,37 @@ export const it = {
   "collapse.none": "Apri tutte le tabelle dei pin",
   "guide.collapse":
     "Il trattino in fondo al titolo di una tabella dei pin la <b>riduce</b> a un’etichetta col nome sotto il suo connettore. Un clic sull’etichetta la riapre. Clic destro sul vuoto per ridurle o aprirle tutte.",
+  /* ---------------- wire totals ---------------- */
+  "topbar.totals": "Lunghezze",
+  "topbar.totals.tip": "Scrivi le lunghezze dei fili interi e ricava i rami",
+  "cmd.totals": "Lunghezze dei fili…",
+  "totals.title": "Lunghezze dei fili",
+  "totals.intro":
+    "Scrivi quanto sono lunghi i fili fra due connettori, pieghe e giunzioni comprese. I rami vengono ricavati in modo che la somma torni. Il punto di una diramazione è una stima, segnata con ≈.",
+  "totals.import": "Leggi dalle tabelle",
+  "totals.import.tip": "Prende la colonna Lunghezza delle tabelle dei pin, o Note dove non c'è",
+  "totals.from": "Da…",
+  "totals.to": "A…",
+  "totals.newLength": "Lunghezza dei fili",
+  "totals.length": "Lunghezza da {a} a {b}",
+  "totals.between": "Fili da {a} a {b}",
+  "totals.delete": "Togli la lunghezza da {a} a {b}",
+  "totals.slide":
+    "Trascina una diramazione per farla scorrere lungo il fascio: tutte queste lunghezze restano uguali. Una lunghezza scritta su un ramo vale come misurata e non cambia; cancellala per tornare a una stima.",
+  "totals.scaleOff": "Attiva la scala per vedere le lunghezze e far scorrere le diramazioni.",
+  "totals.bad.apart": "Da {a} a {b}, {len}: nessun ramo unisce i due",
+  "totals.bad.joint":
+    "Da {a} a {b}, {len}: lungo il percorso ci sono connettori accoppiati. Scrivi la lunghezza di ogni lato da sola",
+  "totals.bad.text": "Da {a} a {b}, {len}: un ramo del percorso ha un testo che non è una lunghezza",
+  "totals.bad.conflict": "Da {a} a {b}: i rami non possono arrivare a {len} con le altre lunghezze come sono",
+  "validate.estimated":
+    "Fili la cui misura di taglio dipende da una diramazione stimata: {n}. Nella distinta fili hanno ≈",
+  "toast.totalsRead": "Lunghezze lette: {n}.",
+  "toast.totalsDiffer": "Righe in disaccordo, lasciate stare: {list}.",
+  "toast.totalsLoose": "Righe il cui filo non porta a un solo connettore: {n}.",
+  "toast.totalsNone": "Nessuna lunghezza in una colonna Lunghezza o Note delle tabelle dei pin",
+  "toast.totalInvalid": "Scrivi una lunghezza, per esempio 600 mm",
+  "toast.totalEnds": "Scegli due connettori diversi",
+  "guide.totals":
+    "<b>Lunghezze</b> nella barra prende la lunghezza dei fili interi e ricava i rami. Con la scala attiva, trascina una diramazione per farla scorrere: le lunghezze dei fili restano uguali.",
 } as const;
