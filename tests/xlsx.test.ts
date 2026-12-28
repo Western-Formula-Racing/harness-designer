@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeDoc } from "@/core/doc";
-import { bookConnectors, harnessBook } from "@/io/harnessbook";
+import { normalizeDoc, tableColumns } from "@/core/doc";
+import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
 import { columnName, sheetNames, writeXlsx } from "@/io/xlsx";
 import type { Sheet } from "@/io/xlsx";
 import { t } from "@/i18n";
@@ -82,6 +82,7 @@ describe("the harness as a workbook", () => {
     expect(book.map((s) => s.name)).toEqual([
       t("book.diagram"),
       t("book.connectors"),
+      t("book.all"),
       t("table.title.wirelist"),
       t("book.splices"),
       "APPS",
@@ -104,7 +105,7 @@ describe("the harness as a workbook", () => {
   it("writes the pin table as on the sheet, splices followed", () => {
     const rows = sheet("ECU").rows;
     const at = rows.findIndex((r) => r[0]?.value === "Cavity");
-    expect(text(sheet("ECU"))[at + 2]).toEqual(["2", "5V", "blue", "22", "S1 → APPS", "2, 3", ""]);
+    expect(text(sheet("ECU"))[at + 2]).toEqual(["2", "5V", "blue", "", "S1 → APPS", "2, 3", "22"]);
     expect(rows[at + 1]![2]!.style).toMatchObject({ fill: "#7b1fa2", color: "#ffffff" });
     expect(rows[at + 1]![0]!.value).toBe(1);
     expect(rows[at + 1]![4]!.link).toBe("APPS");
@@ -113,7 +114,11 @@ describe("the harness as a workbook", () => {
   it("lists every wire once, and what meets at each splice", () => {
     const wires = text(sheet(t("table.title.wirelist")));
     expect(wires).toHaveLength(5);
-    expect(wires[1]!.at(-1)).toBe("970");
+    // the length where the size was, and the size last
+    expect(wires[0]!.slice(-3)).toEqual([t("book.length"), t("table.head.net"), "AWG"]);
+    expect(wires[1]!.slice(-3)).toEqual(["970", "", "22"]);
+    // a wire to a splice has the length of the whole run, and says so
+    expect(wires.find((r) => r.includes("APPS.2"))).toContain("970 → ECU");
     expect(wires.find((r) => r.includes("ECU.2"))).toContain("500 mm");
     expect(
       text(sheet(t("book.splices")))
@@ -130,8 +135,8 @@ describe("the harness as a workbook", () => {
     );
     const types = files.get("[Content_Types].xml")!;
     for (const [, part] of types.matchAll(/PartName="\/([^"]+)"/g)) expect(files.has(part!)).toBe(true);
-    expect([...files.keys()].filter((f) => f.endsWith(".png"))).toHaveLength(2);
-    const apps = files.get("xl/worksheets/sheet5.xml")!;
+    expect([...files.keys()].filter((f) => f.endsWith(".png"))).toHaveLength(3);
+    const apps = files.get("xl/worksheets/sheet6.xml")!;
     expect(apps).toContain("=1+1 &lt;&amp;&gt; &quot;x&quot;");
     expect([...files.values()].join("")).not.toContain("<f>");
   });
@@ -150,7 +155,7 @@ describe("the harness as a workbook", () => {
     });
     const sheets = harnessBook(two, t, { diagram: undefined, faces: new Map() });
     expect(sheets.map((s) => s.name).slice(-2)).toEqual(["ECU", "ECU (2)"]);
-    expect(sheets[2]!.rows.slice(1).map((r) => r[1]!.link)).toEqual(["ECU", "ECU (2)"]);
+    expect(sheets[3]!.rows.slice(1).map((r) => r[1]!.link)).toEqual(["ECU", "ECU (2)"]);
   });
 
   it("leaves nothing out of a table with no To, a housing, a connector with no table, or a shield", () => {
@@ -179,11 +184,40 @@ describe("the harness as a workbook", () => {
     const of = (name: string): string[][] => text(sheets.find((s) => s.name === name));
     expect(of("A")).toContainEqual([t("book.housing"), "Grey one"]);
     expect(of("B").at(-1)).toEqual(["7", "kept"]);
-    expect(of("G1").at(-1)).toEqual(["A.1", "", "black", "", "short"]);
+    expect(of("G1").at(-1)).toEqual(["A.1", "", "black", "short", ""]);
     expect(of(t("book.splices"))[1]!.slice(0, 3)).toEqual(["S1", "A", t("book.drain", { name: "CAN1" })]);
     const list = of(t("book.connectors"));
     expect(list.find((r) => r[0] === "G1")!.at(-1)).toBe("A");
     expect(list.find((r) => r[0] === "B")!.slice(4, 6)).toEqual(["1", ""]);
+  });
+
+  it("shows every pin table together, with links to their own sheets", () => {
+    const all = sheet(t("book.all"));
+    const rows = text(all);
+    for (const name of ["APPS", "ECU", "Firewall"]) {
+      const title = all.rows.find((r) => r[0]?.value === name)!;
+      expect(title[0]!.link).toBe(name);
+    }
+    for (const name of ["APPS", "ECU"]) {
+      const own = text(sheet(name));
+      const pins = own.slice(own.findIndex((r) => r[0] === "Cavity"));
+      const at = rows.findIndex((r) => r[0] === name);
+      expect(rows.slice(at + 2, at + 2 + pins.length)).toEqual(pins);
+    }
+  });
+
+  it("exports Notes as the length, and leaves the drawing as it is", () => {
+    const before = JSON.stringify(doc);
+    const [ecu, apps] = notesAsLength(doc, t).tables;
+    expect(apps!.head).toEqual(["Cavity", "Net", "Colour", t("book.length"), "To", "PIN", "AWG"]);
+    expect(apps!.rows[0]).toEqual(["1", "", "purple", "970", "ECU", "1", "22"]);
+    expect(ecu!.rows[2]).toEqual(["3", "", "", "", "", "", ""]);
+    expect(JSON.stringify(doc)).toBe(before);
+    // read again, the columns are still what they were
+    expect(tableColumns(normalizeDoc(notesAsLength(doc, t)).tables[1]!)).toMatchObject({
+      section: 6,
+      dest: 4,
+    });
   });
 
   it("works on an empty drawing", () => {

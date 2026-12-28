@@ -253,10 +253,15 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
 
 **File → Excel workbook** exports the whole harness as one `.xlsx` file:
 
-- **Diagram**: the title block and a picture of the drawing as it is on the sheet. Collapse the pin tables first for a cleaner one.
+- **Diagram**: the title block and a picture of the drawing with every pin table open, whichever are open on the sheet.
 - **Connectors**: every connector with its type, part number, pins used and what it goes to. Click a name to go to its sheet.
-- **Wire list**, with the notes of both ends, and **Splices**, with the wires that meet at each.
+- **All pin tables**: every connector on one sheet, one under the other, with its picture beside it.
+- **Wire list**, and **Splices**, with the wires that meet at each.
 - **A sheet for each connector**, with its picture from the wire side and its pin table, wire colours included.
+
+For now the **Notes** column is taken as the wire length in millimetres: the workbook calls it _Length (mm)_ and shows it
+where the wire size was, with the size last. For a wire to a splice it is the length of the whole run, so the lists say
+where to: `970 → F_ECU_LEFT`. This will change when the tool has wire lengths of its own.
 
 The workbook is a copy: changing it changes nothing in the drawing.
 

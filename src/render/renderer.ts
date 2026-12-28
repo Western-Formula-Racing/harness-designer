@@ -810,14 +810,8 @@ export class Renderer implements RendererApi {
     // it goes over the body instead, and always upwards whichever way the
     // connector faces, so a pair reads as a pair rather than as two names with
     // a line drawn through them.
-    const tip = symbol?.tip ?? 40;
-    const busy = mateOf(doc, node.id) || this.store.isSelected({ type: "node", id: node.id });
-    const at = busy
-      ? { x: node.x - Math.cos(angle) * tip * 0.4, y: node.y - Math.sin(angle) * tip * 0.4 - LABEL_LIFT }
-      : (() => {
-          const d = tip + LABEL_GAP + textWidth(label, 12.5, true) / 2;
-          return { x: node.x - Math.cos(angle) * d, y: node.y - Math.sin(angle) * d };
-        })();
+    const busy = !!mateOf(doc, node.id) || this.store.isSelected({ type: "node", id: node.id });
+    const at = this.labelPlace(doc, node, busy);
 
     text(
       at.x,
@@ -834,6 +828,31 @@ export class Renderer implements RendererApi {
       },
       parent,
     );
+  }
+
+  /** The middle of a connector's name: past its nose, or over its body when `busy` with something else there. */
+  private labelPlace(doc: HarnessDoc, node: HNode, busy: boolean): Point {
+    const angle = this.attachAngle(doc, node);
+    const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
+    if (busy)
+      return {
+        x: node.x - Math.cos(angle) * tip * 0.4,
+        y: node.y - Math.sin(angle) * tip * 0.4 - LABEL_LIFT,
+      };
+    const d = (tip + labelReach(node) + LABEL_GAP) / 2;
+    return { x: node.x - Math.cos(angle) * d, y: node.y - Math.sin(angle) * d };
+  }
+
+  /** Where the names of the connectors are written, for what must not cover them. */
+  nameRects(): Rect[] {
+    const doc = this.store.doc;
+    return doc.nodes
+      .filter((node) => node.kind === "connector" && labelReach(node))
+      .map((node) => {
+        const { x, y } = this.labelPlace(doc, node, !!mateOf(doc, node.id));
+        const w = textWidth([node.name, node.refs].filter(Boolean).join(" "), 12.5, true);
+        return { x: x - w / 2, y: y - 8, w, h: 16 };
+      });
   }
 
   /* ---------------- labels on the branch ---------------- */

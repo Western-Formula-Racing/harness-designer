@@ -252,10 +252,15 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
 
 **File → Cartella Excel** esporta tutto il cablaggio in un solo file `.xlsx`:
 
-- **Disegno**: il cartiglio e un'immagine del disegno com'è sul foglio. Riduci prima le tabelle dei pin per averla più pulita.
+- **Disegno**: il cartiglio e un'immagine del disegno con tutte le tabelle dei pin aperte, qualunque sia aperta sul foglio.
 - **Connettori**: ogni connettore con tipo, codice, pin usati e dove va. Clicca un nome per andare al suo foglio.
-- **Distinta fili**, con le note dei due capi, e **Giunzioni**, con i fili che si incontrano in ciascuna.
+- **Tutte le tabelle**: ogni connettore su un solo foglio, uno sotto l'altro, con la sua immagine a fianco.
+- **Distinta fili** e **Giunzioni**, con i fili che si incontrano in ciascuna.
 - **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
+
+Per ora la colonna **Note** vale come lunghezza del filo in millimetri: la cartella la chiama _Lunghezza (mm)_ e la mette al
+posto della sezione, che va in fondo. Per un filo verso una giunzione è la lunghezza di tutto il percorso, quindi le liste
+dicono fino a dove: `970 → F_ECU_LEFT`. Cambierà quando il programma avrà lunghezze dei fili sue.
 
 La cartella è una copia: modificarla non cambia il disegno.
 

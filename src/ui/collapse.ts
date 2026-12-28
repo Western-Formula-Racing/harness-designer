@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context";
 import { collapseTable, expandTable, isCollapsed } from "@/core/collapse";
 import { findTable, isCavityTable } from "@/core/doc";
 import { tellPlacedFar } from "./insert";
-import { settleNewTable } from "./separate";
+import { openTables, settleNewTable } from "./separate";
 
 export function collapse(app: AppContext, tableId: string): void {
   app.store.edit((doc) => {
@@ -33,14 +33,8 @@ export function expand(app: AppContext, tableId: string): void {
 /** Folds or opens every cavity table, in one undo step. */
 export function setAllCollapsed(app: AppContext, folded: boolean): void {
   const changed = app.store.edit((doc) => {
-    for (const table of doc.tables) {
-      if (!isCavityTable(table) || isCollapsed(table) === folded) continue;
-      if (folded) collapseTable(doc, table);
-      else {
-        expandTable(doc, table);
-        settleNewTable(doc, app.renderer, app.store.snapEnabled, table.id);
-      }
-    }
+    if (folded) for (const table of doc.tables) collapseTable(doc, table);
+    else openTables(doc, app.renderer, app.store.snapEnabled);
   }, "collapse");
   if (changed) app.store.select(null);
 }

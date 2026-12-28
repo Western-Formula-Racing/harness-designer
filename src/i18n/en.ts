@@ -982,4 +982,6 @@ export const en = {
   "book.noTable": "This connector has no pin table",
   "book.housing": "Housing",
   "book.drain": "Shield of {name}",
+  "book.all": "All pin tables",
+  "book.length": "Length (mm)",
 } as const;

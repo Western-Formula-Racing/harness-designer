@@ -83,28 +83,83 @@ function widthsOf(rows: readonly (Cell | undefined)[][], max = 46): number[] {
   );
 }
 
-/** What both ends of a wire say in their Notes column, each thing once. */
+/* ---------------- notes as lengths, for now ---------------- */
+
+/*
+ * TODO(length): temporary, until the tool has wire lengths of its own.
+ *
+ * Wire lengths are kept in millimetres in the Notes column of the pin tables,
+ * so the export calls that column Length and puts it where the size was. When
+ * lengths can be entered for real, take `notesAsLength` out together with
+ * `wireNotes`, and let the wire list and the splices use `lengthMm` of the wire.
+ * Only the export does this: the drawing itself keeps its Notes.
+ */
+const NOTES_HEAD = /^(notes?|note)$/i;
+
+const notesColumn = (table: Table): number => (table.head ?? []).findIndex((h) => NOTES_HEAD.test(h.trim()));
+
+/** The drawing as it is exported: in every pin table Notes and the wire size change places, and Notes is headed Length. */
+export function notesAsLength(source: HarnessDoc, t: Translate): HarnessDoc {
+  const doc = structuredClone(source);
+  for (const table of doc.tables) {
+    const notes = notesColumn(table);
+    if (!isPinTable(table) || !table.head || notes < 0) continue;
+    const size = tableColumns(table).section;
+    const swap = (row: string[]): void => {
+      if (size === undefined) return;
+      // a row can stop short of the last columns
+      while (row.length <= Math.max(notes, size)) row.push("");
+      [row[notes], row[size]] = [row[size]!, row[notes]!];
+    };
+    table.head[notes] = t("book.length");
+    swap(table.head);
+    table.rows.forEach(swap);
+  }
+  return doc;
+}
+
+/**
+ * What both ends of a wire say in their Notes column, each thing once. The
+ * length of a wire to a splice is that of the whole run, so it says where to:
+ * the piece up to the splice is shorter, and must not be cut to it.
+ */
 function wireNotes(doc: HarnessDoc): (from: string, to: string) => string {
   const notes = new Map<string, string[]>();
   for (const { table, cols, owner } of cavityTables(doc)) {
-    const col = (table.head ?? []).findIndex((h) => /^(notes?|note)$/i.test(h.trim()));
+    const col = notesColumn(table);
     if (col < 0) continue;
-    for (const row of table.rows) {
-      const note = cell(row, col);
-      if (!note) continue;
+    table.rows.forEach((row, index) => {
+      const text = cell(row, col);
+      if (!text) return;
+      const past = table.beyond?.[index]?.to;
+      const note = past ? `${text} → ${past}` : text;
       const key = [`${owner}.${cell(row, cols.cavity)}`, destLabel(row, cols)].sort().join("|");
       const known = notes.get(key) ?? [];
       if (!known.includes(note)) notes.set(key, [...known, note]);
-    }
+    });
   }
   return (from, to) => (notes.get([from, to].sort().join("|")) ?? []).join("; ");
 }
 
+/* ---------------- the workbook ---------------- */
+
 export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPictures): Sheet[] {
   const connectors = bookConnectors(doc);
-  const fixed = [t("book.diagram"), t("book.connectors"), t("table.title.wirelist"), t("book.splices")];
+  const fixed = [
+    t("book.diagram"),
+    t("book.connectors"),
+    t("book.all"),
+    t("table.title.wirelist"),
+    t("book.splices"),
+  ];
   const names = sheetNames([...fixed, ...connectors.map((c) => c.name)]);
-  const [diagramName, listName, wiresName, splicesName] = names as [string, string, string, string];
+  const [diagramName, listName, allName, wiresName, splicesName] = names as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
   const sheetOf = new Map(connectors.map((c, i) => [c, names[fixed.length + i]!]));
   // a connector can have its pins in two tables: its name leads to the first, and a pin to the table it is in
   const byName = new Map<string, string>();
@@ -122,13 +177,25 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   };
 
   const at = wiresAt(doc, t, linked);
+  // the lists read the notes from the drawing, the pin tables are shown as they are exported
+  const shown = new Map(notesAsLength(doc, t).tables.map((table) => [table.id, table]));
+  const exported = (c: BookConnector): BookConnector =>
+    c.table ? { ...c, table: shown.get(c.table.id)! } : c;
+  const faceOf = (c: BookConnector): DrawnPicture | undefined => pictures.faces.get(c.table?.id ?? "");
   return [
     diagramSheet(doc, t, diagramName, pictures.diagram),
     connectorsSheet(doc, t, listName, connectors, sheetOf),
+    allSheet(
+      t,
+      allName,
+      connectors.map((c) => ({ ...exported(c), sheet: sheetOf.get(c)!, face: faceOf(c) })),
+      byName,
+      at,
+    ),
     wiresSheet(doc, t, wiresName, linked),
     splicesSheet(doc, t, splicesName, linked),
     ...connectors.map((c) =>
-      connectorSheet(t, c, sheetOf.get(c)!, listName, byName, pictures.faces.get(c.table?.id ?? ""), at),
+      connectorSheet(t, exported(c), sheetOf.get(c)!, listName, byName, faceOf(c), at),
     ),
   ].filter((sheet): sheet is Sheet => !!sheet);
 }
@@ -220,12 +287,21 @@ function wiresSheet(
   if (!wires.length) return undefined;
   const heads = wireListHeadings(t, doc.wireUnit, namesNets(wires), namesCables(wires));
   const noteOf = wireNotes(doc);
-  const list = wireListRows(wires, cableLines(t, doc)).map((row) => [...row, noteOf(row[1]!, row[2]!)]);
-  heads.push(t("table.head.notes"));
+  // the length where the size was, and the size last; a length worked out from the branches stands in for no note
+  const order = (row: string[], length: string): string[] => [
+    ...row.slice(0, 5),
+    length,
+    ...row.slice(7),
+    row[5]!,
+  ];
+  const list = wireListRows(wires, cableLines(t, doc)).map((row) =>
+    order(row, noteOf(row[1]!, row[2]!) || row[6]!),
+  );
+  const titles = order(heads, t("book.length"));
   // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
-  const keep = heads.map((_, c) => c === 6 || list.some((row) => row[c]));
+  const keep = titles.map((_, c) => c === 5 || list.some((row) => row[c]));
   const rows = [
-    heads.map(heading),
+    titles.map(heading),
     ...list.map((row) =>
       row.map((text, c) => (c === 1 || c === 2 ? linked(text) : c === 4 ? colorCell(text) : body(text))),
     ),
@@ -265,8 +341,8 @@ function wiresAt(
     t("book.wireTo"),
     t("table.head.net"),
     t("table.head.color"),
+    t("book.length"),
     wireListHeadings(t, doc.wireUnit)[5]!,
-    t("table.head.notes"),
   ].map(heading);
   const rows = (name: string): Cell[][] => {
     const here = (end: string): boolean => endpointConnector(end) === name;
@@ -277,8 +353,8 @@ function wiresAt(
           linked(here(w.from) ? w.to : w.from),
           body(w.net ?? w.func),
           colorCell(w.color),
-          body(w.section),
           body(noteOf(w.from, w.to)),
+          body(w.section),
         ]),
       // the drain of a shield is no wire of the list, and is crimped in with the rest
       ...(doc.cables ?? []).flatMap((cable) =>
@@ -338,9 +414,17 @@ function connectorSheet(
     for (let i = 0; i < Math.ceil(face.height / ROW) + GAP; i++) rows.push([]);
   }
 
+  const pins = pinRows(table, byName);
+  const widths = widthsOf(pins);
+  widths[0] = Math.max(widths[0] ?? 0, 16);
+  return { name: sheet, rows: [...rows, ...pins], widths, pictures, onePage: true };
+}
+
+/** A pin table as it is on the sheet, its headings first. */
+function pinRows(table: Table, byName: ReadonlyMap<string, string>): Cell[][] {
   const cols = tableColumns(table);
   const width = Math.max(table.head?.length ?? 0, ...table.rows.map((r) => r.length));
-  const pins: (Cell | undefined)[][] = [
+  return [
     Array.from({ length: width }, (_, c) => heading(table.head?.[c] ?? "")),
     ...table.rows.map((row, r) =>
       Array.from({ length: width }, (_, c): Cell => {
@@ -352,7 +436,45 @@ function connectorSheet(
       }),
     ),
   ];
-  const widths = widthsOf(pins);
-  widths[0] = Math.max(widths[0] ?? 0, 16);
-  return { name: sheet, rows: [...rows, ...pins], widths, pictures, onePage: true };
+}
+
+/** Every pin table one under the other, each with its connector's picture beside it. */
+function allSheet(
+  t: Translate,
+  name: string,
+  connectors: readonly (BookConnector & { sheet: string; face: DrawnPicture | undefined })[],
+  byName: ReadonlyMap<string, string>,
+  at: ReturnType<typeof wiresAt>,
+): Sheet | undefined {
+  if (!connectors.length) return undefined;
+  const blocks = connectors.map((c) => {
+    const type = typeOf(c.table);
+    const wires = c.table ? [] : at.rows(c.name);
+    return {
+      ...c,
+      about: [type && typeLabel(type, t), type?.part, c.table?.housing].filter(Boolean).join(" · "),
+      body: c.table ? pinRows(c.table, byName) : wires.length ? [at.heads, ...wires] : [],
+    };
+  });
+  const widths = widthsOf(blocks.flatMap((b) => b.body));
+  const beside = widths.length + 1;
+  const rows: (Cell | undefined)[][] = [];
+  const pictures: Picture[] = [];
+  for (const block of blocks) {
+    const top = rows.length;
+    rows.push([{ value: block.name, style: { ...TITLE, color: LINK.color! }, link: block.sheet }]);
+    rows.push([{ value: block.about, style: { color: LABEL.color! } }], ...block.body);
+    if (block.face) {
+      pictures.push({
+        ...block.face,
+        col: beside,
+        row: top + 2,
+        alt: `${block.name}, ${t("connector.wireSide")}`,
+      });
+      const end = top + 2 + Math.ceil(block.face.height / ROW);
+      while (rows.length < end) rows.push([]);
+    }
+    rows.push([], []);
+  }
+  return { name, rows, widths, pictures };
 }

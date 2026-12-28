@@ -993,4 +993,6 @@ export const it = {
   "book.noTable": "Questo connettore non ha una tabella dei pin",
   "book.housing": "Alloggiamento",
   "book.drain": "Schermo di {name}",
+  "book.all": "Tutte le tabelle",
+  "book.length": "Lunghezza (mm)",
 } as const;

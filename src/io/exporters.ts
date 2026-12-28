@@ -10,13 +10,16 @@ import { cableLines, wireListHeadings } from "@/core/factories";
 import { wireRowsWithLength } from "@/core/routing";
 import { namesCables, namesNets, wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
-import { bookConnectors, harnessBook } from "@/io/harnessbook";
+import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
 import type { DrawnPicture } from "@/io/harnessbook";
 import { writeXlsx } from "@/io/xlsx";
 import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
 import { withPaper } from "@/render/palette";
+import { Renderer } from "@/render/renderer";
 import { SVGNS, el } from "@/render/svg";
+import { Store } from "@/core/store";
 import type { Table } from "@/core/types";
+import { openTables, settleNewTable } from "@/ui/separate";
 
 /** The PNG comes out at twice the drawing size, so it stays readable zoomed in. */
 const PNG_SCALE = 2;
@@ -126,8 +129,8 @@ export function exportWireCsv(app: AppContext): void {
 /* ---------------- Excel ---------------- */
 
 /** The most room the diagram takes on its sheet, in pixels. It holds more detail than that, for zooming in. */
-const DIAGRAM_W = 1500;
-const DIAGRAM_H = 1000;
+const DIAGRAM_W = 2600;
+const DIAGRAM_H = 2200;
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -152,6 +155,27 @@ async function facePicture(app: AppContext, table: Table): Promise<DrawnPicture 
   return drawn(svg, w, h);
 }
 
+/**
+ * The drawing with every pin table open, headed as in the rest of the workbook.
+ * It is drawn from a copy, on a sheet that is never shown: opening the tables
+ * moves some out of each other's way, and none of that is for the drawing itself.
+ */
+function openDiagram(app: AppContext): Promise<DrawnPicture> {
+  const store = new Store();
+  store.load(notesAsLength(app.doc, app.t));
+  const svg = el("svg");
+  const renderer = new Renderer({ store, t: app.t, svg, world: el("g", {}, svg) });
+  for (const table of store.doc.tables) delete table.connector?.only;
+  openTables(store.doc, renderer, true);
+  // a name under a table can be made out on screen by moving it, and not in a picture
+  const names = renderer.nameRects();
+  for (const { table } of bookConnectors(store.doc))
+    if (table) settleNewTable(store.doc, renderer, true, table.id, names);
+  const { w, h } = renderer.contentBBox();
+  const fit = Math.min(1, DIAGRAM_W / w, DIAGRAM_H / h);
+  return drawn(renderer.renderToString(), w, h, fit);
+}
+
 /** The whole harness as a workbook: diagram, connectors, wire list, splices and every pin-out. */
 export async function exportXlsxFile(app: AppContext): Promise<void> {
   const { doc } = app;
@@ -161,9 +185,7 @@ export async function exportXlsxFile(app: AppContext): Promise<void> {
     return;
   }
   try {
-    const { w, h } = app.renderer.contentBBox();
-    const fit = Math.min(1, DIAGRAM_W / w, DIAGRAM_H / h);
-    const diagram = await drawn(app.renderer.renderToString(), w, h, fit);
+    const diagram = await openDiagram(app);
     const faces = new Map<string, DrawnPicture>();
     for (const { table } of connectors) {
       const face = table && (await facePicture(app, table));
