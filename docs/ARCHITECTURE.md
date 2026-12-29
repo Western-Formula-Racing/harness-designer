@@ -117,14 +117,15 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/io/`: mondo esterno
 
-| File             | Contenuto                                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `storage.ts`     | Accesso a `localStorage` protetto da `try/catch`: distingue «non disponibile» da «spazio esaurito»                     |
-| `file.ts`        | Scaricamento e lettura dei file `.json`, nome del file ricavato dal cartiglio                                          |
-| `tabs.ts`        | Ascolta l'evento `storage` per accorgersi che lo stesso schema è aperto in un'altra scheda                             |
-| `harnessbook.ts` | Il cablaggio come fogli di una cartella Excel: disegno, connettori, distinta fili, giunzioni, un foglio per connettore |
-| `xlsx.ts`        | Scrive il file `.xlsx` (zip di XML) senza dipendenze                                                                   |
-| `exporters.ts`   | Esportazioni di serie: SVG, PNG (dall'SVG, scala 2×), cartella Excel, distinta fili CSV, stampa                        |
+| File             | Contenuto                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `storage.ts`     | Accesso a `localStorage` protetto da `try/catch`: distingue «non disponibile» da «spazio esaurito»                       |
+| `file.ts`        | Scaricamento e lettura dei file `.json`, nome del file ricavato dal cartiglio                                            |
+| `tabs.ts`        | Ascolta l'evento `storage` per accorgersi che lo stesso schema è aperto in un'altra scheda                               |
+| `harnessbook.ts` | Il cablaggio come fogli di una cartella Excel: disegno, connettori, distinta fili, giunzioni, un foglio per connettore   |
+| `xlsx.ts`        | Scrive il file `.xlsx` (zip di XML) senza dipendenze                                                                     |
+| `desktop.ts`     | La pagina dentro l'app desktop: fa passare le finestre e i file dell'app per quelli del browser, ascolta menu e chiusura |
+| `exporters.ts`   | Esportazioni di serie: SVG, PNG (dall'SVG, scala 2×), cartella Excel, distinta fili CSV, stampa                          |
 
 ### `src/plugins/`: estensioni
 
@@ -140,6 +141,19 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `index.ts` | `t()` con interpolazione `{nome}`, lingua attiva memorizzata, notifica del cambio lingua, dizionari aggiunti dai plugin |
 | `it.ts`    | Dizionario italiano: è il riferimento, tutte le chiavi nascono qui                                                      |
 | `en.ts`    | Dizionario inglese                                                                                                      |
+
+### `desktop/`: l'app desktop (Electron)
+
+La pagina è la stessa build del sito, servita da `app://harness-designer`. Il contratto fra le due parti è in
+`src/app/desktop.ts`. Ha dipendenze proprie, così chi usa la versione nel browser non scarica Electron.
+
+| File                                              | Contenuto                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/main.ts`, `window.ts`, `menu.ts`, `state.ts` | Avvio, finestra e chiusura ordinata, menu, posizione ricordata                                 |
+| `src/protocol.ts`                                 | Serve la pagina, e nient'altro, dal suo indirizzo                                              |
+| `src/ipc.ts`, `preload.ts`                        | Il ponte: solo le funzioni del contratto, solo per la pagina                                   |
+| `src/files.ts`                                    | Lettura e scrittura dei soli file scelti; una scrittura riesce intera o lascia il file com'era |
+| `e2e/`                                            | Prove sull'app vera; `losses.test.ts` raccoglie i modi in cui si poteva perdere lavoro         |
 
 ### Il resto
 

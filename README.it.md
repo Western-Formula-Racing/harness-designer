@@ -71,6 +71,30 @@ npm run dev        # http://localhost:5173
 
 Non ci sono dipendenze a runtime: il programma esce come file semplici e si installa via FTP.
 
+## App desktop
+
+Lo stesso programma in una finestra sua, per Mac e Windows. Non servono Node, terminale o browser.
+
+**Installazione:** prendi l'installer dall'ultima esecuzione di **Desktop** nella pagina Actions del repository, sotto _Artifacts_
+(restano 7 giorni), oppure da una release.
+
+- **Mac:** apri il `.dmg` (`arm64` per Apple silicon, `x64` per Intel) e trascina l'app in Applicazioni. La prima volta macOS la blocca perché
+  non ha una firma a pagamento: premi _Fine_, poi in Impostazioni di Sistema → Privacy e sicurezza premi _Apri comunque_.
+- **Windows:** avvia l'`.exe`. Se SmartScreen lo ferma, premi _Ulteriori informazioni_ e poi _Esegui comunque_.
+
+**Disegni:** salva in qualsiasi cartella, anche condivisa con Google Drive. Da lì ogni modifica va in quel file, e l'app lo
+riprende alla prossima apertura. Se qualcun altro cambia il file, il salvataggio automatico si ferma e chiede.
+
+**Dalla versione nel browser:** l'app non vede quello che tiene il browser. Salva il disegno su file e aprilo nell'app. I moduli
+tenuti per altri disegni passano salvando la configurazione del progetto dal menu File e importandola nell'app.
+
+L'app non si aggiorna da sola: installa la versione nuova sopra la vecchia.
+
+| Comando                | Cosa fa                                                      |
+| ---------------------- | ------------------------------------------------------------ |
+| `npm run desktop`      | Compila l'app e la avvia                                     |
+| `npm run desktop:dist` | Crea gli installer per questo computer in `desktop/release/` |
+
 ## Come si usa
 
 **Seleziona e sposta è sempre attivo.** Clic per selezionare, trascina per spostare nodi, tabelle ed

@@ -104,6 +104,8 @@ function limitSession(session: Session): void {
     const name = item.getFilename();
     const extension = extname(name).slice(1);
     item.setSaveDialogOptions({
+      // without one it would be the address of the export, which means nothing to a person
+      title: name,
       defaultPath: join(startFolder(), name),
       filters: extension ? [{ name: extension.toUpperCase(), extensions: [extension] }] : [],
       properties: ["createDirectory", "showOverwriteConfirmation"],

@@ -57,6 +57,8 @@ function menuEntries(
   });
 }
 
+const mac = process.platform === "darwin";
+
 /** Chooses an entry of the menu bar by its label, as a click on it would. */
 function choose(run: Run, label: string): Promise<void> {
   return run.electron.evaluate(({ Menu, BrowserWindow }, wanted) => {
@@ -115,6 +117,8 @@ test("every shortcut runs its command once when the window gets the key", async 
   const all = await shortcuts(run);
   await noteCommands(run);
   for (const { id, shortcut } of all) {
+    // on a Mac that key hides the app: see the next test
+    if (mac && shortcut === "Ctrl+H") continue;
     const key = shortcut === "+" ? "+" : shortcut.split("+").at(-1)!;
     await run.electron.evaluate(
       ({ BrowserWindow }, given) => {
@@ -133,6 +137,22 @@ test("every shortcut runs its command once when the window gets the key", async 
       .toBeGreaterThan(0);
     expect(await ranSoFar(run), `${shortcut}, sent to the window`).toEqual([id]);
   }
+});
+
+test("on a Mac, Cmd+H hides the app and replaces nothing", async ({ desk }) => {
+  test.skip(!mac, "elsewhere it is Replace");
+  const run = await desk.start();
+  await noteCommands(run);
+  await run.electron.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.webContents.sendInputEvent({
+      type: "keyDown",
+      keyCode: "H",
+      modifiers: ["meta"],
+    }),
+  );
+  await expect.poll(() => run.electron.evaluate(({ app }) => app.isHidden())).toBe(true);
+  await run.electron.evaluate(({ app }) => app.show());
+  expect(await ranSoFar(run)).toEqual([]);
 });
 
 test("undo typed on the sheet takes back one edit, not two", async ({ desk }) => {

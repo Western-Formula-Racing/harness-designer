@@ -72,6 +72,30 @@ npm run dev        # http://localhost:5173
 
 There are no runtime dependencies: the program ships as plain files and installs over FTP.
 
+## Desktop app
+
+The same program in a window of its own, for Mac and Windows. It needs no Node, terminal or browser.
+
+**Install it:** take the installer from the latest **Desktop** run on the repository's Actions page, under _Artifacts_
+(kept for 7 days), or from a release.
+
+- **Mac:** open the `.dmg` (`arm64` for Apple silicon, `x64` for Intel) and drag the app to Applications. The first time, macOS blocks it because
+  it has no paid signature: press _Done_, then go to System Settings → Privacy & Security and press _Open Anyway_.
+- **Windows:** run the `.exe`. If SmartScreen stops it, press _More info_, then _Run anyway_.
+
+**Drawings:** Save to any folder, also one shared through Google Drive. Every edit is then written to that file, and the
+app goes back to it the next time it is opened. If somebody else changes the file, autosave stops and asks.
+
+**Coming from the browser version:** the app does not see what the browser keeps. Save the drawing to a file and open it in the
+app. Modules kept for other drawings come across with File → Save project config, and Import in the app.
+
+The app does not update itself: install the new version over the old one.
+
+| Command                | What it does                                                 |
+| ---------------------- | ------------------------------------------------------------ |
+| `npm run desktop`      | Builds the app and starts it                                 |
+| `npm run desktop:dist` | Makes the installers for this computer in `desktop/release/` |
+
 ## How it works
 
 **Select and move is always on.** Click to select, drag to move nodes, tables and labels; drag empty space

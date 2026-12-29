@@ -31,6 +31,10 @@ if (app.requestSingleInstanceLock()) {
     window.show();
     window.focus();
   });
+  // the Dock icon, which by itself does not bring back a minimised window
+  app.on("activate", () => {
+    if (window && !window.isDestroyed() && window.isMinimized()) window.restore();
+  });
   // on every system: there is nothing to do in the app without its window
   app.on("window-all-closed", () => app.quit());
   app
