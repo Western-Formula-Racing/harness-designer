@@ -108,8 +108,12 @@ only on your computer, so keep a copy somewhere else.
 
 Double-click the **To** cell and pick the connector, then the pin.
 
-- The connectors this one is joined to by branches come first, with how many of their pins are free, and the rest of
-  the drawing after them. A splice or a ring has no pins, so picking it is enough.
+- If the wire is on a net, the connectors and splices already on that net come first, and among them the ones with a
+  free pin on it. Then come the connectors this one is joined to by branches, and then the rest of the drawing. Each says
+  how many of its pins are free. A splice or a ring has no pins, so picking it is enough.
+- **Search** in the box at the top, or press `/` first. `Enter` takes the highlighted one. Or press a letter to go to the
+  first connector that starts with it, and again for the next. Pins are found by number or by net. The lists of nets, of
+  cables and of connectors to link a table to work the same way.
 - If the wire is on a net, the free pins on the same net come first. A pin that already has a wire is greyed out and says
   where it goes.
 - Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.

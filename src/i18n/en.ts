@@ -952,6 +952,7 @@ export const en = {
   "saves.taken": "There is already a {name} in the saves folder. Overwrite it with this drawing?",
   "saves.open": "Open from the saves folder",
   "saves.elsewhere": "+ A file from somewhere else…",
+  "wireTo.onNet": "On {net}",
   "wireTo.joined": "Joined by branches",
   "wireTo.others": "Elsewhere on the drawing",
   "wireTo.all": "On the drawing",

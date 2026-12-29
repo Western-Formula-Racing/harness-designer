@@ -23,7 +23,7 @@ describe("where a wire can go", () => {
       segments: [...base.segments, { id: "x", a: "J", b: "s", len: "" }],
       tables: [...base.tables, table("UNDRAWN", [{ cav: "1" }])],
     });
-    const { joined, others } = wireTargets(doc, "tC1");
+    const { joined, others } = wireTargets(doc, "tC1", 1);
     expect(names(joined)).toEqual(["C2", "C10", "S1"]);
     expect(joined[0]).toMatchObject({ hasPins: true, free: 1, total: 2, usable: true });
     expect(joined[2]).toMatchObject({ hasPins: false });
@@ -45,7 +45,7 @@ describe("where a wire can go", () => {
       ],
       tables: [{ ...table("A", [{ cav: "1" }]), node: "a" }],
     });
-    const { joined, others } = wireTargets(doc, "tA");
+    const { joined, others } = wireTargets(doc, "tA", 0);
     expect([names(joined), names(others)]).toEqual([["B"], ["C", "D"]]);
   });
 
@@ -72,5 +72,34 @@ describe("where a wire can go", () => {
     const { sameNet, rest } = pinsFor(doc, "tC1", 0, "C2");
     expect(sameNet.map((p) => p.cavity)).toEqual(["2"]);
     expect(rest.map((p) => p.cavity)).toEqual(["1", "3"]);
+  });
+
+  it("puts what is on the net of the wire first, a free pin on it before a taken one", () => {
+    const base = star({
+      C1: [{ cav: "1", net: "24V" }, { cav: "2" }, { cav: "3", net: "GND" }],
+      C2: [{ cav: "1", net: "24V", to: "C3", pin: "1" }],
+      C3: [{ cav: "1", net: "24V", to: "C2", pin: "1" }],
+      C4: [{ cav: "1", net: "GND" }],
+      C5: [{ cav: "1", net: " 24v " }],
+      C6: [{ cav: "1", net: "24V", to: "S1" }],
+    });
+    const doc = normalizeDoc({
+      ...base,
+      nodes: [
+        ...base.nodes,
+        { id: "s", x: 1, y: 1, kind: "junction", name: "S1", style: "splice" },
+        { id: "s2", x: 2, y: 1, kind: "junction", name: "S2", style: "splice" },
+        { id: "f", x: 900, y: 0, kind: "connector", name: "FAR", style: "plug" },
+      ],
+      tables: [...base.tables, { ...table("FAR", [{ cav: "1", net: "24V" }]), node: "f" }],
+    });
+    const on = wireTargets(doc, "tC1", 0);
+    expect(on.net).toBe("24V");
+    expect(names(on.sameNet)).toEqual(["C5", "FAR", "S1", "C2", "C3", "C6"]);
+    expect(names(on.joined)).toEqual(["C4"]);
+    expect(names(on.others)).toEqual(["S2"]);
+    // a pin with no net has nothing to match
+    expect(wireTargets(doc, "tC1", 1).sameNet).toEqual([]);
+    expect(names(wireTargets(doc, "tC1", 2).sameNet)).toEqual(["C4"]);
   });
 });

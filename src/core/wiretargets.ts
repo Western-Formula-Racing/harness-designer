@@ -1,7 +1,7 @@
 /**
  * Where the wire of a pin can go: the connectors and splices of the drawing,
- * those its own connector is joined to by branches first, and the pins of one
- * of them with what is already on each.
+ * those on the net of the wire first and then those its own connector is joined
+ * to by branches, and the pins of one of them with what is already on each.
  */
 import {
   cavityTables,
@@ -13,7 +13,7 @@ import {
   resolveDest,
   tableColumns,
 } from "./doc";
-import { netKey, rowNet } from "./netgraph";
+import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { parseEnd } from "./rewire";
 import { namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
@@ -29,6 +29,10 @@ export interface WireTarget {
 }
 
 export interface WireTargets {
+  /** the net of the wire, when it has one */
+  net: string;
+  /** on that net already, wherever they are: the ones with a free pin on it come first */
+  sameNet: WireTarget[];
   /** joined to this connector by branches, however many junctions there are on the way */
   joined: WireTarget[];
   others: WireTarget[];
@@ -36,15 +40,21 @@ export interface WireTargets {
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-/** Every place a wire from the connector of this table could go. */
-export function wireTargets(doc: HarnessDoc, tableId: string): WireTargets {
+/** Every place the wire of this row could go. */
+export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number): WireTargets {
   const table = findTable(doc, tableId);
   const own = table ? ownerName(doc, table) : "";
+  const net = table ? rowNet(table.rows[rowIndex], tableColumns(table).net) : "";
+  const onNet = net ? hubsOn(doc, net) : new Set<string>();
+  const freeOnNet = new Set<string>(onNet);
   const nodes = namedNodes(doc);
   const pins = new Map<string, { free: number; total: number }>();
   for (const ct of cavityTables(doc)) {
     if (pins.has(ct.owner)) continue;
     const count = pinsOf(doc, ct.owner);
+    const same = net ? count.filter((p) => netKey(p.net) === netKey(net)) : [];
+    if (same.length) onNet.add(ct.owner);
+    if (same.some((p) => !p.to)) freeOnNet.add(ct.owner);
     pins.set(ct.owner, { free: count.filter((p) => !p.to).length, total: count.length });
   }
   const names = [...nodes].filter(([, node]) => node.kind === "connector" || node.style === "splice");
@@ -53,11 +63,12 @@ export function wireTargets(doc: HarnessDoc, tableId: string): WireTargets {
   all.delete(own);
 
   const near = reach(doc, nodes.get(own)?.id);
-  const out: WireTargets = { joined: [], others: [] };
+  const out: WireTargets = { net, sameNet: [], joined: [], others: [] };
   for (const name of [...all].sort(byName.compare)) {
     const count = pins.get(name);
     const node = nodes.get(name);
-    (node && near.has(node.id) ? out.joined : out.others).push({
+    const list = onNet.has(name) ? out.sameNet : node && near.has(node.id) ? out.joined : out.others;
+    list.push({
       name,
       hasPins: !!count,
       free: count?.free ?? 0,
@@ -65,7 +76,20 @@ export function wireTargets(doc: HarnessDoc, tableId: string): WireTargets {
       usable: !!parseEnd(name) && !name.includes("."),
     });
   }
+  out.sameNet.sort((a, b) => Number(freeOnNet.has(b.name)) - Number(freeOnNet.has(a.name)));
   return out;
+}
+
+/** The splices and rings on a net. They have no Net cell: they are on the one of the pins wired to them. */
+function hubsOn(doc: HarnessDoc, net: string): Set<string> {
+  const graph = buildNetGraph(doc);
+  const roots = new Set<string>();
+  for (const pin of graph.pins.values()) {
+    if (pin.rows.some((row) => netKey(rowNet(row, pin.ct.cols.net)) === netKey(net))) {
+      roots.add(graph.rootOf(pin.id));
+    }
+  }
+  return new Set([...graph.hubs].filter((name) => roots.has(graph.rootOf(name))));
 }
 
 /** Everything the branches lead to from a node. Mated connectors are not passed through: no wire is. */
