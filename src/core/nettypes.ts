@@ -23,12 +23,11 @@ export const asNetType = (value: unknown): NetType | undefined => NET_TYPES.find
 
 /**
  * Whether a net of a type is right for a pin that takes one: `false` when it is
- * not, and nothing when that cannot be told. `SIGNAL` is a signal of any voltage,
- * so a pin for one takes a 5 V one, and a pin for a 5 V one is not sure of it.
+ * not, and nothing when the net has no type. `SIGNAL` and `5V_SIGNAL` are as
+ * different as any other two: neither goes on a pin for the other.
  */
 export function takesType(takes: NetType, type: NetType | undefined): boolean | undefined {
-  if (!type || (takes === "5V_SIGNAL" && type === "SIGNAL")) return undefined;
-  return type === takes || (takes === "SIGNAL" && type === "5V_SIGNAL");
+  return type ? type === takes : undefined;
 }
 
 const SIGNALS =
@@ -57,7 +56,7 @@ export function typeFromName(name: string): NetType | undefined {
   const last = words[words.length - 1] ?? "";
   if (has(/^[adps]?gnd\d*$/) || has(/^ground$/)) return "GROUND";
   if (isCan(name)) return "SIGNAL";
-  if (has(SIGNALS)) return has(/^5v$/) ? "5V_SIGNAL" : "SIGNAL";
+  if (has(SIGNALS)) return has(/^5v(io\d*)?$/) ? "5V_SIGNAL" : "SIGNAL";
   if (has(/^hsd\d*$/) || (last === "sw" && has(/^(24v|pwr)$/))) return "PWR_SW";
   if (has(/^24v(in|out)?$/)) return "PWR_24V";
   if (has(/^5v(in|out)?$/)) return "PWR_5V";
