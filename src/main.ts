@@ -12,7 +12,15 @@ import { Renderer } from "./render/renderer";
 import { SchematicRenderer } from "./render/schematic";
 import { attachInteraction } from "./ui/interaction";
 import { attachSchematicInteraction } from "./ui/schematic";
-import { initViewMode, onViewModeChange, setViewMode, showsBoard, showsSchematic } from "./ui/viewmode";
+import { attachTableView, tableView } from "./ui/tableview";
+import {
+  initViewMode,
+  onViewModeChange,
+  setViewMode,
+  showsBoard,
+  showsSchematic,
+  showsTables,
+} from "./ui/viewmode";
 import { closeMenu, openMenu } from "./ui/menu";
 import { contextMenuItems, schematicMenuItems } from "./ui/contextmenu";
 import { createCommandRegistry, registerBuiltinCommands } from "./ui/commands";
@@ -307,6 +315,7 @@ let schematicToFit = true;
 const drawViews = (): void => {
   if (showsBoard()) renderer.requestRedraw();
   if (showsSchematic()) schematic.requestRedraw();
+  tableView()?.requestRedraw();
 };
 
 /**
@@ -375,6 +384,7 @@ store.on("load", ({ reason }) => {
     schematicToFit = true;
     requestAnimationFrame(fitViewsIfNeeded);
   }
+  tableView()?.requestRedraw();
   refreshPanels();
 });
 // picking something on the sheet is a different question from the wire in hand:
@@ -387,6 +397,9 @@ store.on("selection", ({ selection }) => {
 });
 
 onViewModeChange(() => {
+  closeInlineEditor();
+  // what is picked on a sheet that has gone from the screen is not what Delete is pressed for
+  if (showsTables()) store.select(null);
   app.refreshUi();
   // a view that was hidden has no size, so nothing could be drawn or fitted to
   // it while it was away: both happen the moment it comes back
@@ -404,6 +417,7 @@ onLocaleChange(() => {
   // the schematic writes the words it is given, so a change of language is a
   // change to what is drawn on it
   schematic.requestRedraw();
+  tableView()?.requestRedraw();
 });
 // the sheet follows the theme: light paper by day, dark sheet by night
 onThemeChange(() => {
@@ -423,6 +437,7 @@ registerBuiltinCommands(app);
 let toggledAt = -Infinity;
 const AFTER_TOGGLE_MS = 500;
 
+attachTableView(app, need<HTMLElement>("#tableView"));
 attachKeyboard(app);
 attachInteraction({
   store,

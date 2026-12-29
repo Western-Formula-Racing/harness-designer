@@ -25,6 +25,8 @@ const MIN_WIDTH = 70;
 export interface InlineEditOptions {
   /** box to cover, in document coordinates */
   rect: Rect;
+  /** where to go instead when it is not the sheet that is on screen, in screen coordinates */
+  place?: () => DOMRect | null;
   value: string;
   /** text size in the document; it is scaled with the view */
   fontSize?: number;
@@ -61,6 +63,11 @@ export function initInlineEdit(options: { host: HTMLElement; renderer: RendererA
 
 export const isInlineEditing = (): boolean => active !== null;
 
+/** Puts the field back over its cell after the view under it has moved. */
+export function repositionInlineEditor(): void {
+  active?.reposition();
+}
+
 export function closeInlineEditor(): void {
   if (!active) return;
   const { input } = active;
@@ -86,6 +93,17 @@ export function openInlineEditor(options: InlineEditOptions): void {
     fontSize: options.fontSize ?? 11,
     reposition: () => {
       if (!renderer) return;
+      const box = options.place?.();
+      if (box) {
+        input.style.left = `${box.x}px`;
+        input.style.top = `${box.y}px`;
+        input.style.width = `${Math.max(MIN_WIDTH, box.width)}px`;
+        input.style.height = `${Math.max(MIN_FONT + 8, box.height)}px`;
+        input.style.fontSize = `${MIN_FONT + 1}px`;
+        return;
+      }
+      // the cell has gone from the view: the field stays where it was
+      if (options.place) return;
       const view = store?.view ?? { x: 0, y: 0, k: 1 };
       const topLeft = renderer.worldToScreen({ x: editor.rect.x, y: editor.rect.y });
       const width = Math.max(MIN_WIDTH, editor.rect.w * view.k);

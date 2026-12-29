@@ -92,6 +92,21 @@ to drag only one of them.
 There is **no sidebar**: properties are edited where they are drawn, and everything else lives in the
 right-click menu.
 
+### Table view
+
+Pick **Tables** in the view drop-down to write a harness as one long sheet of tables, before laying it out. Every
+connector is there with its number, its name, its pins and its picture, one under the other.
+
+- **+ Add connector** at the end makes the next one. Type its name, then press **Pick connector type** for its pins and
+  picture.
+- It is the same drawing as the sheet, so a change in one is in the other. A connector added here waits on the sheet,
+  under the drawing, to be moved into place and joined with branches.
+- Click a cell and move with the arrows or `Tab`. Start typing, press `Enter` or double-click to edit, and `Delete` to
+  empty it. On **Net** and **To** what you type goes in the search box of the list.
+- Double-click a name to rename the connector everywhere it is written. Right-click for rows, columns and deleting it.
+- The numbers follow the order of the list, so deleting a connector moves the ones after it up by one.
+- `+` and `-` change the size of the text, and `F` puts it back.
+
 ### Keeping your drawings
 
 Save them in the `saves` folder. The first **Save** asks for a name, and from then on every change goes to that same

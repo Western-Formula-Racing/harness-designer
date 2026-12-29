@@ -28,7 +28,7 @@
     <noscript>Harness Designer requires JavaScript. / Harness Designer richiede JavaScript.</noscript>
     <div id="app" class="shell">
       <header id="topbar" class="topbar"></header>
-      <!-- the two readings of the harness: the sheet, the schematic, or both.
+      <!-- the readings of the harness: the sheet, the schematic, both, or the tables.
            Which of them is on screen is decided by data-view, see ui/viewmode -->
       <div class="main" id="views">
         <div class="canvas canvas--board">
@@ -40,9 +40,6 @@
             </defs>
             <g id="world"></g>
           </svg>
-          <!-- in-place editor layer: it lives outside the SVG because every
-               redraw empties #world -->
-          <div id="overlay" class="overlay"></div>
           <div id="boardTag" class="canvas__tag"></div>
           <div id="hint" class="canvas__hint"></div>
           <div id="zoomLabel" class="canvas__zoom">100%</div>
@@ -54,10 +51,16 @@
           <div id="schematicTag" class="canvas__tag"></div>
           <div id="schematicZoom" class="canvas__zoom">100%</div>
         </div>
+        <div class="canvas canvas--tables">
+          <div id="tableView" class="tv"></div>
+        </div>
       </div>
       <!-- floating panels: check, plugins, guide -->
       <div id="panels" class="panels"></div>
     </div>
+    <!-- in-place editor layer: outside the views, because every redraw empties
+         them and either the sheet or the tables may be the one on screen -->
+    <div id="overlay" class="overlay"></div>
     <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
     <input type="file" id="fileInput" accept=".json,application/json" hidden />
     <input type="file" id="csvInput" accept=".csv,text/csv" hidden />

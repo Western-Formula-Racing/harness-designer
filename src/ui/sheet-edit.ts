@@ -28,13 +28,14 @@ import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
 import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
-import { openCableMenu } from "./cables";
+import { assignCable, openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
 import { openModule } from "./modules";
 import { assignNetTo, assignNewNet } from "./nets";
+import { cellView } from "./cellview";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
-import { connectorOfRow, openWirePinMenu, openWireToMenu } from "./wireto";
+import { connectorOfRow, openWirePinMenu, openWireToMenu, unwireRow } from "./wireto";
 import { openMenu } from "./menu";
 import type { MenuSearch } from "./menu";
 import type { MenuItem } from "./menu";
@@ -88,6 +89,8 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
 /** Opens the editor suited to the given element. Returns false if it cannot be edited here. */
 export function editOnSheet(app: AppContext, target: EditTarget): boolean {
   const { selection } = target;
+  // among the tables it is the cell that is picked, and not a thing on the sheet that Delete would take away
+  if (cellView() && selection.type === "table") return editTable(app, selection.id, target.row, target.col);
   app.store.select(selection);
 
   switch (selection.type) {
@@ -143,7 +146,11 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
     return true;
   }
 
-  const rect = cellRect(table, row, col);
+  const cells = cellView();
+  cells?.goTo(id, row, col);
+  if (cells && row === TITLE_ROW) return editConnectorName(app, table);
+  // a table that is folded on the sheet, or shows its picture alone, has no such cell there
+  const rect = cellRect(table, row, col) ?? (cells?.rectOf(id, row, col) ? NOWHERE : null);
   if (!rect) return false;
 
   // quantity and where-used are worked out from the cavity tables, never typed
@@ -184,7 +191,7 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
       app.toast.show(app.t("toast.cableNoWire"));
       return true;
     }
-    const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
+    const below = underCell(app, id, row, col, rect);
     openCableMenu(app, below, ends, readCell(table, row, col));
     return true;
   }
@@ -195,7 +202,7 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
       const fresh = findTable(app.store.doc, id);
       if (fresh) editCellText(app, fresh, row, col, rect);
     };
-    const at = { tableId: id, row, rect, type };
+    const at = { tableId: id, row, at: underCell(app, id, row, col, rect), type };
     const to = col === columns.destPin ? connectorOfRow(app.doc, id, row) : "";
     if ((to && openWirePinMenu(app, at, to)) || openWireToMenu(app, at)) return true;
   }
@@ -203,17 +210,89 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
   return editCellText(app, table, row, col, rect);
 }
 
+const NOWHERE: Rect = { x: 0, y: 0, w: 0, h: 0 };
+
+/** The point on screen a list opened from a cell hangs from. */
+function underCell(app: AppContext, id: string, row: number, col: number, rect: Rect): Point {
+  const box = cellView()?.rectOf(id, row, col);
+  return box ? { x: box.left, y: box.bottom } : app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
+}
+
+/**
+ * The name of a connector, from the title of its table. On the sheet the
+ * connector is there to be renamed; among the tables the title is all there is
+ * of it, so writing in it renames the connector, and every cell that names it.
+ */
+function editConnectorName(app: AppContext, table: Table): boolean {
+  const { id } = table;
+  const node = nodeForTable(app.store.doc, table);
+  openInlineEditor({
+    rect: NOWHERE,
+    place: () => cellView()?.rectOf(id, TITLE_ROW, 0) ?? null,
+    value: node ? node.name : (table.title ?? ""),
+    onCommit: (value, next) => {
+      if (next !== "none") cellView()?.goTo(id, 0, 0);
+      if (!node) {
+        commitCell(app, id, TITLE_ROW, 0, value);
+        return;
+      }
+      // a cell cannot refer to a name with a space or a dot in it
+      const name = value.trim().replace(/[\s.]+/g, "_");
+      if (!name || name === node.name) return;
+      const now = findTable(app.store.doc, id);
+      const title = name + (now?.title ?? "").slice(node.name.length);
+      const lower = name.toLowerCase();
+      const { doc } = app.store;
+      const taken =
+        doc.nodes.some((n) => n.id !== node.id && n.name.trim().toLowerCase() === lower) ||
+        doc.tables.some((o) => o.id !== id && (o.title ?? "").trim().toLowerCase() === title.toLowerCase());
+      if (taken) {
+        app.toast.error(app.t("tables.nameTaken", { name }));
+        return;
+      }
+      let updated = 0;
+      app.store.edit((d) => {
+        const target = findNode(d, node.id);
+        if (target) updated = renameNode(d, target, name);
+      }, "rename");
+      if (updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+    },
+  });
+  return true;
+}
+
+/** Empties a cell, the way its own list would: a net or a wire goes from everywhere it is written. */
+export function clearCell(app: AppContext, id: string, row: number, col: number): void {
+  const table = findTable(app.store.doc, id);
+  if (!table || !isCavityTable(table) || isBlankCell(readCell(table, row, col))) return;
+  const cols = tableColumns(table);
+  // the pins are the connector's
+  if (col === cols.cavity) return;
+  if (col === cols.dest || col === cols.destPin) unwireRow(app, { tableId: id, row });
+  else if (col === cols.net && app.doc.nets) assignNetTo(app, id, row, "");
+  else if (col === cols.cable && app.doc.cables) {
+    const ends = wireOfRow(app, table, row);
+    if (ends) assignCable(app, ends, "");
+    else commitCell(app, id, row, col, "");
+  } else commitCell(app, id, row, col, "");
+}
+
 function editCellText(app: AppContext, table: Table, row: number, col: number, rect: Rect): boolean {
   const id = table.id;
+  const cells = cellView();
   openInlineEditor({
     rect,
+    ...(cells ? { place: () => cells.rectOf(id, row, col) } : {}),
     value: readCell(table, row, col),
     fontSize: row === TITLE_ROW ? 12 : 11,
     align: row === TITLE_ROW ? "center" : "left",
     onCommit: (value, next) => {
       commitCell(app, id, row, col, value);
       const step = nextCell(app.store.doc, id, row, col, next);
-      if (step) editTable(app, id, step.row, step.col);
+      if (!step) return;
+      // on the sheet the next cell opens by itself; among the tables the keyboard goes on from it
+      if (cells) cells.goTo(id, step.row, step.col);
+      else editTable(app, id, step.row, step.col);
     },
   });
   return true;
@@ -424,7 +503,7 @@ function openChoiceMenu(
     run: () => pick(""),
   });
 
-  const below = app.renderer.worldToScreen({ x: rect.x, y: rect.y + rect.h });
+  const below = underCell(app, table.id, row, col, rect);
   openMenu(below.x, below.y, items, options.search);
 }
 
