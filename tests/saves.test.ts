@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "@/core/store";
+import { serializeDoc } from "@/io/file";
 import { fingerprint, parseLink } from "@/io/filelink";
 import type { FileLink } from "@/io/filelink";
 import { createFileSession } from "@/io/filesession";
@@ -110,7 +111,13 @@ function page(typed: string | null = "Front") {
 }
 const onDisk = async (name = "Front.json"): Promise<string> =>
   (JSON.parse(await readFile(join(dir, name), "utf8")) as { meta: { title: string } }).meta.title;
-const autosaved = (): Promise<void> => new Promise((done) => setTimeout(done, 900));
+/** Longer than any machine takes, and within the time a test that waits for a save is given. */
+const SLOW = 10_000;
+/** Waits until the drawing is in the file and the link kept in the browser knows it, however long that takes. */
+const autosaved = (p: ReturnType<typeof page>): Promise<void> =>
+  vi.waitFor(() => expect(p.kept.link?.seen).toBe(fingerprint(serializeDoc(p.store.doc))), { timeout: SLOW });
+/** Long enough for an autosave to have started, where there should be none. */
+const autosaveDue = (): Promise<void> => new Promise((done) => setTimeout(done, 900));
 
 describe("saving where the browser cannot write files", () => {
   it("asks for a name once, and then keeps to that file", async () => {
@@ -122,11 +129,11 @@ describe("saving where the browser cannot write files", () => {
     await p.session.save();
     expect(await onDisk()).toBe("two");
     p.retitle("three");
-    await autosaved();
+    await autosaved(p);
     expect(await onDisk()).toBe("three");
     expect(p.dialogs.prompt).toHaveBeenCalledTimes(1);
     expect(await readdir(dir)).toEqual(["Front.json"]);
-  });
+  }, 15_000);
 
   it("goes on with the same file after the page is loaded again, without a question", async () => {
     const first = page();
@@ -134,7 +141,7 @@ describe("saving where the browser cannot write files", () => {
     first.retitle("one");
     await first.session.save();
     first.retitle("two");
-    await autosaved();
+    await autosaved(first);
 
     const again = page();
     again.store.load(JSON.parse(JSON.stringify(first.store.doc)));
@@ -145,7 +152,7 @@ describe("saving where the browser cannot write files", () => {
     expect(await onDisk()).toBe("three");
     expect(again.dialogs.prompt).not.toHaveBeenCalled();
     expect(again.dialogs.confirm).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 
   it("asks before writing over a file somebody changed in the meantime", async () => {
     const first = page();
@@ -157,7 +164,7 @@ describe("saving where the browser cannot write files", () => {
     await again.session.restore(first.kept.link);
     expect(again.session.stale).toBe(true);
     again.retitle("mine");
-    await autosaved();
+    await autosaveDue();
     expect(await onDisk()).toBe("theirs");
     again.dialogs.confirm.mockResolvedValueOnce(false);
     await again.session.save();
