@@ -1142,10 +1142,9 @@ export const en = {
   "module.clearPin": "Not set",
   "module.state.matchType": "Matches: {net}",
   "module.state.untyped": "{net} has no type yet",
-  "module.state.loose": "{net} is SIGNAL, with no voltage set",
   "module.count.untyped": "{n} to check",
   "validate.moduleUntyped":
-    "{name}: not checked against {module}, since the type of these nets is not set, or is SIGNAL on a 5V_SIGNAL pin: {nets}",
+    "{name}: not checked against {module}, since the type of these nets is not set: {nets}",
   "nets.type": "Type",
   "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "No type",

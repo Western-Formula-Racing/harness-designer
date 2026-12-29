@@ -450,7 +450,7 @@ export function syncModules(doc: HarnessDoc): void {
 /**
  * - `match`: wired, on the net the module needs or on one of the type it takes
  * - `different`: on another net or type, or wired and on none
- * - `untyped`: wired, on a net whose type nobody has said, or not closely enough
+ * - `untyped`: wired, on a net whose type nobody has said
  * - `missing`: no wire goes to it, and the module needs that net or the harness has given it one
  * - `shared`: not wired, but another pin on the same net of the board is, and the board joins the two
  * - `unset`: wired, and the module does not say what it is for

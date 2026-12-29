@@ -250,8 +250,8 @@ A module is a box the harness plugs into: an ECU, a display, an inverter. It say
 
 **Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL` and `SAFETY_LOOP`. Every net has one: it
 comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is set on the net's card in **Nets** otherwise. A
-net with no type is not checked by type, and both the module and **Check** say so. `SIGNAL` is a signal of any voltage: a pin for
-one also takes a `5V_SIGNAL`, and a `5V_SIGNAL` pin asks you to check a net that is only `SIGNAL`. CAN nets are `SIGNAL` too, so a CAN pin takes the net itself, `CAN_H` or `CAN_L`.
+net with no type is not checked by type, and both the module and **Check** say so. `SIGNAL` and `5V_SIGNAL` are not
+the same: a net of one on a pin for the other is an error, either way round. CAN nets are `SIGNAL` too, so a CAN pin takes the net itself, `CAN_H` or `CAN_L`.
 
 - **A yellow mark on the connector** means a pin is on another net or type than the module needs, or is not wired. Click it to see
   which, and **Go to pin** for its row, which has the same mark. The mark goes as soon as either side is put right. It is

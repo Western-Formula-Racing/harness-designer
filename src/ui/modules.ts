@@ -982,14 +982,7 @@ function verdictText(app: AppContext, check: PinCheck | undefined): string {
   const { t } = app;
   if (!check) return "";
   const has = hasText(app.doc, check);
-  if (check.verdict === "untyped")
-    // a net with a type is here only when that type does not say the voltage the pin is for
-    return t(
-      check.type === "5V_SIGNAL" && has.includes("(SIGNAL)") ? "module.state.loose" : "module.state.untyped",
-      {
-        net: check.has.join(" + "),
-      },
-    );
+  if (check.verdict === "untyped") return t("module.state.untyped", { net: check.has.join(" + ") });
   // which net it is, where the pin takes any of its type
   if (check.verdict === "match" && check.type)
     return t("module.state.matchType", { net: check.has.join(" + ") });

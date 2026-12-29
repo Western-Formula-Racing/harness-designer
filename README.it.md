@@ -249,8 +249,8 @@ Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un disp
 
 **I tipi di rete** sono `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL` e `SAFETY_LOOP`. Ogni rete ne ha uno:
 viene dal nome quando il nome lo dice (`APPS_GND`, `HORN_24V_SW`), altrimenti si imposta sulla sua scheda in **Reti**. Una rete
-senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**. `SIGNAL` è un segnale di qualsiasi tensione: un pin
-che ne vuole uno accetta anche un `5V_SIGNAL`, e un pin `5V_SIGNAL` chiede di controllare una rete che è solo `SIGNAL`. Anche le reti CAN sono `SIGNAL`, quindi un pin CAN vuole la rete stessa, `CAN_H` o `CAN_L`.
+senza tipo non viene verificata per tipo, e lo dicono sia il modulo sia la **Verifica**. `SIGNAL` e `5V_SIGNAL` non sono
+la stessa cosa: una rete dell'uno su un pin per l'altro è un errore, in entrambi i sensi. Anche le reti CAN sono `SIGNAL`, quindi un pin CAN vuole la rete stessa, `CAN_H` o `CAN_L`.
 
 - **Un segno giallo sul connettore** vuol dire che un pin è su una rete o un tipo diverso da quello che il modulo vuole, o non ha filo. Clic per vedere quale, e **Vai al pin** per la sua riga, che porta lo stesso segno. Sparisce appena uno dei due
   lati viene corretto. Non si esporta né si stampa, e la **Verifica** elenca gli stessi problemi.

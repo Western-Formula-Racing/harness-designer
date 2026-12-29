@@ -83,12 +83,23 @@ describe("a pin that takes a type", () => {
     ]);
   });
 
-  it("takes a signal of any voltage for SIGNAL, and is not sure of one for 5V_SIGNAL", () => {
+  it("fails a 5V_SIGNAL on a SIGNAL pin and a SIGNAL on a 5V_SIGNAL pin", () => {
     const doc = plugged(
-      ["A_5V_Signal", "A_5V_Signal", "B_Signal", "B_5V"],
-      ["SIGNAL", "5V_SIGNAL", "5V_SIGNAL", "5V_SIGNAL"],
+      ["A_5V_Signal", "B_Signal", "C_5V_Signal", "D_Signal", "E_5V"],
+      ["SIGNAL", "5V_SIGNAL", "5V_SIGNAL", "SIGNAL", "5V_SIGNAL"],
     );
-    expect(verdicts(doc)).toEqual(["match", "match", "untyped", "different"]);
+    expect(verdicts(doc)).toEqual(["different", "different", "match", "match", "different"]);
+    expect(wrongPins(checkModules(doc)[0]!).map((p) => p.pin)).toEqual(["1", "2", "5"]);
+    const found = validateDoc(doc, (k, p) => `${k} ${JSON.stringify(p)}`).filter((i) => i.rule === "modules");
+    expect(found.map((i) => i.severity)).toEqual(["error", "error", "error"]);
+    expect(found[0]!.message).toContain('"need":"SIGNAL","has":"A_5V_Signal (5V_SIGNAL)"');
+    expect(found[1]!.message).toContain('"need":"5V_SIGNAL","has":"B_Signal (SIGNAL)"');
+  });
+
+  it("goes by the type set on the net, not by its name", () => {
+    const doc = plugged(["B_Signal", "B_Signal"], ["SIGNAL", "5V_SIGNAL"]);
+    findNet(doc, "B_Signal")!.type = "5V_SIGNAL";
+    expect(verdicts(doc)).toEqual(["different", "match"]);
   });
 
   it("does not have to be used", () => {
