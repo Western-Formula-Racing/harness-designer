@@ -13,13 +13,13 @@ import type { Translate } from "@/i18n";
 import { palette } from "./palette";
 import { el, ellipsize, text } from "./svg";
 
-const CASE = "#1b1c21";
-const CASE_LINE = "#3a3d47";
-const CASE_EDGE = "#5b6773";
+const CASE = "#231f20";
+const CASE_LINE = "#4a4445";
+const CASE_EDGE = "#8a8384";
 const PLATE = "#ffffff";
-const INK = "#14151a";
+const INK = "#000000";
 /** The mark of a connector that is not wired as its module needs. */
-export const WARN_FILL = "#ffc21a";
+export const WARN_FILL = "#ffe600";
 
 const PLATE_H = 26;
 const NAME_FONT = 14;
@@ -61,7 +61,7 @@ export function drawModule(
       y: body.y,
       width: body.w,
       height: body.h,
-      rx: 8,
+      rx: 0,
       fill: CASE,
       stroke: CASE_EDGE,
       "stroke-width": 1.2,
@@ -164,7 +164,7 @@ export function drawPlug({ plug, side }: SocketPlace, parent: Element): void {
 /** A small yellow disc with an exclamation mark. */
 export function drawWarning(x: number, y: number, r: number, parent: Element): SVGGElement {
   const g = el("g", {}, parent);
-  el("circle", { cx: x, cy: y, r, fill: WARN_FILL, stroke: "#ffffff", "stroke-width": r * 0.16 }, g);
+  el("circle", { cx: x, cy: y, r, fill: WARN_FILL, stroke: INK, "stroke-width": r * 0.16 }, g);
   el(
     "rect",
     { x: x - r * 0.12, y: y - r * 0.55, width: r * 0.24, height: r * 0.66, rx: r * 0.1, fill: INK },
@@ -205,7 +205,7 @@ export function drawPlugTarget(
     x,
     y + 15,
     label,
-    { "font-size": 12, "font-weight": 600, "text-anchor": "middle", fill: "#ffffff" },
+    { "font-size": 12, "font-weight": 600, "text-anchor": "middle", fill: fits ? INK : "#ffffff" },
     parent,
   );
 }

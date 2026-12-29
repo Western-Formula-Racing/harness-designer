@@ -224,6 +224,9 @@ export function drawTable(
   );
 
   if (table.title) {
+    // the red of an error and the yellow of Find need a ground they can be read on
+    const plain = orphan || found?.has("t");
+    const ink = plain ? palette().text : palette().titleText;
     el(
       "rect",
       {
@@ -231,7 +234,7 @@ export function drawTable(
         y: 0,
         width: W,
         height: ROW_H,
-        fill: palette().tableTitleBg,
+        fill: plain ? palette().tableTitleBg : palette().titleBar,
         stroke: palette().tableBorder,
         "stroke-width": 1,
       },
@@ -258,7 +261,7 @@ export function drawTable(
         "font-size": FONT + 1,
         "font-weight": 700,
         "text-anchor": "middle",
-        fill: orphan ? palette().errorStroke : palette().text,
+        fill: orphan ? palette().errorStroke : ink,
       },
       g,
     );
@@ -271,8 +274,8 @@ export function drawTable(
     // the control at the end, on a table that folds and only on screen
     const folds = isCavityTable(table) && !nets.exporting;
     const pictured = folds && hasFace(table) && hasTypeLine(table);
-    if (folds) onTop.push(drawFold(W, table, t));
-    if (pictured) onTop.push(drawViewSwitch(W - TOGGLE_W, table, t));
+    if (folds) onTop.push(drawFold(W, table, t, ink));
+    if (pictured) onTop.push(drawViewSwitch(W - TOGGLE_W, table, t, ink));
     if (isolated) {
       text(
         W - 6 - (pictured ? TOGGLE_W * 2 : folds ? TOGGLE_W : 0),
@@ -281,7 +284,7 @@ export function drawTable(
         {
           "font-size": FONT + 1,
           "text-anchor": "end",
-          fill: palette().textDim,
+          fill: ink,
         },
         g,
       ).setAttribute("title", t("props.table.autoLinkOff"));
@@ -536,7 +539,7 @@ function foundRows(found: ReadonlySet<string> | undefined): Set<number> {
 }
 
 /** The button that goes from the rows to the connector alone, and back: it shows what pressing it gives. */
-function drawViewSwitch(right: number, table: Table, t: Translate): SVGGElement {
+function drawViewSwitch(right: number, table: Table, t: Translate, ink: string): SVGGElement {
   const only = isPictureOnly(table);
   const g = el("g", {
     "data-ent": "table",
@@ -547,7 +550,7 @@ function drawViewSwitch(right: number, table: Table, t: Translate): SVGGElement 
   });
   el("rect", { x: right - TOGGLE_W, y: 0, width: TOGGLE_W, height: ROW_H, fill: "transparent" }, g);
   const [x, y] = [right - TOGGLE_W / 2, ROW_H / 2];
-  const line: Attrs = { fill: "none", stroke: palette().text, "stroke-width": 1.2 };
+  const line: Attrs = { fill: "none", stroke: ink, "stroke-width": 1.2 };
   if (only) {
     el(
       "path",
@@ -560,13 +563,13 @@ function drawViewSwitch(right: number, table: Table, t: Translate): SVGGElement 
   } else {
     el("rect", { x: x - 6.5, y: y - 5, width: 13, height: 10, rx: 2.5, ...line }, g);
     for (const dx of [-3, 0, 3])
-      for (const dy of [-2, 2]) el("circle", { cx: x + dx, cy: y + dy, r: 0.9, fill: palette().text }, g);
+      for (const dy of [-2, 2]) el("circle", { cx: x + dx, cy: y + dy, r: 0.9, fill: ink }, g);
   }
   return g;
 }
 
 /** The control that folds the table into the tag of its connector. */
-function drawFold(W: number, table: Table, t: Translate): SVGGElement {
+function drawFold(W: number, table: Table, t: Translate, ink: string): SVGGElement {
   const g = el("g", {
     "data-ent": "table",
     "data-id": table.id,
@@ -580,7 +583,7 @@ function drawFold(W: number, table: Table, t: Translate): SVGGElement {
     "path",
     {
       d: `M${x - 4.5},${y}H${x + 4.5}`,
-      stroke: palette().text,
+      stroke: ink,
       "stroke-width": 1.8,
       "stroke-linecap": "round",
     },

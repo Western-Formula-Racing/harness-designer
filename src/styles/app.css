@@ -9,7 +9,7 @@
  * drawing, and what is seen on screen has to match what is printed.
  *
  * Class inventory, the contract with the interface modules:
- *   layout    .shell .topbar .brand .navgroup .navsep .main .canvas .canvas__svg
+ *   layout    .titlebar .shell .topbar .brand .navgroup .navsep .main .canvas .canvas__svg
  *             .canvas__hint .canvas__zoom .overlay .inline-edit
  *   panels    .panels .panel .panel__head .panel__title .panel__close .panel__body
  *   controls  .btn (--primary --danger --ghost --icon --small) .is-active .badge
@@ -25,24 +25,44 @@
  *   guide     .guide .doc .doc__section .doc__code .doc__copy
  */
 
+/* Montserrat, the typeface of the team, kept here so that it is there offline
+   too. See fonts/OFL.txt for its licence. */
+@font-face {
+  font-family: "Montserrat";
+  src: url("./fonts/montserrat-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Montserrat Title";
+  src: url("./fonts/montserrat-latin-900-italic.woff2") format("woff2");
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/*
+ * The colours of Western Formula Racing: gold, black and white, with greys in
+ * between. Gold is what is chosen or to be pressed, and always has black on it.
+ * On white it is too pale to read, so there `--accent-txt` and `--focus` are black.
+ * Yellow is a warning, red an error, green all well: none of them is decoration.
+ */
 :root {
   /* accents shared by both themes */
-  --accent: #6d5cff;
-  --accent-strong: #5a45ff;
-  --accent-soft: #6d5cff26;
-  --amber: #f0a636;
-  --cyan: #22c3e6;
+  --accent: #dea900;
+  --accent-strong: #f2bd14;
+  --accent-soft: #dea90033;
+  --on-accent: #000000;
+  --warn: #ffe600;
   --green: #35c281;
   --red: #ef5b6b;
 
-  --radius: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
   --shadow-sm: 0 1px 2px #0000001a;
   --shadow: 0 10px 30px #00000030;
   --shadow-lg: 0 24px 60px #00000045;
 
-  --font: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  --font: "Montserrat", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
 
   font-synthesis-weight: none;
@@ -52,52 +72,58 @@
 /* ---------------- dark theme ---------------- */
 
 :root[data-theme="dark"] {
-  --bg: #0b0b0f;
-  --surface: #141419;
-  --surface-2: #1b1b22;
-  --surface-3: #23232c;
-  --border: #2a2a34;
-  --border-soft: #20202a;
-  --txt: #f2f2f5;
-  --txt-dim: #9b9baa;
-  --txt-faint: #6c6c7d;
+  --bg: #000000;
+  --surface: #231f20;
+  --surface-2: #151213;
+  --surface-3: #383233;
+  --border: #4a4445;
+  --border-soft: #383233;
+  --txt: #ffffff;
+  --txt-dim: #b9b3b4;
+  --txt-faint: #948d8e;
+  --accent-txt: #dea900;
+  --focus: #dea900;
+  --warn-txt: #ffe600;
   /* the sheet has a dark guise of its own, see render/palette.ts */
-  --canvas: #15171d;
-  --canvas-frame: #0b0b0f;
-  --canvas-pill: #1f2229e6;
-  --canvas-pill-txt: #d6d9e2;
-  --canvas-pill-bd: #333a47;
+  --canvas: #171415;
+  --canvas-pill: #231f20e6;
+  --canvas-pill-txt: #ffffff;
+  --canvas-pill-bd: #4a4445;
   --danger-bg: #2a1a1e;
   --danger-bd: #5a2a33;
-  --warn-bg: #2a2318;
-  --warn-bd: #5a4a28;
+  --warn-bg: #2b2705;
+  --warn-bd: #6b6100;
   --ok-bg: #16281f;
 }
 
 /* ---------------- light theme ---------------- */
 
 :root[data-theme="light"] {
-  --bg: #eef0f5;
+  --bg: #dedcdc;
   --surface: #ffffff;
-  --surface-2: #f5f6fa;
-  --surface-3: #eaecf3;
-  --border: #d8dbe4;
-  --border-soft: #e6e8ef;
-  --txt: #14151a;
-  --txt-dim: #5c6070;
-  --txt-faint: #8b90a0;
-  --canvas: #f4f6f9;
-  --canvas-frame: #dfe2ea;
+  --surface-2: #f3f2f2;
+  --surface-3: #e6e3e3;
+  --border: #c9c5c5;
+  --border-soft: #dedcdc;
+  --txt: #000000;
+  --txt-dim: #575152;
+  --txt-faint: #6f6869;
+  --accent-txt: #000000;
+  --focus: #000000;
+  --warn-txt: #665c00;
+  --canvas: #fafafa;
   --canvas-pill: #ffffffe6;
-  --canvas-pill-txt: #2b2f38;
-  --canvas-pill-bd: #ccd1dc;
+  --canvas-pill-txt: #231f20;
+  --canvas-pill-bd: #c9c5c5;
   --danger-bg: #fdecee;
   --danger-bd: #f3c2c8;
-  --warn-bg: #fdf4e3;
-  --warn-bd: #eeddb4;
+  --warn-bg: #fffbd1;
+  --warn-bd: #e0d36a;
   --ok-bg: #e8f7ef;
-  --shadow: 0 10px 30px #1c1f2a14;
-  --shadow-lg: 0 24px 60px #1c1f2a1f;
+  --red: #b3202f;
+  --green: #1c7a4b;
+  --shadow: 0 10px 30px #00000014;
+  --shadow-lg: 0 24px 60px #0000001f;
 }
 
 * {
@@ -137,10 +163,53 @@ body {
 
 /* ---------------- layout ---------------- */
 
+.app {
+  --titlebar: 46px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The double line is the one the team puts on everything. */
+.titlebar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--titlebar);
+  background: #000000;
+  color: #ffffff;
+  border-bottom: 6px double #dea900;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.titlebar__file {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.titlebar__logo {
+  width: 67px;
+  height: 26px;
+  margin-left: auto;
+  margin-right: 14px;
+}
+/* the window of the desktop app: its buttons lie over one end or the other */
+[data-desktop] .titlebar {
+  -webkit-app-region: drag;
+  padding-left: env(titlebar-area-x, 0);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
 .shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 10px;
   gap: 10px;
 }
@@ -154,7 +223,6 @@ body {
   padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -187,26 +255,6 @@ body {
   padding-right: 4px;
   white-space: nowrap;
 }
-.brand__mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  background: linear-gradient(140deg, var(--accent), #9b7bff);
-  /* solid white: the mark sits on the violet and inherits nothing from the text beside it */
-  color: #ffffff;
-  box-shadow: 0 4px 12px #6d5cff40;
-}
-.brand__mark svg {
-  width: 18px;
-  height: 18px;
-  fill: #ffffff;
-}
-/* a class of its own rather than `.brand span`: that rule, being more specific
-   than the brand, dimmed the icon by inheriting the tagline's grey */
-/* Two stacked lines whose total height matches the 28px mark beside them, so
-   stacking the tagline costs the bar nothing. */
 .brand__text {
   display: flex;
   flex-direction: column;
@@ -214,8 +262,13 @@ body {
   min-width: 0;
 }
 .brand__name {
-  font-size: 13.5px;
-  line-height: 1.1;
+  font-family: "Montserrat Title", var(--font);
+  font-size: 16px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1.15;
+  letter-spacing: 0;
+  color: var(--accent-txt);
 }
 .brand__sub {
   color: var(--txt-dim);
@@ -240,7 +293,6 @@ body {
   padding: 3px;
   background: var(--surface-2);
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
 }
 .navgroup--plain {
   background: transparent;
@@ -282,7 +334,6 @@ body {
   min-width: 0;
   background: var(--canvas);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   touch-action: none;
@@ -312,7 +363,6 @@ body {
   background: var(--canvas-pill);
   color: var(--canvas-pill-txt);
   border: 1px solid var(--canvas-pill-bd);
-  border-radius: 999px;
   padding: 5px 12px;
   font-size: 12px;
   box-shadow: var(--shadow-sm);
@@ -339,7 +389,6 @@ body {
   background: var(--canvas-pill);
   color: var(--canvas-pill-txt);
   border: 1px solid var(--canvas-pill-bd);
-  border-radius: 999px;
   padding: 4px 11px;
   font-size: 11.5px;
   font-weight: 600;
@@ -361,7 +410,6 @@ body {
   margin: 0;
   padding: 1px 5px;
   border: 2px solid var(--accent);
-  border-radius: 6px;
   background: #fff;
   color: #111;
   font-family: var(--font);
@@ -380,7 +428,6 @@ body {
   background: transparent;
   color: var(--txt);
   border: 1px solid transparent;
-  border-radius: 9px;
   padding: 6px 11px;
   font: inherit;
   font-size: 12.5px;
@@ -403,7 +450,7 @@ body {
 .field input:focus-visible,
 .field select:focus-visible,
 .switch:focus-within {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .btn:disabled {
@@ -416,8 +463,17 @@ body {
 .btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
-  box-shadow: 0 6px 16px #6d5cff33;
+  color: var(--on-accent);
+  font-weight: 700;
+  padding: 6px 18px;
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+/* the cut corners would cut the outline off as well */
+.btn--primary:focus-visible {
+  clip-path: none;
+}
+.btn--primary:disabled:hover {
+  background: var(--accent);
 }
 .btn--primary:hover {
   background: var(--accent-strong);
@@ -440,7 +496,6 @@ body {
 }
 .btn--icon {
   padding: 6px;
-  border-radius: 9px;
 }
 .btn--small {
   padding: 4px 9px;
@@ -489,22 +544,21 @@ body {
 }
 /* Reload, while the file on disk has been changed from outside this window */
 .btn.is-stale {
-  background: var(--amber);
-  border-color: var(--amber);
-  /* dark text on the amber, worked out from it so a change of amber carries over */
-  color: color-mix(in srgb, var(--amber) 15%, #000);
+  background: var(--warn);
+  border-color: var(--warn);
+  color: #000000;
   animation: stale-pulse 1.8s ease-in-out infinite;
 }
 .btn.is-stale:hover {
-  background: color-mix(in srgb, var(--amber) 80%, #fff);
+  background: color-mix(in srgb, var(--warn) 80%, #fff);
 }
 @keyframes stale-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--amber) 60%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 60%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 0%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 0%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -528,11 +582,12 @@ body {
 }
 .filetag.is-stale {
   font-style: normal;
-  color: var(--amber);
+  color: var(--warn-txt);
 }
 .btn.is-active {
+  box-shadow: inset 0 -2px 0 var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-txt);
   border-color: transparent;
 }
 
@@ -541,9 +596,8 @@ body {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: var(--red);
-  color: #fff;
+  background: var(--warn);
+  color: #000000;
   font-size: 11px;
   font-weight: 700;
   display: inline-grid;
@@ -551,7 +605,8 @@ body {
   line-height: 1;
 }
 .badge--ok {
-  background: var(--green);
+  color: #ffffff;
+  background: #1c7a4b;
 }
 .badge--muted {
   background: var(--surface-3);
@@ -564,7 +619,6 @@ body {
   align-items: center;
   gap: 8px;
   padding: 5px 10px 5px 11px;
-  border-radius: 999px;
   background: transparent;
   border: 1px solid transparent;
   color: var(--txt);
@@ -578,7 +632,6 @@ body {
 .switch__track {
   width: 30px;
   height: 17px;
-  border-radius: 999px;
   background: var(--surface-3);
   border: 1px solid var(--border);
   position: relative;
@@ -611,20 +664,19 @@ body {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
   flex: none;
 }
-.iconchip--violet {
-  background: #6d5cff24;
-  color: #8b7bff;
+.iconchip--gold {
+  background: var(--accent-soft);
+  color: var(--accent-txt);
 }
 .iconchip--amber {
-  background: #f0a63626;
-  color: var(--amber);
+  background: #ffe60026;
+  color: var(--warn-txt);
 }
-.iconchip--cyan {
-  background: #22c3e626;
-  color: var(--cyan);
+.iconchip--plain {
+  background: var(--surface-3);
+  color: var(--txt);
 }
 .iconchip--green {
   background: #35c28126;
@@ -652,7 +704,6 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--txt);
-  border-radius: 9px;
   padding: 7px 9px;
   font: inherit;
   font-size: 12.5px;
@@ -685,7 +736,6 @@ body {
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--txt-dim);
@@ -719,7 +769,6 @@ body {
   background: var(--surface-3);
   color: var(--txt);
   border: 1px solid var(--border);
-  border-radius: 9px;
   box-shadow: var(--shadow);
   font-size: 12.5px;
   line-height: 1.35;
@@ -749,7 +798,6 @@ body {
   color: var(--txt-dim);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 5px;
   padding: 1px 6px;
   white-space: nowrap;
 }
@@ -775,7 +823,6 @@ body {
 .defaults__swatch {
   width: 22px;
   height: 11px;
-  border-radius: 3px;
   border: 1px solid var(--border);
   flex: none;
 }
@@ -787,7 +834,6 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--txt);
-  border-radius: 9px;
   padding: 6px 8px;
   font: inherit;
   font-size: 12.5px;
@@ -795,7 +841,7 @@ body {
 .nets input:focus-visible,
 .nets select:focus-visible,
 .netcolor:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 /* stays in view while the cards go by under it */
@@ -821,7 +867,6 @@ body {
   margin-top: 10px;
   padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 11px;
 }
 .netcard.is-lit {
   border-color: var(--accent);
@@ -871,7 +916,6 @@ body {
   padding: 6px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 9px;
   cursor: pointer;
 }
 
@@ -898,13 +942,11 @@ body {
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   user-select: none;
 }
 .menu__item {
   padding: 7px 11px;
-  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
   display: flex;
@@ -916,7 +958,7 @@ body {
 .menu__item:hover,
 .menu__item.is-active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .menu__item[aria-disabled="true"] {
   opacity: 0.4;
@@ -935,7 +977,7 @@ body {
   font-size: 11px;
 }
 .menu__item:hover kbd {
-  color: #ffffffbb;
+  color: #000000bb;
 }
 .menu__sep {
   height: 1px;
@@ -956,7 +998,6 @@ body {
   width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
   background: transparent;
   color: var(--txt);
   font: inherit;
@@ -996,7 +1037,6 @@ body {
   pointer-events: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -1030,7 +1070,6 @@ body {
   border: 0;
   color: var(--txt-dim);
   cursor: pointer;
-  border-radius: 8px;
 }
 .panel__close:hover {
   background: var(--surface-3);
@@ -1073,7 +1112,6 @@ body {
   width: min(560px, 100%);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   padding: 18px;
 }
@@ -1168,7 +1206,6 @@ body {
   padding: 12px 14px;
   background: var(--surface-2);
   border: 1.5px dashed var(--txt-faint);
-  border-radius: 11px;
 }
 .module__drop.is-over {
   border-color: var(--accent);
@@ -1182,7 +1219,6 @@ body {
   margin-top: 10px;
   padding: 10px 14px;
   background: var(--surface-2);
-  border-radius: 11px;
   font-size: 12.5px;
 }
 .module__note ul {
@@ -1318,7 +1354,6 @@ body {
   padding: 6px 8px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 9px;
   color: var(--txt);
   font: inherit;
   text-align: left;
@@ -1328,7 +1363,7 @@ body {
   border-color: var(--accent);
 }
 .module__net:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .module__net.is-empty {
@@ -1352,8 +1387,9 @@ body {
   height: 17px;
   margin-right: 7px;
   border-radius: 50%;
-  background: #ffc21a;
-  color: #14151a;
+  background: var(--warn);
+  color: #000000;
+  box-shadow: 0 0 0 1px #000000;
   font-size: 12px;
   font-weight: 800;
 }
@@ -1386,7 +1422,6 @@ body {
   padding: 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 9px;
 }
 .picker__item {
   display: flex;
@@ -1395,7 +1430,6 @@ body {
   width: 100%;
   padding: 6px 9px;
   border: 0;
-  border-radius: 7px;
   background: transparent;
   color: var(--txt);
   font: inherit;
@@ -1406,7 +1440,7 @@ body {
 .picker__item:hover,
 .picker__item.is-active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .picker__item small {
   color: var(--txt-dim);
@@ -1417,7 +1451,7 @@ body {
 }
 .picker__item:hover small,
 .picker__item.is-active small {
-  color: #ffffffcc;
+  color: #000000cc;
 }
 .picker__empty {
   padding: 10px;
@@ -1447,7 +1481,6 @@ body {
 .toast {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
   padding: 9px 18px;
   box-shadow: var(--shadow);
   animation: toast-in 0.18s ease-out;
@@ -1458,9 +1491,8 @@ body {
   margin-left: 10px;
   padding: 3px 12px;
   border: 0;
-  border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -1490,7 +1522,6 @@ body {
   margin-top: clamp(8vh, 12vh, 15vh);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -1518,11 +1549,10 @@ body {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  border-radius: 9px;
 }
 .palette__item.is-active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-txt);
 }
 .palette__item kbd {
   color: var(--txt-faint);
@@ -1539,7 +1569,6 @@ body {
 .swatch {
   display: inline-block;
   border: 1px solid #5b6773;
-  border-radius: 4px;
   flex: none;
   vertical-align: middle;
 }
@@ -1561,7 +1590,6 @@ body {
   min-width: 46px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 7px;
   color: var(--txt);
   font: inherit;
   font-size: 12px;
@@ -1591,7 +1619,6 @@ body {
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
 }
 .picker__preview {
@@ -1625,7 +1652,6 @@ body {
   padding: 5px 2px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
   color: var(--txt-dim);
   font: inherit;
   cursor: pointer;
@@ -1636,7 +1662,7 @@ body {
 .picker__cell.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-txt);
 }
 .picker__code {
   font-size: 9px;
@@ -1648,7 +1674,6 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--txt);
-  border-radius: 8px;
   padding: 6px 8px;
   font: inherit;
   font-size: 12px;
@@ -1668,7 +1693,6 @@ body {
   background: var(--danger-bg);
   border: 1px solid var(--danger-bd);
   border-left-width: 3px;
-  border-radius: var(--radius);
   cursor: pointer;
   line-height: 1.45;
   font-size: 12.5px;
@@ -1683,7 +1707,6 @@ body {
 .ok {
   color: var(--green);
   background: var(--ok-bg);
-  border-radius: var(--radius);
   padding: 12px;
   line-height: 1.5;
 }
@@ -1704,7 +1727,6 @@ body {
 
 .plugin {
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   padding: 12px;
   margin-bottom: 10px;
   background: var(--surface-2);
@@ -1761,7 +1783,6 @@ body {
   font-family: var(--mono);
   font-size: 11.5px;
   background: var(--surface-3);
-  border-radius: 5px;
   padding: 1px 5px;
   color: var(--txt);
 }
@@ -1774,7 +1795,6 @@ body {
   padding: 12px 13px;
   background: var(--surface-3);
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
   /* wrap instead of scroll: with no visible bars, clipped text cannot be
      saprebbe come raggiungere */
   white-space: pre-wrap;
@@ -1836,11 +1856,12 @@ body {
   .topbar__nav {
     display: flex;
     position: fixed;
-    top: 0;
+    /* under the band, where the buttons of the window are */
+    top: var(--titlebar);
     right: 0;
     z-index: 65;
     width: min(300px, 86vw);
-    height: 100%;
+    height: calc(100% - var(--titlebar));
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
@@ -1900,7 +1921,6 @@ body {
     padding: 0;
     background: transparent;
     border: 0;
-    border-radius: 0;
   }
   /* the heading is what tells one section from the next */
   .topbar__nav .navgroup::before {
@@ -1922,7 +1942,6 @@ body {
     /* a finger is not a pointer: 44px is the smallest target that is reliably hit */
     min-height: 44px;
     padding: 6px 10px;
-    border-radius: 10px;
     font-size: 13.5px;
   }
   .navhead__close {
@@ -1934,6 +1953,10 @@ body {
     width: 36px;
     height: 36px;
     padding: 0;
+  }
+  /* stretched across the row, the slant would cut into its icon */
+  .topbar__nav .btn--primary {
+    clip-path: none;
   }
   /* in a column the label is what tells the buttons apart */
   .topbar__nav .btn__label--optional {
@@ -1973,14 +1996,12 @@ body {
     padding: 4px;
     background: var(--surface-2);
     border: 1px solid var(--border-soft);
-    border-radius: 10px;
   }
   .navsub__item {
     justify-content: flex-start;
     width: 100%;
     min-height: 40px;
     padding: 6px 10px 6px 22px;
-    border-radius: 8px;
     font-size: 13px;
   }
   .navsub__header {
@@ -2047,6 +2068,7 @@ body {
 /* ---------------- print ---------------- */
 
 @media print {
+  .titlebar,
   .topbar,
   .panels,
   .overlay,
@@ -2075,7 +2097,6 @@ body {
   .canvas {
     height: 100%;
     border: 0;
-    border-radius: 0;
     box-shadow: none;
   }
 }

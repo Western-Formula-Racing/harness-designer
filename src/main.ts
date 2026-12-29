@@ -17,6 +17,7 @@ import { closeMenu, openMenu } from "./ui/menu";
 import { contextMenuItems, schematicMenuItems } from "./ui/contextmenu";
 import { createCommandRegistry, registerBuiltinCommands } from "./ui/commands";
 import { attachKeyboard } from "./ui/keyboard";
+import { renderTitlebar } from "./ui/titlebar";
 import { renderTopbar } from "./ui/topbar";
 import { createDialogs, isDialogOpen } from "./ui/dialogs";
 import { createToasts } from "./ui/toast";
@@ -78,6 +79,7 @@ const csvInput = need<HTMLInputElement>("#csvInput");
 /** The desktop app the page is running in; missing in a browser. */
 const desktop = window.harnessDesktop;
 if (desktop) {
+  document.documentElement.dataset["desktop"] = desktop.platform;
   installDesktopPickers(desktop);
   for (const [locale, messages] of Object.entries(DESKTOP_MESSAGES)) addMessages(locale, messages);
 }
@@ -615,6 +617,7 @@ function initialDoc(): unknown {
 
 store.load(initialDoc(), { reason: "init" });
 void file.restore(lastLink);
+renderTitlebar(app, need<HTMLElement>("#titlebar"));
 app.refreshUi();
 requestAnimationFrame(fitViewsIfNeeded);
 

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The look of Western Formula Racing.** Gold, black and white, sharp corners, Montserrat, and a band across the top with
+  the file being worked on and the logo of the team. What is selected is gold, a warning is yellow. Wires keep the
+  colours of their nets. Exported and printed drawings have black lines and black table titles.
 - **Desktop app.** The program in a window of its own, for Mac and Windows: see the README. It saves to any folder and goes
   back to the last file.
 - **Start by double-click.** `start-mac.command` on a Mac and `start-windows.bat` on Windows install what is missing, start the app and

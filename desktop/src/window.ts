@@ -35,7 +35,11 @@ export function createWindow(): BrowserWindow {
     minHeight: SMALLEST.height,
     // shown when there is something to see, and until then in the colour of the page
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0b0b0f" : "#eef0f5",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#dedcdc",
+    // the page draws the bar, and the system only its buttons on it: 40 px are left over its
+    // double line, see .titlebar in src/styles/app.css
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#000000", symbolColor: "#ffffff", height: 40 },
     webPreferences: {
       preload: join(import.meta.dirname, "preload.cjs"),
       sandbox: true,

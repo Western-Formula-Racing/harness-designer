@@ -224,3 +224,31 @@ test("starts in English and in Italian", async ({ desk }) => {
     await run.quit();
   }
 });
+
+test("the band across the top names the file, and the buttons of the window leave its logo clear", async ({
+  desk,
+}) => {
+  const run = await desk.start();
+  await run.saveAs(desk.path("Front.json"));
+  await expect(run.page.locator(".titlebar__file")).toHaveText("Front.json");
+  const { area, logo, file, width } = await run.page.evaluate(() => {
+    const overlay = (navigator as unknown as { windowControlsOverlay: { getTitlebarAreaRect(): DOMRect } })
+      .windowControlsOverlay;
+    const box = (selector: string): DOMRect => document.querySelector(selector)!.getBoundingClientRect();
+    const plain = ({ left, right, top, bottom }: DOMRect) => ({ left, right, top, bottom });
+    return {
+      area: plain(overlay.getTitlebarAreaRect()),
+      logo: plain(box(".titlebar__logo")),
+      file: plain(box(".titlebar__file")),
+      width: innerWidth,
+    };
+  });
+  // the system has put its buttons on one end or the other
+  expect(area.right - area.left).toBeLessThan(width);
+  for (const it of [logo, file]) {
+    expect(it.left).toBeGreaterThanOrEqual(area.left);
+    expect(it.right).toBeLessThanOrEqual(area.right);
+  }
+  expect(logo.top).toBeGreaterThanOrEqual(0);
+  expect(logo.bottom).toBeLessThanOrEqual(area.bottom);
+});

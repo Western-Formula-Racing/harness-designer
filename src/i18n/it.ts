@@ -5,7 +5,7 @@
  */
 export const it = {
   "app.name": "Harness Designer",
-  "app.tagline": "Editor di schemi di cablaggio",
+  "app.tagline": "Western Formula Racing",
 
   /* ---------------- top bar ---------------- */
   "topbar.new": "Nuovo",
@@ -578,6 +578,9 @@ export const it = {
   "topbar.reload.tip": "Rilegge il file dal disco (Ctrl+Z annulla)",
   "topbar.reload.stale": "Il file è cambiato sul disco: clicca per caricare le modifiche",
   "topbar.reload.none": "Per ricaricare serve un file: usa prima Apri o Salva",
+  "topbar.file.saving": "Autosalvataggio attivo",
+  "topbar.file.off": "Autosalvataggio spento",
+  "topbar.file.stale": "File cambiato",
   "topbar.file.none": "Nessun file",
   "topbar.file.none.tip":
     "Il salvataggio automatico tiene solo una copia in questo browser. Apri o Salva per collegare un file su disco, così ogni modifica viene salvata lì.",

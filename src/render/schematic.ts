@@ -305,7 +305,7 @@ export class SchematicRenderer {
           y: whole ? box.y : box.y + HEAD_H + ghost.hot.pin * PIN_H,
           width: box.w,
           height: whole ? box.h : PIN_H,
-          rx: whole ? 7 : 3,
+          rx: whole ? 0 : 3,
           fill: colour,
           "fill-opacity": 0.18,
           stroke: colour,
@@ -360,7 +360,6 @@ export class SchematicRenderer {
         y: 0,
         width: box.w,
         height: box.h,
-        rx: 7,
         fill: palette().tableBg,
         stroke: lit ? palette().selection : palette().tableBorder,
         "stroke-width": lit ? 2.2 : 1.2,
@@ -371,8 +370,8 @@ export class SchematicRenderer {
     el(
       "path",
       {
-        d: `M0,7 A7,7 0 0 1 7,0 L${box.w - 7},0 A7,7 0 0 1 ${box.w},7 L${box.w},${HEAD_H} L0,${HEAD_H} Z`,
-        fill: palette().tableTitleBg,
+        d: `M0,0 H${box.w} V${HEAD_H} H0 Z`,
+        fill: orphan ? palette().tableTitleBg : palette().titleBar,
         stroke: "none",
       },
       g,
@@ -392,7 +391,7 @@ export class SchematicRenderer {
         "font-size": 12.5,
         "font-weight": 700,
         "text-anchor": "middle",
-        fill: orphan ? palette().errorStroke : palette().text,
+        fill: orphan ? palette().errorStroke : palette().titleText,
       },
       g,
     );

@@ -33,8 +33,11 @@ export interface DrawingPalette {
   tableBg: string;
   /** table header */
   tableHeadBg: string;
-  /** table title row */
+  /** the plain ground of a title: a folded table, or a title that has something else to say */
   tableTitleBg: string;
+  /** the bar with the title of a table, and what is written on it */
+  titleBar: string;
+  titleText: string;
   /** outer table border */
   tableBorder: string;
   /** inner table rules */
@@ -48,7 +51,7 @@ export interface DrawingPalette {
   errorStroke: string;
   /** selection highlight */
   selection: string;
-  /** cell marked by Find, and the edge of the current one: the same in both guises, they only have to be seen */
+  /** cell marked by Find, and the edge of the current one */
   foundFill: string;
   foundEdge: string;
   /** company mark in the title block */
@@ -56,52 +59,56 @@ export interface DrawingPalette {
 }
 
 const PAPER: DrawingPalette = {
-  paper: "#f4f6f9",
-  grid: "#dfe5ee",
-  bundleOuter: "#8f9aa8",
+  paper: "#fafafa",
+  grid: "#e9e7e7",
+  bundleOuter: "#231f20",
   bundleInner: "#ffffff",
-  text: "#222222",
-  textDim: "#888888",
+  text: "#000000",
+  textDim: "#6f6869",
   tableBg: "#ffffff",
-  tableHeadBg: "#eef1f5",
-  tableTitleBg: "#e3e8ef",
-  tableBorder: "#5b6773",
-  tableLine: "#9aa4b0",
-  swatchBorder: "#555555",
-  wireUnknown: "#9aa4b0",
+  tableHeadBg: "#f3f2f2",
+  tableTitleBg: "#e2dfdf",
+  titleBar: "#231f20",
+  titleText: "#dea900",
+  tableBorder: "#231f20",
+  tableLine: "#b5b0b0",
+  swatchBorder: "#575152",
+  wireUnknown: "#a39c9d",
   errorFill: "#ffe3e3",
   errorStroke: "#c62828",
-  selection: "#3d8bfd",
-  foundFill: "#f0a636",
-  foundEdge: "#b86f00",
-  company: "#1d5fb8",
+  selection: "#dea900",
+  foundFill: "#ffe600",
+  foundEdge: "#000000",
+  company: "#000000",
 };
 
 const DARK: DrawingPalette = {
-  paper: "#15171d",
+  paper: "#171415",
   // barely there: on a dark background a strong grid dazzles and hides the line
-  grid: "#1c1f27",
-  bundleOuter: "#79828f",
-  bundleInner: "#252932",
-  text: "#e8eaf0",
-  textDim: "#8b93a3",
-  tableBg: "#1b1e26",
-  tableHeadBg: "#242832",
-  tableTitleBg: "#2a2f3a",
-  tableBorder: "#3d4453",
-  tableLine: "#333a47",
-  swatchBorder: "#8b93a3",
-  wireUnknown: "#667080",
+  grid: "#221e1f",
+  bundleOuter: "#a39c9d",
+  bundleInner: "#231f20",
+  text: "#ffffff",
+  textDim: "#b9b3b4",
+  tableBg: "#231f20",
+  tableHeadBg: "#332d2e",
+  tableTitleBg: "#3d3637",
+  titleBar: "#000000",
+  titleText: "#dea900",
+  tableBorder: "#8a8384",
+  tableLine: "#4a4445",
+  swatchBorder: "#a39c9d",
+  wireUnknown: "#7d7677",
   errorFill: "#3a2126",
   errorStroke: "#ef5b6b",
-  selection: "#6d5cff",
-  foundFill: "#f0a636",
-  foundEdge: "#b86f00",
-  company: "#8b7bff",
+  selection: "#dea900",
+  foundFill: "#ffe600",
+  foundEdge: "#ffffff",
+  company: "#dea900",
 };
 
 /** Light enough to outline black, soft enough not to shout over the colours beside it. */
-const HALO = "#a9b1c1";
+const HALO = "#b9b3b4";
 
 let active: DrawingPalette = PAPER;
 let screen: DrawingPalette = PAPER;

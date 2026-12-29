@@ -96,15 +96,12 @@ function spacer(): HTMLElement {
 
 /**
  * Name above, tagline below. On one line the pair pushed the whole bar wide;
- * stacked, the two lines fit inside the height of the mark, so the bar itself
+ * stacked, the two lines are no taller than the buttons, so the bar itself
  * does not grow.
  */
 function brand(name: string, tagline: string): HTMLElement {
   const box = document.createElement("div");
   box.className = "brand";
-  const mark = document.createElement("span");
-  mark.className = "brand__mark";
-  mark.appendChild(icon("wire", 17));
   const text = document.createElement("div");
   text.className = "brand__text";
   const title = document.createElement("span");
@@ -114,7 +111,7 @@ function brand(name: string, tagline: string): HTMLElement {
   sub.className = "brand__sub btn__label--optional";
   sub.textContent = tagline;
   text.append(title, sub);
-  box.append(mark, text);
+  box.append(text);
   box.dataset["tip"] = `${name} · ${tagline}`;
   return box;
 }
@@ -671,7 +668,16 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     setTip(reload, tip);
     reload.setAttribute("aria-label", tip);
 
-    fileTag.textContent = file.name ?? t("topbar.file.none");
+    // which file it is stands in the band above
+    fileTag.textContent = t(
+      !file.attached
+        ? "topbar.file.none"
+        : file.stale
+          ? "topbar.file.stale"
+          : file.autosaving
+            ? "topbar.file.saving"
+            : "topbar.file.off",
+    );
     fileTag.classList.toggle("is-off", !file.attached || !file.autosaving);
     fileTag.classList.toggle("is-stale", file.stale);
     setTip(

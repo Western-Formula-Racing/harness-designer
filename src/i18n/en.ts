@@ -4,7 +4,7 @@
  */
 export const en = {
   "app.name": "Harness Designer",
-  "app.tagline": "Wiring harness drawing editor",
+  "app.tagline": "Western Formula Racing",
 
   /* ---------------- top bar ---------------- */
   "topbar.new": "New",
@@ -571,6 +571,9 @@ export const en = {
   "topbar.reload.tip": "Read the file again from disk (Ctrl+Z undoes it)",
   "topbar.reload.stale": "The file changed on disk: click to load the changes",
   "topbar.reload.none": "Reload needs a file: use Open or Save first",
+  "topbar.file.saving": "Autosave on",
+  "topbar.file.off": "Autosave off",
+  "topbar.file.stale": "File changed",
   "topbar.file.none": "No file",
   "topbar.file.none.tip":
     "Autosave only keeps a copy in this browser. Open or Save to link a file on disk and have every edit written to it.",
