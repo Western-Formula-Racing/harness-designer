@@ -48,7 +48,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 
 ## Avvio rapido
 
-**Senza terminale:** installa [Node](https://nodejs.org) una volta, poi fai doppio clic su `start.command` su Mac o `start.bat`
+**Senza terminale:** installa [Node](https://nodejs.org) una volta, poi fai doppio clic su `start-mac.command` su Mac o `start-windows.bat`
 su Windows. Installa quello che manca, avvia il programma e apre il browser. Chiudi la finestra per fermarlo.
 
 Serve Node 22.12 o superiore, e solo per compilare: quello che esce è statico.

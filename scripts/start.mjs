@@ -1,6 +1,6 @@
 /**
  * Starts the app: installs what it needs the first time and whenever that has
- * changed, then runs it and opens the browser. `start.command` and `start.bat`
+ * changed, then runs it and opens the browser. `start-mac.command` and `start-windows.bat`
  * are only there to be double-clicked, and run this.
  */
 import { spawn, spawnSync } from "node:child_process";

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to start Harness Designer on a Mac. On Linux, run ./start.command
+# Double-click to start Harness Designer on a Mac. On Linux, run ./start-mac.command
 cd "$(dirname "$0")" || exit 1
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 if ! command -v node >/dev/null && [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi

@@ -49,7 +49,7 @@ every branch it runs through lit along the harness._
 
 ## Quick start
 
-**Without a terminal:** install [Node](https://nodejs.org) once, then double-click `start.command` on a Mac or `start.bat` on
+**Without a terminal:** install [Node](https://nodejs.org) once, then double-click `start-mac.command` on a Mac or `start-windows.bat` on
 Windows. It installs what is missing, starts the app and opens the browser. Close its window to stop.
 
 Node 22.12 or newer, and only to build: what comes out is static.
