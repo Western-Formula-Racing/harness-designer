@@ -234,7 +234,7 @@ describe("pins the board calls alike", () => {
       "5V_SIGNAL",
       "5V_SIGNAL",
       undefined,
-      "SIGNAL",
+      "5V_SIGNAL",
       "PWR_SW",
       undefined,
     ]);

@@ -242,7 +242,7 @@ A module is a box the harness plugs into: an ECU, a display, an inverter. It say
   connectors by itself, 34 pins and 26. For another it asks what plugs in, once for each part number.
 - **Board pin** is the pin of the board each harness pin is on. Check it once against the real connector: a netlist does
   not say how a connector is numbered, and changing it brings the right net along.
-- What a pin takes is offered from the board's name for it, `GROUND` for `GND` and `PWR_SW` for `HSD1`, for you to confirm one by one or all together.
+- What a pin takes is offered from the board's name for it, `GROUND` for `GND`, `PWR_SW` for `HSD1` and `5V_SIGNAL` for `5VIO1`, for you to confirm one by one or all together.
 - Choosing a type for one pin offers it to the pins like it on that connector: pick `5V_SIGNAL` for `AIN1`, and every other `AIN` not confirmed yet suggests it.
 - Drop a newer netlist to see every pin that changed. What a pin takes follows the board's net; where its pins are for different nets, a changed one is left to be set again.
 - Where the board joins pins together, a wire on one of them is enough.

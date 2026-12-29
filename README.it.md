@@ -241,7 +241,7 @@ Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un disp
   cablaggio, da 34 e da 26 pin. Per gli altri ti chiede che cosa vi si innesta, una volta per ogni codice.
 - **Pin scheda** è il pin della scheda su cui è ogni pin del cablaggio. Controllalo una volta sul connettore vero: una
   netlist non dice come è numerato, e cambiandolo la rete giusta viene con lui.
-- Che cosa accetta un pin viene proposto dal nome che ha sulla scheda, `GROUND` per `GND` e `PWR_SW` per `HSD1`, da confermare uno per uno o tutti insieme.
+- Che cosa accetta un pin viene proposto dal nome che ha sulla scheda, `GROUND` per `GND`, `PWR_SW` per `HSD1` e `5V_SIGNAL` per `5VIO1`, da confermare uno per uno o tutti insieme.
 - Il tipo scelto per un pin viene proposto ai pin simili di quel connettore: scegli `5V_SIGNAL` per `AIN1` e ogni altro `AIN` non ancora confermato lo propone.
 - Trascina una netlist più recente per vedere ogni pin cambiato. Che cosa accetta un pin segue la rete della scheda; dove i suoi pin sono per reti diverse, uno cambiato resta da impostare di nuovo.
 - Dove la scheda unisce più pin, basta un filo su uno di loro.

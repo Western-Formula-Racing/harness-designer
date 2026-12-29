@@ -56,7 +56,7 @@ export function typeFromName(name: string): NetType | undefined {
   const last = words[words.length - 1] ?? "";
   if (has(/^[adps]?gnd\d*$/) || has(/^ground$/)) return "GROUND";
   if (isCan(name)) return "SIGNAL";
-  if (has(SIGNALS)) return has(/^5v$/) ? "5V_SIGNAL" : "SIGNAL";
+  if (has(SIGNALS)) return has(/^5v(io\d*)?$/) ? "5V_SIGNAL" : "SIGNAL";
   if (has(/^hsd\d*$/) || (last === "sw" && has(/^(24v|pwr)$/))) return "PWR_SW";
   if (has(/^24v(in|out)?$/)) return "PWR_24V";
   if (has(/^5v(in|out)?$/)) return "PWR_5V";
