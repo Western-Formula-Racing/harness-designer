@@ -107,8 +107,12 @@ Sono solo sul tuo computer: tienine una copia altrove.
 
 Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
 
-- Prima vengono i connettori a cui questo è unito dai rami, con quanti pin hanno liberi, poi gli altri del disegno. Una
-  giunzione o un capocorda non ha pin: basta sceglierlo.
+- Se il filo è su una rete, prima vengono i connettori e le giunzioni già su quella rete, e tra questi quelli con un pin
+  libero su di essa. Poi i connettori a cui questo è unito dai rami, e poi gli altri del disegno. Ognuno dice quanti pin ha
+  liberi. Una giunzione o un capocorda non ha pin: basta sceglierlo.
+- **Cerca** nella casella in cima, o premi prima `/`. `Invio` prende la voce evidenziata. Oppure premi una lettera per
+  andare al primo connettore che inizia così, e di nuovo per il successivo. I pin si trovano per numero o per rete. Gli
+  elenchi delle reti, dei cavi e dei connettori a cui collegare una tabella funzionano allo stesso modo.
 - Se il filo è su una rete, i pin liberi della stessa rete vengono prima. Un pin che ha già un filo è in grigio e dice
   dove va.
 - Si scrivono insieme tutti e due i capi. Scegliere un altro posto sposta il filo, e **Nessun filo** lo toglie da

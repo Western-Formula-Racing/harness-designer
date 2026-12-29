@@ -80,6 +80,7 @@ export function openCableMenu(
   for (const cable of app.doc.cables ?? []) {
     items.push({
       label: (cable.name === current ? "● " : "○ ") + cable.name,
+      find: cable.name,
       shortcut: t(`cables.short.${cableKind(cable)}`),
       run: () => assignCable(app, ends, cable.name),
     });
@@ -89,7 +90,7 @@ export function openCableMenu(
     { label: t("menu.cableNew"), run: () => void assignNewCable(app, ends) },
     { label: t("menu.cableClear"), disabled: !current, run: () => assignCable(app, ends, "") },
   );
-  openMenu(at.x, at.y, items);
+  openMenu(at.x, at.y, items, app.doc.cables?.length ? { query: "" } : undefined);
 }
 
 /* ---------------- panel ---------------- */

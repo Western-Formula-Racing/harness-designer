@@ -19,6 +19,8 @@ export type MenuItem =
       shortcut?: string;
       /** in a menu with a search, the name it is found by; one without is always shown */
       find?: string;
+      /** another name it is found by, such as the net of a pin */
+      findAlso?: string;
     }
   | { separator: true }
   | { header: string };
@@ -62,7 +64,9 @@ export function menuContributors(): MenuContributor[] {
 interface Entry {
   el: HTMLElement;
   run: () => void;
-  find: string;
+  /** missing in one that is not searched */
+  find?: string;
+  findAlso?: string;
 }
 
 let host: HTMLDivElement | null = null;
@@ -191,7 +195,7 @@ function drawRows(menu: HTMLElement, list: readonly MenuItem[]): void {
     if (item.disabled) {
       row.setAttribute("aria-disabled", "true");
     } else {
-      const entry: Entry = { el: row, run: item.run, find: item.find ?? "" };
+      const entry: Entry = { el: row, run: item.run, find: item.find, findAlso: item.findAlso };
       const index = entries.length;
       entries.push(entry);
       row.addEventListener("click", () => activate(entry));
@@ -233,10 +237,15 @@ function filterRows(rows: HTMLElement, list: readonly MenuItem[], query: string)
   const findable = (item: MenuItem): boolean => "find" in item && item.find !== undefined;
   const found = searchList(
     list.flatMap((item) =>
-      "find" in item && item.find !== undefined ? [{ name: item.find, detail: "", item }] : [],
+      "find" in item && item.find !== undefined
+        ? [{ name: item.find, detail: "", words: item.findAlso ?? "", item }]
+        : [],
     ),
     query,
-  ).map(({ item }) => item);
+  )
+    // pin 24 on another net is not what "24V" is typed for
+    .sort((a, b) => rank(a, query) - rank(b, query))
+    .map(({ item }) => item);
   const first = list.findIndex(findable);
   const last = list.map(findable).lastIndexOf(true);
   // two lists under a heading each are searched as one, and what is found stands under neither
@@ -249,14 +258,26 @@ function filterRows(rows: HTMLElement, list: readonly MenuItem[], query: string)
     ...shown,
     ...list.slice(last + 1),
   ]);
-  // Enter takes the best match, and with none it must not make a new one or empty the cell
-  if (found.length) setActive(0);
+  // Enter takes the best match. With none, or one that cannot be picked, it must not take
+  // the next thing there is: that may be another pin, or what empties the cell
+  if (found[0] && !("disabled" in found[0] && found[0].disabled)) {
+    setActive(entries.findIndex((entry) => entry.find !== undefined));
+  }
+}
+
+/** The very name that was typed, then another name that starts with it, then the rest. */
+function rank(item: { name: string; words: string }, query: string): number {
+  const typed = query.trim().toLowerCase();
+  if (item.name.trim().toLowerCase() === typed) return 0;
+  return item.words.trim().toLowerCase().startsWith(typed) ? 1 : 2;
 }
 
 /** Goes to the next entry that starts with a letter, from the one in hand and round again. */
 function jumpTo(letter: string): void {
+  const begins = (name = ""): boolean => name.trim().toLowerCase().startsWith(letter.toLowerCase());
+  const byName = entries.some((entry) => begins(entry.find));
   const starts = (entry: Entry | undefined): boolean =>
-    !!entry && entry.find.trim().toLowerCase().startsWith(letter.toLowerCase());
+    !!entry && begins(byName ? entry.find : entry.findAlso);
   for (let step = 1; step <= entries.length; step++) {
     const index = (activeIndex + step + entries.length) % entries.length;
     if (!starts(entries[index])) continue;

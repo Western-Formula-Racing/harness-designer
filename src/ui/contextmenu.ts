@@ -1040,6 +1040,7 @@ function linkTableMenu(app: AppContext, id: string): void {
   for (const node of connectors) {
     items.push({
       label: node.name || t("props.linkedNode.unnamed"),
+      find: node.name || t("props.linkedNode.unnamed"),
       run: () => {
         editDoc(app, (doc) => {
           const table = findTable(doc, id);
@@ -1050,7 +1051,7 @@ function linkTableMenu(app: AppContext, id: string): void {
     });
   }
   const box = { x: window.innerWidth / 2 - 110, y: window.innerHeight / 3 };
-  openMenu(box.x, box.y, items);
+  openMenu(box.x, box.y, items, connectors.length ? { query: "" } : undefined);
 }
 
 function addRow(app: AppContext, id: string): void {

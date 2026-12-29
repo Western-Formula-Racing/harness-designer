@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   a header it knows, which harness connectors go into it. A newer netlist shows which pins moved.
 - **Find a net in the list.** The list of nets on a pin has a search box, which keeps the last search for the next pin.
   A letter pressed in the list goes to the first net that starts with it. The Nets panel can be searched too.
+- **Search where a wire goes.** The lists of connectors and pins under **To** and **PIN** have a search box and go to a
+  letter, as the list of nets does, and so do the lists of cables and of connectors to link a table to. When the wire is on
+  a net, the connectors and splices on that net come first.
 - **Excel workbook.** File → Excel workbook exports the whole harness: the diagram, the list of connectors, the wire
   list, the splices, and a sheet for each connector with its picture and pin table.
 - **Connector types.** The Type line of a cavity table says which connector it is, and gives the table its pins with

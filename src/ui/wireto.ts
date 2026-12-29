@@ -58,7 +58,8 @@ function rowEnds(doc: HarnessDoc, at: WireCell): { from: string; to: string } | 
 
 const show = (app: AppContext, at: WireCell, items: MenuItem[]): void => {
   const below = app.renderer.worldToScreen({ x: at.rect.x, y: at.rect.y + at.rect.h });
-  openMenu(below.x, below.y, items);
+  // a new search each time: one left from the last wire would hide the connectors this one wants
+  openMenu(below.x, below.y, items, { query: "" });
 };
 
 /** The list of connectors for the To cell. False when the row cannot be wired this way, and has to be typed. */
@@ -66,11 +67,12 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
   const { t } = app;
   const now = rowEnds(app.doc, at);
   if (!now) return false;
-  const { joined, others } = wireTargets(app.doc, at.tableId);
-  if (!joined.length && !others.length) return false;
+  const { net, sameNet, joined, others } = wireTargets(app.doc, at.tableId, at.row);
+  if (!sameNet.length && !joined.length && !others.length) return false;
   const current = parseEnd(now.to)?.connector;
   const entry = (target: WireTarget): MenuItem => ({
     label: `${target.name === current ? "● " : "○ "}${target.name}`,
+    find: target.name,
     ...(target.usable
       ? target.hasPins
         ? { shortcut: t("wireTo.free", { free: target.free, total: target.total }) }
@@ -82,13 +84,13 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
     },
   });
   const items: MenuItem[] = [];
-  if (joined.length) items.push({ header: t("wireTo.joined") }, ...joined.map(entry));
-  if (joined.length && others.length) items.push({ separator: true });
-  if (others.length) {
-    items.push({ header: t(joined.length ? "wireTo.others" : "wireTo.all") }, ...others.map(entry));
-  }
+  const group = (header: string, targets: readonly WireTarget[]): void => {
+    if (targets.length) items.push({ header }, ...targets.map(entry), { separator: true });
+  };
+  group(t("wireTo.onNet", { net }), sameNet);
+  group(t("wireTo.joined"), joined);
+  group(t(sameNet.length || joined.length ? "wireTo.others" : "wireTo.all"), others);
   items.push(
-    { separator: true },
     { label: t("wireTo.type"), run: at.type },
     { label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) },
   );
@@ -109,6 +111,8 @@ export function openWirePinMenu(app: AppContext, at: WireCell, connector: string
     const note = [pin.net, busy ? `→ ${pin.to}` : ""].filter(Boolean).join(" ");
     return {
       label: `${mine ? "● " : "○ "}${pin.cavity}`,
+      find: pin.cavity,
+      findAlso: pin.net,
       ...(note ? { shortcut: note } : {}),
       disabled: busy,
       run: () => void wireRow(app, at, end),

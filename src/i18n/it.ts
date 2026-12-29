@@ -963,6 +963,7 @@ export const it = {
   "saves.taken": "Nella cartella saves c\u2019è già {name}. Sovrascriverlo con questo disegno?",
   "saves.open": "Apri dalla cartella saves",
   "saves.elsewhere": "+ Un file da un\u2019altra parte…",
+  "wireTo.onNet": "Su {net}",
   "wireTo.joined": "Uniti dai rami",
   "wireTo.others": "Altrove nel disegno",
   "wireTo.all": "Nel disegno",
