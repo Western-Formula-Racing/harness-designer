@@ -8,13 +8,17 @@
  * of one with the file of the other.
  */
 import type { FileHandleLike } from "./diskfile";
+import { knownFile } from "./desktop";
 import { saveHandle } from "./saves";
 
 export const LINK_KEY = "harness.link";
 
 export interface FileLink {
-  /** a file of the saves folder by its name, or one the browser gave, kept by it under a key */
-  kind: "saves" | "handle";
+  /**
+   * a file of the saves folder by its name, one the browser gave, kept by it
+   * under a key, or one of the desktop app by its path
+   */
+  kind: "saves" | "handle" | "path";
   key: string;
   /** the fingerprint of what the file held when this browser last saw it */
   seen: string;
@@ -31,7 +35,9 @@ export function parseLink(raw: string | null): FileLink | null {
   if (!raw) return null;
   try {
     const { kind, key, seen } = JSON.parse(raw) as Partial<FileLink>;
-    return (kind === "saves" || kind === "handle") && typeof key === "string" && typeof seen === "string"
+    return (kind === "saves" || kind === "handle" || kind === "path") &&
+      typeof key === "string" &&
+      typeof seen === "string"
       ? { kind, key, seen }
       : null;
   } catch {
@@ -94,6 +100,7 @@ export async function keepHandle(handle: FileHandleLike): Promise<string | null>
 /** The file a link is about, or null when it can no longer be reached. */
 export async function followLink(link: FileLink): Promise<FileHandleLike | null> {
   if (link.kind === "saves") return saveHandle(link.key);
+  if (link.kind === "path") return knownFile(link.key);
   if (typeof indexedDB === "undefined") return null;
   try {
     return ((await withStore("readonly", (store) => store.get(link.key))) as FileHandleLike) ?? null;

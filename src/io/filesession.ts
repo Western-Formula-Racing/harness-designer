@@ -17,6 +17,7 @@ import { isConfig } from "@/core/config";
 import type { DialogsApi, FileApi, ToastApi } from "@/app/context";
 import type { Store } from "@/core/store";
 import type { Translate } from "@/i18n";
+import { pathOf } from "./desktop";
 import { DiskFile, DiskFileError } from "./diskfile";
 import type { FileHandleLike } from "./diskfile";
 import { followLink, keepHandle } from "./filelink";
@@ -51,6 +52,8 @@ export interface FileSession extends FileApi {
   restore(link: FileLink | null): Promise<void>;
   /** the name of a file that was opened without a link, for the first Save to propose */
   openedAs(name: string): void;
+  /** writes at once what is waiting to be written, and waits for it: the window is closing */
+  finish(): Promise<void>;
 }
 
 export function createFileSession(options: FileSessionOptions): FileSession {
@@ -83,10 +86,13 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   let placeOf: FileHandleLike | null = null;
   let restoring = true;
 
-  const keepPlace = async (kind: FileLink["kind"]): Promise<void> => {
+  const keepPlace = async (from: "saves" | "handle"): Promise<void> => {
     const handle = disk.linked?.handle;
     if (!handle) return;
-    const key = kind === "saves" ? handle.name : await keepHandle(handle);
+    // a file of the desktop app has a path, which is all there is to keep
+    const path = pathOf(handle);
+    const kind = path === null ? from : "path";
+    const key = path ?? (from === "saves" ? handle.name : await keepHandle(handle));
     if (disk.linked?.handle !== handle) return;
     place = key === null ? null : { kind, key };
     placeOf = handle;
@@ -246,7 +252,12 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     link(): FileLink | null | undefined {
       if (restoring) return undefined;
       const linked = disk.linked;
-      return linked && place && placeOf === linked.handle ? { ...place, seen: linked.seen } : null;
+      if (!linked || !place || placeOf !== linked.handle) return null;
+      // the app is closed and opened again as a matter of course: a file that must
+      // not be written over now (an undo past a Reload has the file as last seen,
+      // and would pass for unchanged) must not be after that either
+      const seen = place.kind === "path" && disk.isStale ? "" : linked.seen;
+      return { ...place, seen };
     },
 
     async restore(link: FileLink | null): Promise<void> {
@@ -254,8 +265,8 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         const handle = link && (await followLink(link));
         // something may have been opened or saved while it was being looked for
         if (!link || !handle || disk.attached) return;
-        // a file of the folder that is gone, or a page now served by something else
-        if (link.kind === "saves") await handle.getFile();
+        // a file that is gone or cannot be read, or a page now served by something else
+        if (link.kind !== "handle") await handle.getFile();
         if (disk.attached) return;
         place = { kind: link.kind, key: link.key };
         placeOf = handle;
@@ -270,6 +281,12 @@ export function createFileSession(options: FileSessionOptions): FileSession {
 
     openedAs(name: string): void {
       proposed = name;
+    },
+
+    finish(): Promise<void> {
+      // a write that failed is worth one more try: there will not be another edit
+      if (timer !== undefined || failedOnce) return flush();
+      return queue(() => Promise.resolve());
     },
 
     queueAutosave(): void {
@@ -292,7 +309,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     async open(): Promise<void> {
       await looking;
       let text: string | null;
-      let kind: FileLink["kind"] = "handle";
+      let kind: "saves" | "handle" = "handle";
       try {
         if (DiskFile.supported()) text = await disk.pick();
         else {

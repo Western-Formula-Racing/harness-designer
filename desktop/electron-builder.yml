@@ -1,0 +1,59 @@
+# The name and the version come from build/package.json, which build.mjs writes.
+appId: ca.westernformularacing.harness-designer
+directories:
+  # nothing outside build/ is shipped, and nothing in it needs installing
+  app: build
+  buildResources: icons
+  output: release
+artifactName: harness-designer-${version}-${os}-${arch}.${ext}
+asar: true
+npmRebuild: false
+# the app does not update itself
+publish: null
+
+# What the Electron binary could otherwise be made to do from outside: run as
+# plain Node, take options for it, be debugged, or load a program other than ours.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+mac:
+  category: public.app-category.graphics-design
+  icon: icon-mac.png
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # No certificate, but signed all the same ("-" is an ad-hoc signature): Apple
+  # silicon refuses an app without a valid one and calls it damaged.
+  identity: "-"
+  # Only notarization needs it, and with an ad-hoc signature it would keep the
+  # app from loading its own frameworks.
+  hardenedRuntime: false
+  notarize: false
+dmg:
+  writeUpdateInfo: false
+
+win:
+  icon: icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  # installs for the person who runs it, without administrator rights
+  oneClick: true
+  perMachine: false
+  differentialPackage: false
+
+linux:
+  icon: icon.png
+  category: Graphics
+  executableName: harness-designer
+  target:
+    - target: AppImage
+      arch: [x64]

@@ -1,0 +1,171 @@
+name: Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    # for a tag the paths are not looked at, so every release has its installers
+    branches: ["**"]
+    tags: ["v*"]
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+
+# A minute on macOS is billed as ten and one on Windows as two: a newer push
+# stops what is still running, and nothing starts there before Linux is happy.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # npm install and not npm ci: see the comment in ci.yml
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop
+
+      # ci.yml lints this folder too, but without Electron's types
+      - run: npm run lint
+      - run: npm run typecheck
+        working-directory: desktop
+
+      - run: npm run build
+        working-directory: desktop
+      - run: xvfb-run -a npm run test:e2e
+        working-directory: desktop
+
+  macos:
+    needs: linux
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop
+
+      - run: npm run dist
+        working-directory: desktop
+      - run: npm run test:e2e
+        working-directory: desktop
+
+      # from the archive people download, not from the folder it was made of
+      - name: Check that the packaged app is signed and starts
+        working-directory: desktop
+        run: |
+          for arch in arm64 x64; do
+            ditto -x -k release/harness-designer-*-mac-$arch.zip "$RUNNER_TEMP/$arch"
+            codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/$arch/Harness Designer.app"
+          done
+          node smoke.mjs "$RUNNER_TEMP/arm64/Harness Designer.app/Contents/MacOS/Harness Designer"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: harness-designer-mac
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 7
+          # they are compressed already
+          compression-level: 0
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop
+
+      - run: npm run dist
+        working-directory: desktop
+      - run: npm run test:e2e
+        working-directory: desktop
+
+      - name: Check that the app installs and starts
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $installer = Get-Item release/harness-designer-*-win-x64.exe
+          $done = Start-Process $installer -ArgumentList "/S" -Wait -PassThru
+          if ($done.ExitCode -ne 0) { throw "The installer ended with $($done.ExitCode)" }
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Harness Designer.exe"
+          if (-not $app) { throw "The app is not where it should have been installed" }
+          node smoke.mjs $app.FullName
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: harness-designer-windows
+          path: desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: harness-designer-*
+          path: out
+          merge-multiple: true
+
+      # release.yml makes the release, on its own time and from the same tag:
+      # making it here as well would leave one of the two failing
+      - name: Add the installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for _ in $(seq 40); do
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              gh release upload "$TAG" out/* --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::There is no release for $TAG. See the Release workflow, then run this job again."
+          exit 1

@@ -1,0 +1,26 @@
+{
+  "name": "harness-designer-desktop",
+  "productName": "Harness Designer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Harness Designer as a desktop app",
+  "author": "Mohammed Abdulnabi",
+  "license": "MIT",
+  "type": "module",
+  "main": "build/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron build",
+    "typecheck": "tsc",
+    "test:e2e": "playwright test",
+    "pack": "node build.mjs && electron-builder --dir",
+    "dist": "node build.mjs && electron-builder"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

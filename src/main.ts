@@ -7,7 +7,7 @@ import { findTable, normalizeDoc, tableColumns } from "./core/doc";
 import { findNet, rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
 import type { HarnessDoc, Issue, Point, Selection } from "./core/types";
-import { detectLocale, getLocale, locales, onLocaleChange, setLocale, t } from "./i18n";
+import { addMessages, detectLocale, getLocale, locales, onLocaleChange, setLocale, t } from "./i18n";
 import { Renderer } from "./render/renderer";
 import { SchematicRenderer } from "./render/schematic";
 import { attachInteraction } from "./ui/interaction";
@@ -18,12 +18,13 @@ import { contextMenuItems, schematicMenuItems } from "./ui/contextmenu";
 import { createCommandRegistry, registerBuiltinCommands } from "./ui/commands";
 import { attachKeyboard } from "./ui/keyboard";
 import { renderTopbar } from "./ui/topbar";
-import { createDialogs } from "./ui/dialogs";
+import { createDialogs, isDialogOpen } from "./ui/dialogs";
 import { createToasts } from "./ui/toast";
 import { renderReport } from "./ui/report";
 import { renderPluginsPanel } from "./ui/pluginsPanel";
 import { createPluginHost } from "./plugins/host";
 import { builtinExporters } from "./io/exporters";
+import { DESKTOP_MESSAGES, installDesktopPickers, listenToDesktop } from "./io/desktop";
 import { LINK_KEY, parseLink } from "./io/filelink";
 import { DOC_KEY, adoptAutosaveFrom, safeGet, safeRemove, safeSet } from "./io/storage";
 import { announceDocSaved, watchOtherTabs } from "./io/tabs";
@@ -73,6 +74,13 @@ const fileInput = need<HTMLInputElement>("#fileInput");
 const csvInput = need<HTMLInputElement>("#csvInput");
 
 /* ---------------- state and services ---------------- */
+
+/** The desktop app the page is running in; missing in a browser. */
+const desktop = window.harnessDesktop;
+if (desktop) {
+  installDesktopPickers(desktop);
+  for (const [locale, messages] of Object.entries(DESKTOP_MESSAGES)) addMessages(locale, messages);
+}
 
 setLocale(detectLocale());
 document.documentElement.lang = getLocale();
@@ -124,8 +132,15 @@ const file = createFileSession({
 /** which file the drawing left in this browser belonged to, read before anything is saved over it */
 const lastLink = parseLink(safeGet(LINK_KEY));
 
+/** The drawing kept in the browser is the one on screen: false once it could not be stored. */
+let drawingKept = true;
+
 /** Keeps the link beside the drawing: see filelink.ts for why the two go together. */
 function keepLink(): void {
+  // with the storage full an older drawing is still in there: with a link as new
+  // as the file, the next start would take that drawing for the file's, and save
+  // it over the newer one
+  if (!drawingKept) return;
   const link = file.link();
   if (link === undefined) return;
   if (link) safeSet(LINK_KEY, JSON.stringify(link));
@@ -273,21 +288,27 @@ app.plugins = createPluginHost({
 let storageWarned = false;
 let saveTimer: number | undefined;
 
-store.setPersister((doc) => {
+/** Leaves the drawing in the browser, together with which file it belongs to. */
+const keepDrawing = (): void => {
+  window.clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const result = safeSet(DOC_KEY, JSON.stringify(store.doc));
+  drawingKept = result === "ok";
+  keepLink();
+  // the other tabs share the same storage, so they have to be told the
+  // latest autosave is no longer theirs
+  if (result === "ok") announceDocSaved();
+  if (result === "ok" || storageWarned) return;
+  storageWarned = true;
+  toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
+};
+
+store.setPersister(() => {
   // the file on disk, when one is linked, is where the work really lives; the
   // browser's own copy below stays as the safety net for a drawing with no file
   file.queueAutosave();
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    const result = safeSet(DOC_KEY, JSON.stringify(doc));
-    keepLink();
-    // the other tabs share the same storage, so they have to be told the
-    // latest autosave is no longer theirs
-    if (result === "ok") announceDocSaved();
-    if (result === "ok" || storageWarned) return;
-    storageWarned = true;
-    toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
-  }, 250);
+  saveTimer = window.setTimeout(keepDrawing, 250);
 });
 
 /* ---------------- event wiring ---------------- */
@@ -424,6 +445,18 @@ let toggledAt = -Infinity;
 const AFTER_TOGGLE_MS = 500;
 
 attachKeyboard(app);
+if (desktop) {
+  listenToDesktop(desktop, {
+    run: (id) => commands.run(id),
+    isDialogOpen,
+    finish: () => {
+      // the copy first, which takes no time and is safe whatever becomes of the
+      // file; the link is kept again once the file has been written
+      if (saveTimer !== undefined) keepDrawing();
+      return file.finish();
+    },
+  });
+}
 attachInteraction({
   store,
   renderer,
@@ -559,7 +592,8 @@ window.addEventListener("wheel", () => closeInlineEditor(), { passive: true });
 
 /* ---------------- multiple tabs ---------------- */
 
-watchOtherTabs(() => toast.show(t("toast.otherTab")));
+// the desktop app has one window
+if (!desktop) watchOtherTabs(() => toast.show(t("toast.otherTab")));
 
 /* ---------------- startup ---------------- */
 
@@ -630,9 +664,12 @@ function offerUpdate(registration: ServiceWorkerRegistration): void {
   });
 }
 
-// opened from file:// (the single-file copy) there is nothing to cache, and
-// service workers are not even allowed on that protocol
-if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol !== "file:") {
+/** Opened from file:// (the single-file copy) or in the desktop app, the page is on the disk already. */
+const fromSite = location.protocol !== "file:" && location.protocol !== "app:";
+
+// away from a site there is nothing to cache, and service workers are not even
+// allowed on file://
+if ("serviceWorker" in navigator && import.meta.env.PROD && fromSite) {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register(new URL("sw.js", document.baseURI).href)
@@ -644,7 +681,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol !=
 }
 
 // the web app manifest only makes sense when served from a site
-if (location.protocol === "file:") {
+if (!fromSite) {
   document.querySelector('link[rel="manifest"]')?.remove();
 }
 

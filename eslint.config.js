@@ -1,6 +1,13 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import prettier from "eslint-config-prettier";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+// The desktop app has its own dependencies, which most checkouts do not have.
+// Without Electron's types every call to it would be reported as unsafe, so
+// there the rules that need types wait for the desktop workflow, which has them.
+const desktopInstalled = existsSync(join(import.meta.dirname, "desktop", "node_modules", "electron"));
 
 /**
  * Type checking is already strict in `tsconfig.json`, so what matters here are
@@ -12,7 +19,17 @@ import prettier from "eslint-config-prettier";
  */
 export default tseslint.config(
   {
-    ignores: ["dist/", "dist-standalone/", "node_modules/", "coverage/", "public/plugins/"],
+    ignores: [
+      "dist/",
+      "dist-standalone/",
+      "**/node_modules/",
+      "coverage/",
+      "public/plugins/",
+      "desktop/build/",
+      "desktop/release/",
+      "desktop/test-results/",
+      "desktop/playwright-report/",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
@@ -68,10 +85,11 @@ export default tseslint.config(
   },
   {
     // So does what starts the app, and it talks to whoever started it.
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "desktop/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: { parserOptions: { projectService: false, project: false } },
     rules: { ...tseslint.configs.disableTypeChecked.rules, "no-undef": "off", "no-console": "off" },
   },
+  ...(desktopInstalled ? [] : [{ files: ["desktop/**/*.ts"], ...tseslint.configs.disableTypeChecked }]),
   prettier,
 );

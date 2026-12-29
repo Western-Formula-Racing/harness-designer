@@ -1,5 +1,9 @@
 dist/
 dist-standalone/
+desktop/build/
+desktop/release/
+desktop/test-results/
+desktop/playwright-report/
 node_modules/
 coverage/
 package-lock.json

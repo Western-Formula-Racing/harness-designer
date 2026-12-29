@@ -9,6 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:standalone": "vite build --config vite.standalone.config.ts",
+    "desktop": "cd desktop && npm install --no-save --no-audit --no-fund && npm start",
+    "desktop:dist": "cd desktop && npm install --no-save --no-audit --no-fund && npm run dist",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

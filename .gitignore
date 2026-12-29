@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-standalone/
+desktop/build/
+desktop/release/
+desktop/test-results/
+desktop/playwright-report/
 .vite/
 coverage/
 *.local
