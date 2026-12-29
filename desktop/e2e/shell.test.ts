@@ -22,7 +22,17 @@ test("starts clean, at its own address, with the bridge and without Node", async
     secure: true,
     node: ["undefined", "undefined"],
     platform: process.platform,
-    bridge: ["known", "onClosing", "onCommand", "openDialog", "platform", "read", "saveDialog", "write"],
+    bridge: [
+      "known",
+      "onClosing",
+      "onCommand",
+      "openDialog",
+      "platform",
+      "read",
+      "saveDialog",
+      "stat",
+      "write",
+    ],
   };
   expect(await seen()).toEqual(expected);
   // again, for whatever was said before the test was listening

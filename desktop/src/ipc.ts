@@ -81,6 +81,7 @@ export function handlePage(window: BrowserWindow, files: Files): void {
   handle("desktop:open", async () => picked(await askOpen(window)));
   handle("desktop:save", async (name) => picked(await askSave(window, text(name))));
   handle("desktop:known", async (path) => files.known(text(path)));
+  handle("desktop:stat", async (path) => files.stat(text(path)));
   handle("desktop:read", async (path) => files.read(text(path)));
   handle("desktop:write", async (path, body) => files.write(text(path), text(body)));
 }

@@ -22,10 +22,13 @@ export interface WritableLike {
   close(): Promise<void>;
 }
 
+/** What is used of a file. */
+export type FileLike = Pick<File, "name" | "lastModified" | "size" | "text">;
+
 /** The part of `FileSystemFileHandle` this module relies on. */
 export interface FileHandleLike {
   readonly name: string;
-  getFile(): Promise<File>;
+  getFile(): Promise<FileLike>;
   createWritable(): Promise<WritableLike>;
   queryPermission?(descriptor: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   requestPermission?(descriptor: { mode: "read" | "readwrite" }): Promise<PermissionState>;
@@ -44,7 +47,9 @@ const WATCH_MS = 2000;
 /** The user closed the picker: not an error, and nothing worth telling them. */
 const isCancel = (err: unknown): boolean => err instanceof DOMException && err.name === "AbortError";
 
-const stampOf = (file: File): string => `${file.lastModified}:${file.size}`;
+const isGone = (err: unknown): boolean => err instanceof DOMException && err.name === "NotFoundError";
+
+const stampOf = (file: FileLike): string => `${file.lastModified}:${file.size}`;
 
 /**
  * The cases a person can be told about in their own language: the caller turns
@@ -73,6 +78,9 @@ export class DiskFile {
   private seenBefore = "";
   private changed = false;
   private canWrite = false;
+  /** why the file could not be looked at the last time, if it could not */
+  private trouble: Error | null = null;
+  private looking = false;
   private timer: number | undefined;
   private listeners = new Set<() => void>();
   private exclusive: Exclusive = (job) => job();
@@ -102,6 +110,13 @@ export class DiskFile {
   get isStale(): boolean {
     return this.changed;
   }
+  /**
+   * The file is there but could not be read the last time: held by another
+   * program, or no text. Nobody knows what is in it. One that is gone is not this.
+   */
+  get isUnreadable(): boolean {
+    return this.trouble !== null && !isGone(this.trouble);
+  }
   /** Edits can be written to the file as they are made. */
   get canAutosave(): boolean {
     return this.handle !== null && this.canWrite && !this.changed;
@@ -117,8 +132,8 @@ export class DiskFile {
 
   /* ---------------- attaching ---------------- */
 
-  /** Shows the open dialog. Resolves to the file's text, or null if it was dismissed. */
-  async pick(): Promise<string | null> {
+  /** Shows the open dialog. Resolves to the file's text, or null if it was dismissed. See `attach`. */
+  async pick(beforeSwitch?: () => Promise<void>): Promise<string | null> {
     const w = window as unknown as PickerWindow;
     if (!w.showOpenFilePicker) return null;
     let handles: FileHandleLike[];
@@ -129,7 +144,7 @@ export class DiskFile {
       throw err;
     }
     const handle = handles[0];
-    return handle ? this.attach(handle) : null;
+    return handle ? this.attach(handle, beforeSwitch) : null;
   }
 
   /**
@@ -151,10 +166,25 @@ export class DiskFile {
     return true;
   }
 
-  /** Attaches a handle and returns what the file holds. */
-  async attach(handle: FileHandleLike): Promise<string> {
-    this.useHandle(handle, await this.askToWrite(handle));
-    return this.readText();
+  /**
+   * Attaches a handle and returns what the file holds.
+   *
+   * It is read first, and takes the place of the file before it only once it has
+   * been: reading can take seconds, or fail, and all that time the drawing on
+   * screen is still the other file's. `beforeSwitch` is the last chance to write it.
+   */
+  async attach(handle: FileHandleLike, beforeSwitch?: () => Promise<void>): Promise<string> {
+    const writable = await this.askToWrite(handle);
+    const file = await handle.getFile();
+    const text = await file.text();
+    await beforeSwitch?.();
+    // on its turn: a write to the other file may still be going on
+    return this.exclusive(() => {
+      this.useHandle(handle, writable);
+      this.stamp = stampOf(file);
+      this.fileText = text;
+      return Promise.resolve(text);
+    });
   }
 
   /**
@@ -197,6 +227,7 @@ export class DiskFile {
     this.handle = handle;
     this.canWrite = writable;
     this.changed = false;
+    this.trouble = null;
     this.stamp = "";
     this.fileText = "";
     this.docText = "";
@@ -282,6 +313,9 @@ export class DiskFile {
       if (!this.canWrite) return "skipped";
       if (text === this.docText) return "skipped";
       if (await this.checkNow()) return "stale";
+      // it may hold somebody's work, or have been moved or renamed: writing it
+      // unseen is for the person to ask for
+      if (this.trouble !== null) throw this.trouble;
     }
     if (!(await this.askToWrite(handle))) {
       this.canWrite = false;
@@ -331,21 +365,26 @@ export class DiskFile {
   private async checkNow(): Promise<boolean> {
     const handle = this.handle;
     if (!handle) return false;
-    let file: File;
+    let file: FileLike;
     try {
       file = await handle.getFile();
-    } catch {
-      return this.changed; // moved, deleted or locked: not something to guess about
+    } catch (err) {
+      return this.notSeen(handle, err); // moved, deleted or locked: not something to guess about
     }
     if (handle !== this.handle) return false;
     const stamp = stampOf(file);
-    if (stamp === this.stamp) return this.changed;
+    if (stamp === this.stamp) {
+      this.trouble = null;
+      return this.changed;
+    }
     let text: string;
     try {
       text = await file.text();
-    } catch {
-      return this.changed;
+    } catch (err) {
+      return this.notSeen(handle, err);
     }
+    if (handle !== this.handle) return false;
+    this.trouble = null;
     if (this.seenBefore ? fingerprint(text) === this.seenBefore : text === this.fileText) {
       this.stamp = stamp;
       this.fileText = text;
@@ -359,13 +398,24 @@ export class DiskFile {
     return true;
   }
 
+  private notSeen(handle: FileHandleLike, err: unknown): boolean {
+    if (handle !== this.handle) return false;
+    this.trouble = err instanceof Error ? err : new Error(String(err));
+    return this.changed;
+  }
+
   private onFocus = (): void => {
     void this.check();
   };
 
   private startWatching(): void {
     window.clearInterval(this.timer);
-    this.timer = window.setInterval(() => void this.check(), WATCH_MS);
+    this.timer = window.setInterval(() => {
+      // on a slow drive the looks would pile up, and a Save would wait behind them all
+      if (this.looking) return;
+      this.looking = true;
+      void this.check().finally(() => (this.looking = false));
+    }, WATCH_MS);
     window.removeEventListener("focus", this.onFocus);
     window.addEventListener("focus", this.onFocus);
   }

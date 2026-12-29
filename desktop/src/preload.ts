@@ -29,6 +29,7 @@ const bridge: DesktopBridge = {
   openDialog: () => ask("desktop:open"),
   saveDialog: (suggestedName) => ask("desktop:save", suggestedName),
   known: (path) => ask("desktop:known", path),
+  stat: (path) => ask("desktop:stat", path),
   read: (path) => ask("desktop:read", path),
   write: (path, text) => ask("desktop:write", path, text),
   onCommand(listener) {

@@ -14,6 +14,7 @@ export interface Files {
   /** Allow a path the person has just picked. */
   grant(path: string): Promise<DesktopFile>;
   known(path: string): Promise<DesktopFile | null>;
+  stat(path: string): Promise<{ modified: number; size: number }>;
   read(path: string): Promise<{ text: string; modified: number }>;
   write(path: string, text: string): Promise<{ modified: number }>;
 }
@@ -32,7 +33,8 @@ export interface FilesOptions {
 }
 
 const MAX_BYTES = 64 * 1024 * 1024;
-const MAX_GRANTS = 50;
+/** The page goes back only to its last file: the fewer it may touch without a question, the better. */
+const MAX_GRANTS = 10;
 /** Pauses between attempts, in milliseconds: about a second and a half in all. */
 const RETRY_AFTER = [20, 50, 100, 200, 400, 800];
 /** What Windows answers while a sync client or an antivirus holds a file. */
@@ -262,6 +264,8 @@ export function createFiles(options: FilesOptions): Files {
   async function mustBeGranted(path: string): Promise<string> {
     const found = await granted(path);
     if (found === null) throw new Refusal("This file has not been picked yet: open it first");
+    // a link called .json may lead to a file that is no drawing
+    checked(await behindLinks(found));
     return found;
   }
 
@@ -294,6 +298,16 @@ export function createFiles(options: FilesOptions): Files {
         return found !== null && (await fs.stat(found)).isFile() ? describe(found) : null;
       } catch {
         return null;
+      }
+    },
+
+    async stat(path) {
+      const file = await mustBeGranted(checked(path));
+      try {
+        const info = await fs.stat(file);
+        return { modified: info.mtimeMs, size: info.size };
+      } catch (err) {
+        throw plainly(err, "read");
       }
     },
 

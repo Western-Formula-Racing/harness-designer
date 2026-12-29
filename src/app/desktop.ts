@@ -25,6 +25,8 @@ export interface DesktopBridge {
   saveDialog(suggestedName: string): Promise<DesktopFile | null>;
   /** The file, if it was picked before and is still there; null otherwise. */
   known(path: string): Promise<DesktopFile | null>;
+  /** What tells whether the file has changed, without reading it: on a network drive that can be slow. */
+  stat(path: string): Promise<{ modified: number; size: number }>;
   /** Rejects for a file that was not picked, or cannot be read. `modified` is in milliseconds. */
   read(path: string): Promise<{ text: string; modified: number }>;
   /** Writes the whole file, all or nothing. Rejects for a file that was not picked, or cannot be written. */

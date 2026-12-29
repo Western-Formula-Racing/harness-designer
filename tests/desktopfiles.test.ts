@@ -277,6 +277,17 @@ describe("links", () => {
     expect((await files.read(drawing)).text).toBe("new");
   });
 
+  it("refuses a link called .json that leads to something else", async (context) => {
+    const other = join(dir, "work", "settings.cfg");
+    await writeFile(other, "mine");
+    if (!(await linked(other, drawing))) return context.skip();
+    const files = open();
+    await files.grant(drawing);
+    await expect(files.read(drawing)).rejects.toThrow();
+    await expect(files.write(drawing, "theirs")).rejects.toThrow();
+    expect(await readFile(other, "utf8")).toBe("mine");
+  });
+
   it("follows a relative link from the folder it is really in", async (context) => {
     // work/away -> elsewhere/deep, and in there drawing.json -> ../real.json
     await mkdir(join(dir, "elsewhere", "deep"), { recursive: true });
@@ -386,7 +397,7 @@ describe("remembering", () => {
   });
 
   it("loses none of the files picked at the same time", async () => {
-    const paths = Array.from({ length: 20 }, (_, i) => join(dir, "work", `${i}.json`));
+    const paths = Array.from({ length: 8 }, (_, i) => join(dir, "work", `${i}.json`));
     await Promise.all(paths.map((path) => writeFile(path, "{}")));
     const files = open();
     await Promise.all(paths.map((path) => files.grant(path)));
@@ -395,8 +406,8 @@ describe("remembering", () => {
     expect(await readdir(join(dir, "settings"))).toEqual(["grants.json"]);
   });
 
-  it("remembers the latest 50, and forgets none before the app is closed", async () => {
-    const paths = Array.from({ length: 52 }, (_, i) => join(dir, "work", `${i}.json`));
+  it("remembers the latest 10, and forgets none before the app is closed", async () => {
+    const paths = Array.from({ length: 12 }, (_, i) => join(dir, "work", `${i}.json`));
     await Promise.all(paths.map((path) => writeFile(path, "{}")));
     const files = open();
     for (const path of paths) await files.grant(path);

@@ -164,6 +164,27 @@ describe("saving where the browser cannot write files", () => {
     expect(await onDisk()).toBe("theirs");
   });
 
+  it("keeps a file on hold when the page is loaded again after an undo past Reload", async () => {
+    const first = page();
+    await first.session.restore(null);
+    first.retitle("mine");
+    await first.session.save();
+    await writeFile(join(dir, "Front.json"), JSON.stringify({ meta: { title: "theirs" } }));
+    await first.session.reload();
+    expect(first.store.doc.meta.title).toBe("theirs");
+    first.store.undo();
+    first.session.queueAutosave();
+    expect(first.session.stale).toBe(true);
+
+    const again = page();
+    again.store.load(JSON.parse(JSON.stringify(first.store.doc)));
+    await again.session.restore(first.session.link() ?? null);
+    expect(again.session.stale).toBe(true);
+    again.retitle("mine, edited");
+    await autosaved();
+    expect(await onDisk()).toBe("theirs");
+  });
+
   it("starts with no file when the one it had is gone, and asks before taking a name in use", async () => {
     const p = page();
     await p.session.restore({ kind: "saves", key: "Gone.json", seen: "" });

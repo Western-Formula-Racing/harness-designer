@@ -44,6 +44,11 @@ function computer(files: Record<string, string> = {}) {
       return picked();
     },
     known: (path) => Promise.resolve(disk.has(path) ? file(path) : null),
+    stat: (path) => {
+      const found = disk.get(path);
+      if (state.fail || !found) return refuse("desktop:stat", state.fail || "gone");
+      return Promise.resolve({ modified: found.modified, size: new TextEncoder().encode(found.text).length });
+    },
     read: (path) => {
       const found = disk.get(path);
       if (state.fail || !found) return refuse("desktop:read", state.fail || "gone");

@@ -586,10 +586,14 @@ export const en = {
   "toast.saveFailed": "Could not save to the file: {error}",
   "toast.undoReload":
     "Undo brought back the drawing from before Reload. Autosave is paused so it does not replace the file: Reload to take the file again, or Save to overwrite it.",
+  "toast.fileGone":
+    "{name} was not found, so changes are no longer saved to it. Open it again, or Save to choose a file.",
   "toast.autosaveFailed": "Could not write to the file. Use Save to try again.",
   "dialog.overwrite.title": "Overwrite the file?",
   "dialog.overwrite.body":
     "{name} was changed outside this window since it was last read. Saving replaces those changes with what is on screen.",
+  "dialog.overwrite.unread":
+    "{name} cannot be read right now, and may hold changes you have not seen. Saving replaces them with what is on screen.",
   "dialog.overwrite.confirm": "Overwrite",
   "cmd.saveAs": "Save as…",
   "cmd.reload": "Reload file from disk",

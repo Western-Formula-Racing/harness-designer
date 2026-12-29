@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Desktop app.** The program in a window of its own, for Mac and Windows: see the README. It saves to any folder and goes
+  back to the last file.
 - **Start by double-click.** `start-mac.command` on a Mac and `start-windows.bat` on Windows install what is missing, start the app and
   open the browser.
 - **Project config.** File → Save project config writes the nets, wire defaults, cables and modules of a drawing to a file
@@ -82,6 +84,14 @@ All notable changes to this project are documented here. The format follows
 - The branch of a splice may be `0 mm` long: a splice sits in the bundle, and cut lengths end where it joins.
 - Print fits a tall drawing on one page as it did a wide one, and long connector names are no longer cut off at the
   edge of a print or an export.
+
+### Fixed
+
+- **Drawings and their files.** A file that fails to open, or is still being read, is no longer written over by the drawing on
+  screen. Neither is one that another program is holding, nor, after the page is loaded again, one put on hold by an undo
+  past Reload, or one paired with an older drawing because the browser's storage was full. A renamed file is not made again
+  under its old name. An edit made right before Open, or before a Save as that is called off, reaches its file, and a
+  write that failed is tried again.
 
 ## [1.4.0]
 

@@ -32,8 +32,16 @@ export const desktopHandle = (bridge: DesktopBridge, file: DesktopFile): Desktop
   name: file.name,
   path: file.path,
   async getFile() {
-    const { text, modified } = await plainly(bridge.read(file.path));
-    return new File([text], file.name, { lastModified: Math.round(modified) });
+    try {
+      const { modified, size } = await plainly(bridge.stat(file.path));
+      // read only when asked for: the file is looked at every two seconds, and is mostly the same
+      const text = async (): Promise<string> => (await plainly(bridge.read(file.path))).text;
+      return { name: file.name, lastModified: modified, size, text };
+    } catch (err) {
+      // what a browser says of a file that is no longer there
+      if (!(await bridge.known(file.path))) throw new DOMException("the file is gone", "NotFoundError");
+      throw err;
+    }
   },
   createWritable() {
     let text = "";

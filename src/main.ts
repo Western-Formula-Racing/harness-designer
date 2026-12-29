@@ -115,7 +115,8 @@ const file = createFileSession({
   dialogs,
   t,
   openWithoutLink: () => fileInput.click(),
-  linkChanged: () => keepLink(),
+  // with the drawing still waiting to be kept, the one in there is another
+  linkChanged: () => (saveTimer === undefined ? keepLink() : keepDrawing()),
   pickSave: async (names) => {
     const choice = await pickFrom(app, {
       title: t("saves.open"),

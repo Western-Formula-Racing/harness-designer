@@ -594,10 +594,14 @@ export const it = {
   "toast.saveFailed": "Impossibile salvare sul file: {error}",
   "toast.undoReload":
     "Annulla ha riportato il disegno di prima di Ricarica. Il salvataggio automatico è in pausa per non sostituire il file: Ricarica per riprendere il file, oppure Salva per sovrascriverlo.",
+  "toast.fileGone":
+    "{name} non è stato trovato: le modifiche non vengono più salvate lì. Aprilo di nuovo, o Salva per scegliere un file.",
   "toast.autosaveFailed": "Impossibile scrivere sul file. Usa Salva per riprovare.",
   "dialog.overwrite.title": "Sovrascrivere il file?",
   "dialog.overwrite.body":
     "{name} è stato modificato fuori da questa finestra dopo l'ultima lettura. Salvando, quelle modifiche vengono sostituite con ciò che è sullo schermo.",
+  "dialog.overwrite.unread":
+    "In questo momento {name} non si può leggere, e potrebbe contenere modifiche che non hai visto. Salvando, vengono sostituite con ciò che è sullo schermo.",
   "dialog.overwrite.confirm": "Sovrascrivi",
   "cmd.saveAs": "Salva con nome…",
   "cmd.reload": "Ricarica il file dal disco",

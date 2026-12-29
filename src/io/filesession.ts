@@ -29,6 +29,8 @@ import { createWriteQueue } from "./writequeue";
 
 /** Quiet time after the last edit before it is written. */
 const AUTOSAVE_MS = 700;
+/** How long after a write that failed it is tried again: a file held by a sync client is soon let go. */
+const RETRY_MS = 5000;
 
 export interface FileSessionOptions {
   store: Store;
@@ -104,7 +106,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   const flush = (): Promise<void> => {
     window.clearTimeout(timer);
     timer = undefined;
+    const handle = disk.linked?.handle;
     return queue(async () => {
+      // another file has been opened meanwhile, and what is on screen may be neither's
+      if (disk.linked?.handle !== handle) return;
       if (!disk.canAutosave) return;
       if (guard.wouldRevert(store.historyPosition)) {
         holdForUndo();
@@ -120,8 +125,15 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         console.error("[harness] autosave to file failed", err);
         if (!failedOnce) toast.error(t("toast.autosaveFailed"));
         failedOnce = true;
+        if (disk.linked?.handle === handle && timer === undefined)
+          timer = window.setTimeout(() => void flush(), RETRY_MS);
       }
     });
+  };
+
+  /** Writes what is waiting to be written, before the drawing on screen becomes another. */
+  const settle = async (): Promise<void> => {
+    if (timer !== undefined) await flush();
   };
 
   /**
@@ -224,6 +236,11 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     toast.show(t("toast.savedFile", { name: `saves/${base()}` }));
   };
 
+  /** The app's own copy is on screen and looks the same as ever: nobody would notice by themselves. */
+  const tellGone = (path: string): void => {
+    toast.show(t("toast.fileGone", { name: path.split(/[\\/]/).pop() ?? path }), { duration: 0 });
+  };
+
   const session: FileSession = {
     get attached() {
       return disk.attached;
@@ -253,16 +270,17 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       if (restoring) return undefined;
       const linked = disk.linked;
       if (!linked || !place || placeOf !== linked.handle) return null;
-      // the app is closed and opened again as a matter of course: a file that must
-      // not be written over now (an undo past a Reload has the file as last seen,
-      // and would pass for unchanged) must not be after that either
-      const seen = place.kind === "path" && disk.isStale ? "" : linked.seen;
+      // a file that must not be written over now must not be after the page has been
+      // loaded again either: an undo past a Reload has the file as last seen, and
+      // would pass for unchanged
+      const seen = disk.isStale ? "" : linked.seen;
       return { ...place, seen };
     },
 
     async restore(link: FileLink | null): Promise<void> {
       try {
         const handle = link && (await followLink(link));
+        if (link?.kind === "path" && !handle) tellGone(link.key);
         // something may have been opened or saved while it was being looked for
         if (!link || !handle || disk.attached) return;
         // a file that is gone or cannot be read, or a page now served by something else
@@ -311,7 +329,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       let text: string | null;
       let kind: "saves" | "handle" = "handle";
       try {
-        if (DiskFile.supported()) text = await disk.pick();
+        if (DiskFile.supported()) text = await disk.pick(settle);
         else {
           const names = (saves && options.pickSave && (await listSaves())) || [];
           const picked = names.length ? await options.pickSave?.(names) : "elsewhere";
@@ -323,7 +341,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
             return;
           }
           kind = "saves";
-          text = await disk.attach(saveHandle(picked.name));
+          text = await disk.attach(saveHandle(picked.name), settle);
         }
       } catch (err) {
         await complain(t("topbar.open"), err);
@@ -348,10 +366,17 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         if (disk.attached) {
           // after a reload the browser wants to be asked again, before the file can even be looked at
           await disk.unlock();
-          if (disk.isStale || guard.wouldRevert(store.historyPosition) || (await disk.check())) {
+          if (
+            disk.isStale ||
+            guard.wouldRevert(store.historyPosition) ||
+            (await disk.check()) ||
+            disk.isUnreadable
+          ) {
             const ok = await dialogs.confirm({
               title: t("dialog.overwrite.title"),
-              body: t("dialog.overwrite.body", { name: base() }),
+              body: t(disk.isUnreadable ? "dialog.overwrite.unread" : "dialog.overwrite.body", {
+                name: base(),
+              }),
               confirmLabel: t("dialog.overwrite.confirm"),
               cancelLabel: t("dialog.cancel"),
               danger: true,
@@ -373,6 +398,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     },
 
     async saveAs(): Promise<void> {
+      const waiting = timer !== undefined;
       window.clearTimeout(timer);
       timer = undefined;
       try {
@@ -396,6 +422,9 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         }
       } catch (err) {
         reportSaveFailure(err);
+      } finally {
+        // called off, the edits that were waiting still belong in the file from before
+        if (waiting && timer === undefined) session.queueAutosave();
       }
     },
 
