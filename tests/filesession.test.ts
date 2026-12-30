@@ -676,9 +676,11 @@ describe("Open, after the page is loaded again", () => {
     const found = deferred<FileHandleLike | null>();
     vi.mocked(followLink).mockReturnValueOnce(found.promise);
     const restoring = s.session.restore(first.session.link() ?? null, first.session.safe());
+    expect(s.session.safe()).toBeUndefined();
     s.edit("quick");
     found.resolve(s.file.handle);
     await restoring;
+    expect(s.session.safe()).toBeDefined();
     expect(await asked(s)).toBe(1);
   });
 });

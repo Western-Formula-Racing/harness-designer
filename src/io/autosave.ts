@@ -34,8 +34,8 @@ export interface AutosaveOptions {
   doc(): HarnessDoc;
   /** the file of the drawing, null for none, undefined while that is not known yet */
   link(): FileLink | null | undefined;
-  /** the fingerprint of the drawing as it last was in a file, or as it began */
-  safe(): string;
+  /** the fingerprint of the drawing as it last was in a file, or as it began, undefined while that is not known yet */
+  safe(): string | undefined;
   /** a drawing other than the one that was there has been written */
   onSaved(): void;
   onFailed(result: Exclude<SaveResult, "ok">): void;
@@ -83,7 +83,8 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     if (link === null || (link && storage.set(LINK_KEY, JSON.stringify(link)) !== "ok")) {
       storage.remove(LINK_KEY);
     }
-    if (storage.set(SAFE_KEY, options.safe()) !== "ok") storage.remove(SAFE_KEY);
+    const safe = options.safe();
+    if (safe !== undefined && storage.set(SAFE_KEY, safe) !== "ok") storage.remove(SAFE_KEY);
     if (!known) options.onSaved();
   };
 

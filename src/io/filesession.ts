@@ -49,7 +49,7 @@ export interface FileSession extends FileApi {
   /** which file the drawing belongs to, to be kept beside it; undefined while that is not known yet */
   link(): FileLink | null | undefined;
   /** the fingerprint of the drawing that Open may replace without a question, to be kept beside it */
-  safe(): string;
+  safe(): string | undefined;
   /** takes back the file of the drawing on screen, when the page has been loaded again, with what `safe` gave */
   restore(link: FileLink | null, safe?: string): Promise<void>;
   /** the name of a file that was opened without a link, for the first Save to propose */
@@ -290,7 +290,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       return { ...place, seen: disk.isStale ? "" : linked.seen };
     },
 
-    safe: () => fingerprint(safeText),
+    safe: () => (restoring ? undefined : fingerprint(safeText)),
 
     async restore(link: FileLink | null, safe = ""): Promise<void> {
       // as the page left it: an edit made while the file is looked for is in no file
@@ -410,6 +410,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         if (!DiskFile.supported()) {
           saveDocToFile(store.doc);
           safeText = serializeDoc(store.doc);
+          options.linkChanged?.();
           toast.show(t("toast.saved"));
           return;
         }

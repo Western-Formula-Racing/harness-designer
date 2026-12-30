@@ -27,7 +27,7 @@ function sharedStorage() {
 }
 
 function tab(storage: ReturnType<typeof sharedStorage>, title: string, link: FileLink | null | undefined) {
-  const state = { title, link, safe: "2:b" };
+  const state = { title, link, safe: "2:b" as string | undefined };
   const onSaved = vi.fn();
   const onFailed = vi.fn();
   const autosave = createAutosave({
@@ -88,6 +88,15 @@ describe("the drawing and its link in the browser", () => {
     a.state.link = linkTo("B.json");
     a.autosave.save();
     expect([storage.title(), storage.link()]).toEqual(["two", null]);
+  });
+
+  it("keep the word of what is safe while the file is still being found", () => {
+    const storage = sharedStorage();
+    const a = tab(storage, "one", undefined);
+    a.autosave.save();
+    a.state.safe = undefined;
+    a.autosave.save();
+    expect(storage.get(SAFE_KEY)).toBe("2:b");
   });
 
   it("leave no word of what is safe when that finds no room", () => {
