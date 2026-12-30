@@ -244,7 +244,9 @@ with whatever names and colours you give it.
   it out. The highlight is never exported or printed.
 - **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
   net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
-- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
+- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number. Right-click a pin that
+  has a wire → **Add double crimp…** and pick where the second one goes: the row is made for you, on the same net, and the
+  first wire stays as it is.
 - **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. A colour
   you changed by hand stays with its pin, unless the pin loses a second wire. If a wire
   would be lost for good, or a pin has one that goes somewhere else, nothing changes and the message names the pins.

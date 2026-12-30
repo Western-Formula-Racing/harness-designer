@@ -246,6 +246,7 @@ export const en = {
   "props.table.insertBelow": "Insert row below",
   "props.table.deleteRow": "Delete row",
   "menu.clearRow": "Clear row",
+  "menu.doubleCrimp": "Add double crimp…",
   "props.table.moveUp": "Move up",
   "props.table.moveDown": "Move down",
   "props.table.deleteColumn": "Delete column {n}",

@@ -33,6 +33,7 @@ import type { MenuItem } from "../menu";
 import { netMenuItems } from "../nets";
 import { editOnSheet } from "../sheet-edit";
 import { collapseItem, deleteConnectorFlow, mateItems } from "./connector";
+import { doubleCrimpItems } from "./doublecrimp";
 import { editDoc, removeEntity } from "./edit";
 import type { AppContext } from "@/app/context";
 
@@ -121,6 +122,7 @@ export function tableItems(
         disabled: !written,
         run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
       });
+      items.push(...doubleCrimpItems(app, id, row));
     }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving

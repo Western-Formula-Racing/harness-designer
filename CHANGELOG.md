@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Add double crimp.** Right-click a pin that has a wire, on the sheet or in the table view, and pick where a second wire
+  goes. It gets a row of its own on the same pin and net, and the first wire is left as it is.
 - **Drag a wire to another pin.** In the sheet, the schematic and the table view, a row of a connector or a pin of its
   picture can be dragged onto another pin. On an empty pin nothing else moves; on one in use the wires make room, up to the first empty pin. Everything in the row goes along, and the other ends
   and a mated connector follow. Tables are now moved by their title, and schematic boxes by their name.

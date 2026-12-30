@@ -319,7 +319,7 @@ function occupant(f: Found | null, other: End): string | null {
  * One that a row does answer is the other wire of a cavity with two, and leaves
  * the free row free.
  */
-function pointedAt(tables: readonly CavityTable[], end: End, besides: End): string | null {
+export function pointedAt(tables: readonly CavityTable[], end: End, besides: End): string | null {
   if (!end.cavity) return null;
   const answered = new Set(
     tables
