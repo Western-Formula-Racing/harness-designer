@@ -146,8 +146,8 @@ Double-click the **To** cell and pick the connector, then the pin.
 - Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.
 - A wire that goes to a splice shows the pins on the other side of it: **To** `S1 → ECU`, **PIN** `18`. What is in grey is worked
   out and follows the wiring.
-- To start a pin again, right-click its row and pick **Clear row**. Its wire goes at both ends, and everything in the
-  row but the pin number.
+- To start a pin again, right-click its row and pick **Clear pin**. Its wire goes at both ends, and everything in the
+  row but the pin number. With two wires in the pin it reads **Clear wire to …**, and only that wire goes.
 - Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.
 
 Written either way, both understood:
@@ -176,6 +176,8 @@ the maker uses.
 - Changing the type keeps the pins both connectors have. If a pin in use would go, you are asked first. If the new
   connector has other names for all of them, such as `RED` and `BLK` for 1 and 2, you are offered to rename them,
   wires included, by wire colour for the Powerpole and in order for the rest: check the list before you accept.
+- A connector with a type always has all of its pins, used or not: rows cannot be added, deleted or renumbered, and a CSV
+  that names other pins is not imported. Wires still move from pin to pin. For a connector of your own, choose no type.
 - Opening the picture moves aside a table it would cover, and closing it puts that table back.
 - **Check** reports pins the connector does not have and mated halves that do not plug together, such as a key A into
   a key B.
@@ -244,7 +246,11 @@ with whatever names and colours you give it.
   it out. The highlight is never exported or printed.
 - **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
   net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
-- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
+- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number. Right-click a pin that
+  has a wire → **Add double crimp…** and pick where the second one goes: the row is made for you, on the same net, and the
+  first wire stays as it is.
+  **Remove wire to …**, in the same menu, takes out the wire it names and its row, and leaves the other. On a pin of the
+  connector picture the menu lists both wires.
 - **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. A colour
   you changed by hand stays with its pin, unless the pin loses a second wire. If a wire
   would be lost for good, or a pin has one that goes somewhere else, nothing changes and the message names the pins.
@@ -296,8 +302,9 @@ A module is a box the harness plugs into: an ECU, a display, an inverter. It say
 - The file is read in the browser and sent nowhere.
 
 **Net types** are `PWR_24V`, `PWR_5V`, `PWR_SW`, `GROUND`, `SIGNAL`, `5V_SIGNAL` and `SAFETY_LOOP`. Every net has one: it
-comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is set on the net's card in **Nets** otherwise. A
-net with no type is not checked by type, and both the module and **Check** say so. `SIGNAL` and `5V_SIGNAL` are not
+comes from the name where the name says it (`APPS_GND`, `HORN_24V_SW`), and is picked otherwise, when the net is made or
+later on its card in **Nets**. A net with no type is not checked by type, and both the module and **Check** say so:
+**Check** lists every such net, used or not, and a click opens it in **Nets**. `SIGNAL` and `5V_SIGNAL` are not
 the same: a net of one on a pin for the other is an error, either way round. CAN nets are `SIGNAL` too, so a CAN pin takes the net itself, `CAN_H` or `CAN_L`.
 
 - **A yellow mark on the connector** means a pin is on another net or type than the module needs, or is not wired. Click it to see

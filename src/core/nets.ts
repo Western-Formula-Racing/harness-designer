@@ -77,6 +77,14 @@ export const netType = (net: Net): NetType | undefined => net.type ?? typeFromNa
 /** The nets whose type neither anybody nor their name has said. */
 export const netsWithoutType = (doc: HarnessDoc): Net[] => (doc.nets ?? []).filter((net) => !netType(net));
 
+/** Gives a net a type, or with none leaves it to what its name says. */
+export function setNetType(doc: HarnessDoc, name: string, type: NetType | undefined): void {
+  const net = findNet(doc, name);
+  if (!net) return;
+  if (type) net.type = type;
+  else delete net.type;
+}
+
 /** A colour cell that says something other than the colour of its net. */
 export function isOverride(net: Net | undefined, color: string): boolean {
   if (!net?.color || isBlankCell(color.trim())) return false;

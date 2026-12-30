@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Add double crimp.** Right-click a pin that has a wire, on the sheet or in the table view, and pick where a second wire
+  goes. It gets a row of its own on the same pin and net, and the first wire is left as it is.
+- **Check lists every net with no type**, with or without modules, one warning each. A type can be picked as the net is
+  made, and _Make them all SIGNAL_ now names the nets and asks first.
 - **Drag a wire to another pin.** In the sheet, the schematic and the table view, a row of a connector or a pin of its
   picture can be dragged onto another pin. On an empty pin nothing else moves; on one in use the wires make room, up to the first empty pin. Everything in the row goes along, and the other ends
   and a mated connector follow. Tables are now moved by their title, and schematic boxes by their name.
@@ -53,7 +57,9 @@ All notable changes to this project are documented here. The format follows
 - **Save keeps to one file.** The file a drawing belongs to is remembered when the page is loaded again, and Safari and
   Firefox save in place too, in the `saves` folder, when the app is run from the project.
 - **Splices say where the wire ends up**: To and PIN read `S1 → ECU` and `18`, and so does the connector picture.
-- **Clear row**, in the right-click menu of a pin table, empties a row and takes its wire out at both ends. Deleting a splice
+- **Remove wire to …** and **Clear wire to …**, in the right-click menu of a pin with two wires, take out the wire they name
+  and leave the other. On a pin of the connector picture both wires are listed.
+- **Clear pin**, in the right-click menu of a pin table, empties a row and takes its wire out at both ends. Deleting a splice
   takes its wires out of the tables too.
 - **Pick where a wire goes.** The To and PIN cells open a list: the connectors this one is joined to, then their pins,
   with the free ones on the same net first. Both ends of the wire are written together.
@@ -83,6 +89,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **A connector with a type keeps all of its pins.** Rows are no longer added, deleted or renumbered there, and a CSV that
+  names other cavities is refused. Older drawings open as they are. Connectors with no type are edited as before.
 - **Mated connectors are dragged together**, with the scale on or off. Hold Shift to drag only one of them.
 - **Two-ends rule**: wires on a net are left out of it, since a net may go to any number of connectors.
 - **Wire type is gone** from new cavity tables, Defaults and the Insert menu. Opening a drawing takes the column out
@@ -98,6 +106,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Moving a wire that only one end has written** no longer replaces another wire in the pin that stays: it is refused, and the
+  message names the pin that is taken.
+- **Clearing one of two rows that hold the same wire** no longer takes it out of the other row and the far end.
+- **A wire to a cavity the connector type does not have** no longer adds that cavity to the connector.
 - **Labels on a branch can be undone and are saved.** Typing in one is one undo step, and Esc puts the old text back.
 - **Deleting a row frees the other end of its wire**, which went on naming a pin that was gone. On a pin with two wires only the wire of that row goes.
 - **Wires to a splice are left alone.** Linking another wire to the pin no longer writes over them, a pin wired to two

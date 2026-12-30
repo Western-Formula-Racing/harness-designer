@@ -18,6 +18,7 @@ import {
   tableColumns,
   type CavityTable,
 } from "./cavity";
+import { rowsOfType } from "./fixedpins";
 import { pointedLabels, releaseCavity, renameCavities } from "./rewire";
 import type { End } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
@@ -161,14 +162,7 @@ export function setConnectorType(doc: HarnessDoc, tableId: string, typeId: strin
   }
 
   const width = Math.max(table.head?.length ?? 0, cavity + 1, ...table.rows.map((r) => r.length));
-  const old = table.rows;
-  table.rows = type.labels.flatMap((label) => {
-    const mine = old.filter((row) => cell(row, cavity) === label);
-    if (mine.length) return mine;
-    const row = new Array<string>(width).fill("");
-    row[cavity] = label;
-    return [row];
-  });
+  table.rows = rowsOfType(type, table.rows, cavity, width);
   table.connector = { ...table.connector, type: type.id };
   return true;
 }

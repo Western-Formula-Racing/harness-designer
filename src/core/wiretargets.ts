@@ -11,6 +11,7 @@ import {
   isFreeRow,
   ownerName,
   resolveDest,
+  roomForWire,
   tableColumns,
   type CavityTable,
 } from "./cavity";
@@ -140,22 +141,21 @@ function pointedPins(tables: readonly CavityTable[]): Map<string, Map<string, st
 
 /** The pins of one table, given the wires written to it from elsewhere. */
 function listPins(ct: CavityTable, pointed: ReadonlyMap<string, string> | undefined): TargetPin[] {
-  const out = new Map<string, TargetPin>();
+  const byCavity = new Map<string, string[][]>();
   for (const row of ct.table.rows) {
     const cavity = cell(row, ct.cols.cavity);
     if (!cavity) continue;
-    const net = rowNet(row, ct.cols.net);
-    const free = isFreeRow(row, ct.cols);
-    const known = out.get(cavity);
-    if (!known) {
-      out.set(cavity, { cavity, net, to: free ? (pointed?.get(cavity) ?? "") : destLabel(row, ct.cols) });
-      continue;
-    }
-    known.net ||= net;
-    // a second row for a cavity is room for a second wire
-    if (free) known.to = "";
+    const rows = byCavity.get(cavity);
+    if (rows) rows.push(row);
+    else byCavity.set(cavity, [row]);
   }
-  return [...out.values()];
+  return [...byCavity].map(([cavity, rows]) => {
+    const net = rows.map((row) => rowNet(row, ct.cols.net)).find(Boolean) ?? "";
+    const wired = rows.find((row) => !isFreeRow(row, ct.cols));
+    if (!wired) return { cavity, net, to: pointed?.get(cavity) ?? "" };
+    // a second row for a cavity is room for a second wire
+    return { cavity, net, to: roomForWire(rows, ct.cols) ? "" : destLabel(wired, ct.cols) };
+  });
 }
 
 /** The pins of `connector` for the wire of a row: the free ones on the row's net apart, and first. */

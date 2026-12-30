@@ -371,6 +371,8 @@ export interface Issue {
   target?: Selection;
   /** the wire colour the problem is about, when it is about one */
   color?: string;
+  /** the listed net the problem is about, to be shown in the Nets panel */
+  net?: string;
 }
 
 /** One row of the wire list. */
