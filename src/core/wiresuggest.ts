@@ -26,14 +26,7 @@ export function suggestedWires(doc: HarnessDoc): Map<string, Map<number, WireSug
   if (!doc.nets?.length) return out;
   const places = openPlaces(doc);
   for (const pin of places.open) {
-    let best = -1;
-    let options = 0;
-    let to = "";
-    for (const place of places.fitting(pin)) {
-      if (place.rank < best) continue;
-      if (place.rank > best) [best, options, to] = [place.rank, 0, place.to];
-      options++;
-    }
+    const { options, to } = places.best(pin);
     if (!options) continue;
     let rows = out.get(pin.tableId);
     if (!rows) out.set(pin.tableId, (rows = new Map<number, WireSuggestion>()));
