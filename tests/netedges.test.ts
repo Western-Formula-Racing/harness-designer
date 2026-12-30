@@ -63,7 +63,12 @@ describe("nets at the edges", () => {
     connectNet(doc, "N");
     rowsOf(doc, "D")[0]![5] = "S1"; // a short, which rewiring N takes apart
     expect(netsAt(doc, "A.1").sort()).toEqual(["M", "N"]);
-    expect(connectNet(doc, "N", true)).toMatchObject({ removed: 3, added: 3, splices: ["S2"], left: 1 });
+    expect(connectNet(doc, "N", true)).toMatchObject({
+      removed: 3,
+      added: 3,
+      splices: [{ name: "S2" }],
+      left: 1,
+    });
     expect(goes(doc, "D")).toEqual(["S1"]);
     expect(nodeNamed(doc, "S1")).toBeDefined();
     expect(netsAt(doc, "A.1")).toEqual(["N"]);
@@ -91,7 +96,7 @@ describe("nets at the edges", () => {
 
     // two pins of one connector cannot be joined by a wire between them
     const same = star({ A: [pin, { cav: "2", net: "N" }] }, net("splice"));
-    expect(connectNet(same, "N")).toMatchObject({ added: 2, splices: ["S1"], left: 1 });
+    expect(connectNet(same, "N")).toMatchObject({ added: 2, splices: [{ name: "S1" }], left: 1 });
 
     const both = star(
       {

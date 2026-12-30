@@ -499,6 +499,7 @@ export const en = {
     "{start} and {target} do not agree on what the wire is. Pick the details it takes, or join them through a new splice so that each keeps its own.",
   "dialog.wireDetails.start": "Use {name}'s details",
   "dialog.wireDetails.target": "Use {name}'s details",
+  "dialog.wireDetails.spliceIf": "If you join them through a new splice:",
   "dialog.wireDetails.splice": "Join through a new splice",
   "pindrag.to": "{name} → pin {pin}",
   "pindrag.sameConnector": "Only within its own connector",
@@ -795,6 +796,24 @@ export const en = {
   "toast.netFewPins": "{net} needs at least two pins before it can be connected",
   "toast.netName.empty": "A net needs a name",
   "toast.netName.taken": "There is already a net called {name}",
+  "dialog.connectNet.title": "Connect {net} at a new splice?",
+  "dialog.connectNet.body":
+    "Wires made: {added}. Nothing changes until you accept, and one undo takes it all back.",
+  "splicePreview.junction": "{name} goes on the junction whose branches lead to {list}. No branch is split.",
+  "splicePreview.branch": "{name} goes in the middle of the branch {list}, which is split in two.",
+  "splicePreview.nowhere": "{name} goes beside {list}, with no branch to it yet.",
+  "splicePreview.halved":
+    "The two new lengths are estimates, half of the old one each. Measure them and correct them.",
+  "splicePreview.unmeasured":
+    "The lengths of the two pieces are not known: write them once they are measured.",
+  "splicePreview.branchHead": "Branch",
+  "splicePreview.length": "Length",
+  "splicePreview.now": "{a} – {b}, now",
+  "splicePreview.piece": "{a} – {b}, after the split",
+  "splicePreview.stub": "Line that shows {name}",
+  "splicePreview.stubLength": "{len} (only drawn, not a branch)",
+  "splicePreview.estimate": "{len} (estimate)",
+  "splicePreview.unknown": "unknown",
   "dialog.rewireNet.title": "Rewire {net}?",
   "dialog.rewireNet.body":
     "Wires taken out: {removed}. Wires made: {added}. Splices left without wires are deleted. One undo brings it all back.",

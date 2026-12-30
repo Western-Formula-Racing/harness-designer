@@ -481,7 +481,7 @@ describe("a wire joining cavities that disagree about it", () => {
   it("joins them through a new splice that each keeps its own details at", () => {
     const doc = unlike();
     const result = connectViaSplice(doc, made, "C.1");
-    expect(result).toEqual({ ok: true, splice: "S2" });
+    expect(result).toMatchObject({ ok: true, splice: { name: "S2", at: "junction" } });
     expect(rowOf(doc, "ta", "2").slice(1)).toEqual(["S2", "", "Blue", "2.5", ""]);
     expect(rowOf(doc, "tc", "1").slice(1)).toEqual(["S2", "", "Red", "1.5", ""]);
     const node = doc.nodes.find((n) => n.name === "S2");
@@ -496,7 +496,16 @@ describe("a wire joining cavities that disagree about it", () => {
     const doc = unlike();
     doc.segments = [{ id: "direct", a: "a", b: "c", len: "500 mm", refs: "" }];
     doc.nodes = doc.nodes.filter((n) => n.id !== "j" && n.id !== "s" && n.id !== "b");
-    expect(connectViaSplice(doc, made, "C.1")).toEqual({ ok: true, splice: "S1", split: "500 mm" });
+    expect(connectViaSplice(doc, made, "C.1")).toEqual({
+      ok: true,
+      splice: {
+        name: "S1",
+        at: "branch",
+        ends: ["A", "C"],
+        split: { len: "500 mm", pieces: ["", ""] },
+        stub: "",
+      },
+    });
     expect(doc.nodes.filter((n) => n.kind === "junction")).toHaveLength(1);
     expect(doc.segments).toHaveLength(3);
     // the junction is in the middle only on paper: the length is left to be written again
@@ -507,7 +516,10 @@ describe("a wire joining cavities that disagree about it", () => {
     const doc = unlike();
     doc.segments = [{ id: "direct", a: "a", b: "c", len: "", refs: "" }];
     doc.nodes = doc.nodes.filter((n) => n.id !== "j" && n.id !== "s" && n.id !== "b");
-    expect(connectViaSplice(doc, made, "C.1")).toEqual({ ok: true, splice: "S1" });
+    expect(connectViaSplice(doc, made, "C.1")).toMatchObject({
+      ok: true,
+      splice: { name: "S1", split: { len: "" } },
+    });
   });
 
   it("refuses when the cavity it is dropped on already has a wire", () => {

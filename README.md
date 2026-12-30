@@ -266,7 +266,8 @@ with whatever names and colours you give it.
 - **Check** reports nets wired together, nets not fully connected, and colours that differ.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
-  the splice is `0 mm`, because the splice sits in the bundle.
+  the splice is `0 mm`, because the splice sits in the bundle. The place and the lengths, before and after, are shown
+  first, and nothing changes until you accept.
 
 ### CAN splices
 

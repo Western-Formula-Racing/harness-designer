@@ -7,7 +7,7 @@
  * and goes back to where it came from on close. Without that, anyone using a
  * keyboard or a screen reader would end up navigating the page underneath.
  */
-import type { ChooseOptions, ConfirmOptions, DialogsApi, PromptOptions } from "@/app/context";
+import type { ChooseOptions, ConfirmOptions, DialogsApi, DialogSection, PromptOptions } from "@/app/context";
 import type { Translate } from "@/i18n";
 
 const FOCUSABLE_SELECTOR = [
@@ -205,6 +205,14 @@ function compareTable(rows: string[][]): HTMLTableElement {
   return table;
 }
 
+/** A paragraph, with a table under it when there is anything to compare. */
+function appendSection(body: HTMLElement, { body: words, rows }: DialogSection): void {
+  const text = document.createElement("p");
+  text.textContent = words;
+  body.append(text);
+  if (rows.length > 1) body.append(compareTable(rows));
+}
+
 export function createDialogs(t: Translate): DialogsApi {
   return {
     confirm(options: ConfirmOptions): Promise<boolean> {
@@ -216,6 +224,7 @@ export function createDialogs(t: Translate): DialogsApi {
         cautious: options.cautious === true,
         fillBody: (body) => {
           body.textContent = options.body;
+          if (options.section) appendSection(body, options.section);
           return null;
         },
         confirmValue: () => true,
@@ -232,10 +241,8 @@ export function createDialogs(t: Translate): DialogsApi {
         cancelLabel: options.cancelLabel ?? t("dialog.cancel"),
         extra: others,
         fillBody: (body) => {
-          const text = document.createElement("p");
-          text.textContent = options.body;
-          body.append(text);
-          if (options.rows?.length) body.append(compareTable(options.rows));
+          appendSection(body, { body: options.body, rows: options.rows ?? [] });
+          if (options.section) appendSection(body, options.section);
           return null;
         },
         confirmValue: () => first.value,

@@ -29,8 +29,7 @@ describe("joining at a splice", () => {
     expect(connectNet(doc, "N")).toMatchObject({
       added: 4,
       removed: 0,
-      splices: ["S1"],
-      split: [],
+      splices: [{ name: "S1", at: "junction", ends: ["A", "B", "C", "D"], stub: "0 mm" }],
       left: 1,
       blocked: false,
     });
@@ -65,7 +64,7 @@ describe("joining at a splice", () => {
     expect(connectNet(doc, "N", true)).toMatchObject({
       added: 3,
       removed: 1,
-      splices: ["S1"],
+      splices: [{ name: "S1" }],
       left: 1,
       blocked: false,
     });
@@ -75,7 +74,10 @@ describe("joining at a splice", () => {
     const doc = star({ A: [pin, { cav: "2", net: "N" }], B: [pin] }, net("splice"));
     doc.nodes = doc.nodes.filter((n) => n.id !== "J");
     doc.segments = [{ id: "s", a: "nA", b: "nB", len: "1,5 m", refs: "" }];
-    expect(connectNet(doc, "N")).toMatchObject({ added: 3, splices: ["S1"], split: ["1,5 m"] });
+    expect(connectNet(doc, "N")).toMatchObject({
+      added: 3,
+      splices: [{ name: "S1", split: { len: "1,5 m" } }],
+    });
     expect(lengths(doc)).toEqual({ "A.1>S1": 750, "A.2>S1": 750, "B.1>S1": 750 });
   });
 
@@ -234,7 +236,7 @@ describe("what connecting must never do", () => {
       { A: [pin, { cav: "2", to: "S1" }], B: [pin, { cav: "2", to: "S1" }], C: [pin] },
       net("splice"),
     );
-    expect(connectNet(doc, "N").splices).toEqual(["S2"]);
+    expect(connectNet(doc, "N").splices).toMatchObject([{ name: "S2" }]);
     expect(at(doc, "A", 1, "Net")).toBe("");
   });
 

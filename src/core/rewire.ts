@@ -13,10 +13,12 @@ import {
   writeDest,
   type CavityTable,
 } from "./cavity";
-import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
+import { connectNodes, deleteEntity, nextSpliceName } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
+import { junctionSite, splitForSplice } from "./spliceplace";
+import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
 import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, sizeAcross, sizeForCell, wireUnitOf } from "./wiresize";
@@ -648,15 +650,14 @@ export function moveWireEnd(
  * the two: the cavity that stays and the one the wire is dropped on each keep
  * their own colour and size and each send a wire to the splice. The splice is
  * put on the sheet where it is on the way, at the nearest junction between
- * the two connectors, so that both wires can be followed to it. When a branch
- * had to be split for that junction, `split` is the length it had, which the
- * split leaves for the person to write again on each half.
+ * the two connectors, so that both wires can be followed to it. A branch split
+ * for that junction leaves the length of each half for the person to write.
  */
 export function connectViaSplice(
   doc: HarnessDoc,
   op: WireOp,
   to: string,
-): RewireOutcome & { splice?: string; split?: string } {
+): RewireOutcome & { splice?: SplicePlacement } {
   const { kept, old } = endsOfOp(op);
   const target = parseEnd(to);
   if (!kept?.cavity || !target?.cavity || (op.kind === "move" && !old))
@@ -676,16 +677,16 @@ export function connectViaSplice(
   if (refused) return refused;
 
   const fo = old ? rowOf(tables, old, kept) : null;
-  const { name: splice, split } = addSpliceBetween(doc, kept.connector, target.connector);
+  const splice = addSpliceBetween(doc, kept.connector, target.connector);
   if (fo) clearEnd(fo);
-  writeEnd(fk, { connector: splice });
-  writeEnd(ft, { connector: splice });
+  writeEnd(fk, { connector: splice.name });
+  writeEnd(ft, { connector: splice.name });
   syncNets(doc);
   // the wire to the cavity dropped on is new, and so is the other one unless it
   // is a wire being moved, which keeps the cells it has as any moved wire does
   applyBirthDefaults(doc, ft.ct.table.id, ft.index);
   if (op.kind === "new") applyBirthDefaults(doc, fk.ct.table.id, fk.index);
-  return split ? { ok: true, splice, split } : { ok: true, splice };
+  return { ok: true, splice };
 }
 
 /**
@@ -693,24 +694,23 @@ export function connectViaSplice(
  * leaf off the first junction the bundle passes through, or off a junction put
  * in the middle of the first branch when it passes through none. When the two
  * connectors are not joined at all it is put by the first one and left for
- * the check to say that no branch reaches it. Returns the splice's name, and
- * the length of the branch it split, if it split one that had a length.
+ * the check to say that no branch reaches it.
  */
-function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: string; split?: string } {
+function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlacement {
   const names = namedNodes(doc);
   const a = names.get(from);
   const b = names.get(to);
   let anchor: HNode | undefined;
-  let split = "";
+  let site: SpliceSite = { at: "nowhere", ends: [from] };
   const path = a && b ? findPath(doc, a.id, b.id) : null;
   if (a && path?.length) {
     const along = pathNodes(doc, a.id, path).slice(1, -1);
     anchor = along.map((id) => findNode(doc, id)).find((n) => n?.kind === "junction");
     const first = findSegment(doc, path[0] ?? "");
-    if (!anchor && first) {
-      const len = first.len.trim();
-      anchor = splitSegment(doc, first, 0.5) ?? undefined;
-      if (anchor) split = len;
+    if (anchor) site = junctionSite(doc, anchor);
+    else {
+      const split = first && splitForSplice(doc, first, () => "");
+      if (split) ({ anchor, site } = split);
     }
   }
   const at = anchor ?? a;
@@ -725,8 +725,8 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: st
     refs: "",
   };
   doc.nodes.push(node);
-  if (anchor) connectNodes(doc, anchor.id, node.id);
-  return split ? { name, split } : { name };
+  const stub = anchor && connectNodes(doc, anchor.id, node.id);
+  return stub ? { name, ...site, stub: stub.len } : { name, ...site };
 }
 
 /**

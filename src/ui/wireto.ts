@@ -11,19 +11,25 @@ import { secondWireRow } from "@/core/doublecrimp";
 import { netsAt } from "@/core/nets";
 import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
 import type { DetailsConflict, Prefer, RewireOutcome, RowAt, WireOp } from "@/core/rewire";
+import type { SplicePlacement } from "@/core/spliceplace";
 import type { HarnessDoc, Point } from "@/core/types";
 import { pinsFor, wireTargets } from "@/core/wiretargets";
 import type { TargetPin, WireTarget } from "@/core/wiretargets";
 import { openMenu } from "./menu";
 import type { MenuItem } from "./menu";
+import { spliceSection } from "./splicepreview";
 
-/** Asks which details a wire takes when its two cavities describe it differently, or whether to splice them. */
+/**
+ * Asks which details a wire takes when its two cavities describe it differently,
+ * or whether to join them at a splice, given where that would go.
+ */
 export const askWireDetails = (
   app: Pick<AppContext, "dialogs" | "t">,
   conflict: DetailsConflict,
-  splice: boolean,
+  splice?: SplicePlacement,
 ): Promise<Prefer | "splice" | null> => {
   const { t } = app;
+  const section = splice && spliceSection(t, [splice]);
   return app.dialogs.choose<Prefer | "splice">({
     title: t("dialog.wireDetails.title"),
     body: t("dialog.wireDetails.body", { start: conflict.start, target: conflict.target }),
@@ -31,6 +37,9 @@ export const askWireDetails = (
       ["", conflict.start, conflict.target],
       ...conflict.differences.map((d) => [d.label, d.start, d.target]),
     ],
+    ...(section
+      ? { section: { ...section, body: `${t("dialog.wireDetails.spliceIf")}\n${section.body}` } }
+      : {}),
     choices: [
       { label: t("dialog.wireDetails.start", { name: conflict.start }), value: "start" },
       { label: t("dialog.wireDetails.target", { name: conflict.target }), value: "target" },
@@ -220,7 +229,7 @@ export async function wireRow(
   let prefer: Prefer | undefined;
   if (conflict) {
     const asked = JSON.stringify(app.doc);
-    const choice = await askWireDetails(app, conflict, false);
+    const choice = await askWireDetails(app, conflict);
     // what was agreed to is what the question said, and nothing that has changed since
     if (!choice || choice === "splice" || JSON.stringify(app.doc) !== asked) return;
     prefer = choice;
