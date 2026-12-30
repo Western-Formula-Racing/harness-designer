@@ -109,7 +109,10 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `nets.ts`          | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                                             |
 | `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                                        |
 | `wireto.ts`        | Scegliere da un elenco dove va un filo, connettore e pin                                                                                                          |
-| `modules.ts`       | La finestra di un modulo, i moduli tenuti per altri disegni e il pannello con ciò che non va in un connettore innestato                                           |
+| `modules.ts`       | Mettere un modulo sul foglio e ruotarlo                                                                                                                           |
+| `moduleLibrary.ts` | I moduli tenuti per altri disegni e ciò che è stato detto delle parti di una scheda                                                                               |
+| `moduleWindow.ts`  | La finestra di un modulo                                                                                                                                          |
+| `plugCheck.ts`     | Il pannello con ciò che non va in un connettore innestato                                                                                                         |
 | `config.ts`        | Salvare e importare la configurazione del progetto, con la scelta di che cosa vince dove è diversa                                                                |
 | `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                                        |
 | `scale.ts`         | Interruttore e pannello della scala                                                                                                                               |

@@ -30,7 +30,7 @@ import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { assignCable, openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
-import { openModule } from "./modules";
+import { openModule } from "./moduleWindow";
 import { assignNetTo, assignNewNet } from "./nets";
 import { cellView } from "./cellview";
 import { openColorPicker } from "./colorpicker";
