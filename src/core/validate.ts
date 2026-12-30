@@ -18,6 +18,7 @@ import {
   titleMatchesName,
 } from "./doc";
 import type { CavityTable } from "./doc";
+import { LayeredRegistry } from "./registry";
 import { checkMates } from "./mates";
 import { checkModules, hasText } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
@@ -839,12 +840,11 @@ export const builtinRules: ValidationRule[] = [
 
 /* ---------------- extensible registry ---------------- */
 
-const extraRules = new Map<string, ValidationRule>();
+const extraRules = new LayeredRegistry<ValidationRule>();
 
 /** Adds a validation rule (plugin API). Returns the function that removes it. */
 export function registerRule(rule: ValidationRule): () => void {
-  extraRules.set(rule.id, rule);
-  return () => extraRules.delete(rule.id);
+  return extraRules.register(rule.id, rule);
 }
 
 export function allRules(): ValidationRule[] {
