@@ -152,6 +152,8 @@ export function otherSizeRows(doc: HarnessDoc): Map<string, Set<number>> {
 
 /** The pins of a net whose size is not the net's, `C1.3`. */
 export function otherSizePins(doc: HarnessDoc, net: Net): string[] {
+  // the check asks for every net, and most have no size to disagree with
+  if (!net.size) return [];
   const pins = tablesOf(doc).flatMap((ct) =>
     ct.table.rows
       .filter(
