@@ -502,6 +502,7 @@ export const it = {
     "{start} e {target} non concordano su com'è il filo. Scegli quali dati prende, oppure unile con un nuovo splice in modo che ognuna tenga i suoi.",
   "dialog.wireDetails.start": "Usa i dati di {name}",
   "dialog.wireDetails.target": "Usa i dati di {name}",
+  "dialog.wireDetails.spliceIf": "Se le unisci con un nuovo splice:",
   "dialog.wireDetails.splice": "Unisci con un nuovo splice",
   "pindrag.move": "{name}: pin {from} → {to}",
   "pindrag.others": "Fanno posto",
@@ -517,6 +518,8 @@ export const it = {
   "toast.pinMovedMate": "{name} ora è sul pin {pin}, e {mate} si è spostato con lui",
   "toast.rewire.splice": "{from} e {to} unite con il nuovo splice {splice}",
   "toast.branchSplit": "Il ramo da {len} è stato diviso: scrivi la lunghezza dei due pezzi",
+  "toast.drawingChanged":
+    "Il disegno è cambiato mentre la domanda era aperta, quindi non è stato fatto nulla. Riprova.",
   "toast.rewire.moved": "Filo {from} spostato su {to}",
   "toast.rewire.made": "{from} collegato a {to}",
   "toast.rewire.occupied": "{to} è già collegato a {other}",
@@ -804,13 +807,35 @@ export const it = {
   "toast.netWired": "{net}: fili aggiunti: {n}.",
   "toast.netSplice": "Nuova giunzione: {list}.",
   "toast.netSplit":
-    "Un ramo è stato diviso a metà per farle posto ({list}). Se la giunzione va altrove, correggi le due lunghezze.",
+    "Un ramo è stato diviso a metà per farle posto ({list}). Le due lunghezze sono stime: misurale e correggile.",
   "toast.netLeft":
     "Restano {n} gruppi separati: nessun ramo unisce quelle parti del disegno. Disegna il ramo, o metti sulla rete i connettori accoppiati.",
   "toast.netDone": "{net} è già tutta collegata",
   "toast.netFewPins": "{net} ha bisogno di almeno due pin per essere collegata",
   "toast.netName.empty": "Una rete deve avere un nome",
   "toast.netName.taken": "C'è già una rete chiamata {name}",
+  "dialog.connectNet.title": "Collegare {net} con una nuova giunzione?",
+  "dialog.connectNet.body":
+    "Fili fatti: {added}. Nulla cambia finché non accetti, e un solo annulla riporta tutto com'era.",
+  "splicePreview.junction": "{name} va sul nodo i cui rami portano a {list}. Nessun ramo viene diviso.",
+  "splicePreview.junctionAlone": "{name} va su un nodo già disegnato. Nessun ramo viene diviso.",
+  "splicePreview.named":
+    "{name} va su {list}, dove il fascio già si dirama o prosegue. Nessun ramo viene diviso.",
+  "splicePreview.branch": "{name} va a metà del ramo {list}, che viene diviso in due.",
+  "splicePreview.nowhere": "{name} va accanto a {list}, ancora senza un ramo che ci arrivi.",
+  "splicePreview.nowhereAlone":
+    "{name} va sul foglio ancora senza un ramo che ci arrivi: non tutti i connettori che unisce ci sono.",
+  "splicePreview.halved":
+    "Le due lunghezze nuove sono stime, metà di quella vecchia ciascuna. Misurale e correggile.",
+  "splicePreview.unmeasured": "Le lunghezze dei due pezzi non sono note: scrivile quando le hai misurate.",
+  "splicePreview.branchHead": "Ramo",
+  "splicePreview.length": "Lunghezza",
+  "splicePreview.now": "{a} – {b}, adesso",
+  "splicePreview.piece": "{a} – {b}, dopo la divisione",
+  "splicePreview.stub": "Trattino che mostra {name}",
+  "splicePreview.stubLength": "{len} (solo disegnato, non è un ramo)",
+  "splicePreview.estimate": "{len} (stima)",
+  "splicePreview.unknown": "sconosciuta",
   "dialog.rewireNet.title": "Ricollegare {net}?",
   "dialog.rewireNet.body":
     "Fili tolti: {removed}. Fili fatti: {added}. Le giunzioni rimaste senza fili vengono eliminate. Un solo annulla riporta tutto com'era.",

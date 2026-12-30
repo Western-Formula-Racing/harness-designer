@@ -553,7 +553,7 @@ attachSchematicInteraction({
   menuFor: (target) => schematicMenuItems(app, target),
   onCable: (wire, at) => openCableMenu(app, at, [wire.fromLabel, wire.toLabel], wire.cable),
   notify: (message, kind) => (kind === "error" ? toast.error(message) : toast.show(message)),
-  askDetails: (conflict) => askWireDetails(app, conflict, true),
+  askDetails: (conflict, splice) => askWireDetails(app, conflict, splice),
   onReveal: (selection) => {
     // asking where a connector is on the sheet, from a view the sheet may not
     // even be next to: it is brought out first, then centred once it has a size

@@ -244,7 +244,8 @@ disegno, con i nomi e i colori che gli dai tu.
 - **La verifica** segnala reti collegate fra loro, reti non del tutto collegate e colori diversi.
 - **Dove va una giunzione nuova**: nel nodo che richiede meno filo. Se non ce n'è, il ramo più lungo viene
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
-  mostra è `0 mm`, perché la giunzione sta dentro il fascio.
+  mostra è `0 mm`, perché la giunzione sta dentro il fascio. Il posto e le lunghezze, prima e dopo, si vedono in
+  anticipo, e nulla cambia finché non accetti.
 
 ### Connettori accoppiati
 
