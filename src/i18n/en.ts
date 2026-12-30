@@ -409,6 +409,7 @@ export const en = {
   "dialog.confirm": "Confirm",
   "dialog.new.title": "New document",
   "dialog.new.body": "Create a new empty document? Changes not saved to a file will be lost.",
+  "dialog.open.body": "Open another drawing? Changes not saved to a file will be lost.",
   "dialog.sample.title": "Load sample",
   "dialog.sample.body": "Load the sample drawing? It will replace the current document.",
   "dialog.invalidFile": "Invalid file: {error}",

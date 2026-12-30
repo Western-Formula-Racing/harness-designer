@@ -413,6 +413,7 @@ export const it = {
   "dialog.confirm": "Conferma",
   "dialog.new.title": "Nuovo documento",
   "dialog.new.body": "Creare un nuovo documento vuoto? Le modifiche non salvate su file andranno perse.",
+  "dialog.open.body": "Aprire un altro schema? Le modifiche non salvate su file andranno perse.",
   "dialog.sample.title": "Carica esempio",
   "dialog.sample.body": "Caricare lo schema di esempio? Sostituirà il documento corrente.",
   "dialog.invalidFile": "File non valido: {error}",

@@ -6,6 +6,12 @@ import type { FileHandleLike } from "@/io/diskfile";
 import { createFileSession } from "@/io/filesession";
 import type { FileSession } from "@/io/filesession";
 
+vi.mock("@/io/filelink", async (original) => ({
+  ...(await original<typeof import("@/io/filelink")>()),
+  keepHandle: () => Promise.resolve("kept"),
+  followLink: vi.fn(),
+}));
+
 /**
  * The drawing and its file working together, the whole way through: a real
  * store, the real session and disk file, and a file that lives in memory.
@@ -98,6 +104,7 @@ function setup(options: { permission?: PermissionState } = {}) {
   return {
     file,
     second,
+    pickers,
     store,
     session,
     toast,
@@ -120,6 +127,13 @@ async function opened(): Promise<Setup> {
   const s = setup();
   await s.session.open();
   await s.pass();
+  return s;
+}
+
+/** Opened, with a link that can be kept: there is no database here to put a handle in. */
+async function linkedToFile(): Promise<Setup> {
+  const s = await opened();
+  await s.session.restore(null);
   return s;
 }
 
@@ -471,5 +485,97 @@ describe("Save", () => {
     await s.session.save();
     expect(s.dialogs.confirm).toHaveBeenCalledTimes(1);
     expect(s.file.title()).toBe("mine again");
+  });
+});
+
+describe("the link kept beside a drawing the file must not be given", () => {
+  /** The page is loaded again: another session, with the drawing and the link the first one left. */
+  const pageLoadedAgain = async (s: Setup): Promise<FileSession> => {
+    const link = s.session.link();
+    const { followLink } = await import("@/io/filelink");
+    vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
+    const again = createFileSession({ ...s, t, openWithoutLink: vi.fn() });
+    await again.restore(link ?? null);
+    return again;
+  };
+
+  it("does not call the file unchanged after an undo past a Reload", async () => {
+    const s = await linkedToFile();
+    await reloaded(s);
+    s.store.undo();
+    const again = await pageLoadedAgain(s);
+    expect(again).toMatchObject({ attached: true, stale: true, autosaving: false });
+  });
+
+  it("does not call the file unchanged after a Reload that could not use it", async () => {
+    const s = await linkedToFile();
+    s.file.outside("{ not a drawing");
+    await s.session.reload();
+    const again = await pageLoadedAgain(s);
+    expect(again).toMatchObject({ attached: true, stale: true, autosaving: false });
+  });
+
+  it("goes on as before when the two agree", async () => {
+    const again = await pageLoadedAgain(await linkedToFile());
+    expect(again).toMatchObject({ attached: true, stale: false, autosaving: true });
+  });
+});
+
+describe("Open, with a drawing on screen", () => {
+  const asked = (s: Setup): number => s.dialogs.confirm.mock.calls.length;
+
+  it("asks before it replaces work that is in no file, and a no leaves it there", async () => {
+    const s = setup();
+    s.edit("only here");
+    s.dialogs.confirm.mockResolvedValueOnce(false);
+    await s.session.open();
+    expect([asked(s), s.screen(), s.session.attached]).toEqual([1, "only here", false]);
+    await s.session.open();
+    expect([asked(s), s.screen()]).toEqual([2, "mine"]);
+  });
+
+  it("asks about a drawing the browser had kept from another time", async () => {
+    const s = setup();
+    s.store.load({ meta: { title: "from yesterday" } }, { reason: "init" });
+    s.dialogs.confirm.mockResolvedValueOnce(false);
+    await s.session.open();
+    expect(s.screen()).toBe("from yesterday");
+  });
+
+  it("does not ask when nothing was drawn since a new drawing, or since it was undone", async () => {
+    const s = setup();
+    s.session.detach();
+    s.store.load({ meta: { title: "a new one" } });
+    s.edit("x");
+    s.store.undo();
+    await s.session.open();
+    expect([asked(s), s.screen()]).toEqual([0, "mine"]);
+  });
+
+  it("writes an edit still waiting to its own file first, and does not ask", async () => {
+    const s = await opened();
+    s.edit("last moment");
+    s.pickers.open = s.second.handle;
+    await s.session.open();
+    expect([asked(s), s.file.title(), s.screen()]).toEqual([0, "last moment", "other file"]);
+  });
+
+  it("asks when the edits could not reach the file", async () => {
+    const s = await opened();
+    s.file.state.failWrites = true;
+    s.edit("nowhere");
+    await s.pass();
+    s.dialogs.confirm.mockResolvedValueOnce(false);
+    await s.session.open();
+    expect(s.screen()).toBe("nowhere");
+  });
+
+  it("does not ask after a Save as", async () => {
+    const s = setup();
+    s.edit("drawn");
+    await s.session.save();
+    expect(s.second.title()).toBe("drawn");
+    await s.session.open();
+    expect([asked(s), s.screen()]).toEqual([0, "mine"]);
   });
 });
