@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   addTableRow,
   deleteTableColumn,
+  deleteTableRow,
   importTableRows,
   insertTableColumn,
   insertTableRow,
   moveTableRow,
 } from "@/core/tableops";
-import { normalizeDoc } from "@/core/doc";
+import { mateConnectors, normalizeDoc } from "@/core/doc";
+import { checkMateOf } from "@/core/mates";
+import { syncDerived } from "@/core/settle";
 import type { HarnessDoc, Table } from "@/core/types";
 import { goes, star } from "./nethelpers";
 
@@ -64,6 +67,116 @@ describe("rows of a table", () => {
     moveTableRow(doc, "t", 0, -1);
     moveTableRow(doc, "t", 2, 1);
     expect(table.rows).toEqual([["2"], ["1"], ["3"]]);
+  });
+});
+
+describe("deleting a row", () => {
+  it("lets go at the other end, which keeps its own net and colour", () => {
+    const doc = star({
+      C1: [{ cav: "1", net: "24V", color: "red", to: "C2", pin: "1" }, { cav: "2" }],
+      C2: [{ cav: "1", net: "24V", color: "red", to: "C1", pin: "1" }],
+    });
+    deleteTableRow(doc, "tC1", 0);
+    expect(doc.tables[0]!.rows.map((r) => r[0])).toEqual(["2"]);
+    expect(doc.tables[1]!.rows).toEqual([["1", "24V", "red", "", "", "", ""]]);
+  });
+
+  it("lets go of a wire that only the other end has written, and of a shield grounded there", () => {
+    const doc = star({ C1: [{ cav: "1" }, { cav: "2" }], C2: [{ cav: "4", to: "C1", pin: "1" }] });
+    doc.cables = [{ name: "W1", grounds: [{ end: "C2", to: "C1.1" }] }] as unknown as NonNullable<
+      HarnessDoc["cables"]
+    >;
+    deleteTableRow(doc, "tC1", 0);
+    expect(goes(doc, "C2")).toEqual([""]);
+    expect(doc.cables[0]!.grounds![0]!.to).toBe("");
+  });
+
+  it.each([
+    [0, "C3.1", "", "C1.1"],
+    [1, "C2.1", "C1.1", ""],
+  ])("takes only the wire of row %i of a cavity with two", (at, left, c2, c3) => {
+    const doc = star({
+      C1: [
+        { cav: "1", to: "C2", pin: "1" },
+        { cav: "1", to: "C3", pin: "1" },
+      ],
+      C2: [{ cav: "1", to: "C1", pin: "1" }],
+      C3: [{ cav: "1", to: "C1", pin: "1" }],
+    });
+    deleteTableRow(doc, "tC1", at);
+    expect([goes(doc, "C1"), goes(doc, "C2"), goes(doc, "C3")]).toEqual([[left], [c2], [c3]]);
+  });
+
+  it("releases the right one of two wires crimped at the other end", () => {
+    const doc = star({
+      C1: [{ cav: "1", to: "C2", pin: "1" }, { cav: "2" }],
+      C2: [
+        { cav: "1", to: "C3", pin: "1" },
+        { cav: "1", to: "C1", pin: "1" },
+      ],
+      C3: [{ cav: "1", to: "C2", pin: "1" }],
+    });
+    deleteTableRow(doc, "tC1", 0);
+    expect([goes(doc, "C2"), goes(doc, "C3")]).toEqual([["C3.1", ""], ["C2.1"]]);
+  });
+
+  it.each([0, 1])("keeps the wire when row %i is the same one written twice", (at) => {
+    const doc = star({
+      C1: [
+        { cav: "1", to: "C2", pin: "1" },
+        { cav: "1", to: "C2", pin: "1" },
+      ],
+      C2: [{ cav: "1", to: "C1", pin: "1" }],
+    });
+    deleteTableRow(doc, "tC1", at);
+    expect([goes(doc, "C1"), goes(doc, "C2")]).toEqual([["C2.1"], ["C1.1"]]);
+  });
+
+  it("keeps the wire of a cavity whose empty second row goes", () => {
+    const doc = star({
+      C1: [{ cav: "1", to: "C2", pin: "1" }, { cav: "1" }],
+      C2: [{ cav: "1", to: "C1", pin: "1" }],
+    });
+    deleteTableRow(doc, "tC1", 1);
+    expect([goes(doc, "C1"), goes(doc, "C2")]).toEqual([["C2.1"], ["C1.1"]]);
+  });
+
+  it("takes one wire off a splice and not the others", () => {
+    const doc = star({ C1: [{ cav: "1", to: "S1" }, { cav: "2" }], C2: [{ cav: "1", to: "S1" }] });
+    deleteTableRow(doc, "tC1", 0);
+    expect([goes(doc, "C1"), goes(doc, "C2")]).toEqual([[""], ["S1"]]);
+  });
+
+  it("leaves the pin of the other half of a mated pair, for the check to report", () => {
+    const doc = star({
+      C1: [{ cav: "1", net: "24V" }, { cav: "2" }],
+      C2: [{ cav: "1", net: "24V", to: "C3", pin: "1" }, { cav: "2" }],
+      C3: [{ cav: "1", net: "24V", to: "C2", pin: "1" }],
+    });
+    expect(mateConnectors(doc, "nC1", "nC2")).toBe(true);
+    deleteTableRow(doc, "tC1", 0);
+    syncDerived(doc);
+    expect([goes(doc, "C2"), goes(doc, "C3")]).toEqual([["C3.1", ""], ["C2.1"]]);
+    expect(checkMateOf(doc, "nC1")!.wrong.map((w) => w.pin)).toEqual(["1"]);
+  });
+
+  it.each(["tC1", "tC2"])("lets go at the other end with tracking off in %s, as clearing does", (id) => {
+    const doc = star({
+      C1: [{ cav: "1", to: "C2", pin: "1" }, { cav: "2" }],
+      C2: [{ cav: "1", to: "C1", pin: "1" }],
+    });
+    doc.tables.find((x) => x.id === id)!.autoLink = false;
+    deleteTableRow(doc, "tC1", 0);
+    expect(goes(doc, "C2")).toEqual([""]);
+  });
+
+  it("works on a table that is no pin-out, and keeps the last row", () => {
+    const { doc, table } = grid(["A"], [["1"], ["2"]]);
+    deleteTableRow(doc, "t", 5);
+    expect(table.rows).toHaveLength(2);
+    deleteTableRow(doc, "t", 0);
+    deleteTableRow(doc, "t", 0);
+    expect(table.rows).toEqual([["2"]]);
   });
 });
 
@@ -147,6 +260,7 @@ describe("a table that is not there", () => {
     moveTableRow(doc, "x", 0, 1);
     insertTableColumn(doc, "x", 0, "New");
     deleteTableColumn(doc, "x", 0);
+    deleteTableRow(doc, "x", 0);
     importTableRows(doc, "x", [["A"], ["2"]]);
     expect(JSON.stringify(doc)).toBe(before);
   });

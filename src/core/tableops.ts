@@ -3,8 +3,9 @@
  * it, so they have to be called from inside a store edit.
  */
 import { adoptCables } from "./cables";
-import { findTable, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./doc";
+import { cell, destLabel, findTable, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./doc";
 import { adoptNets } from "./nets";
+import { clearRow } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
 const blankRow = (width: number): string[] => new Array<string>(Math.max(1, width)).fill("");
@@ -46,9 +47,21 @@ export function moveTableRow(doc: HarnessDoc, tableId: string, from: number, del
 /** A table keeps at least one row. */
 export const canDeleteRow = (table: Table): boolean => table.rows.length > 1;
 
+/**
+ * Deletes a row, and takes its wire out at the other end too, or that would go
+ * on naming a pin that is not there. A cavity with two wires in it has two rows:
+ * only the wire of this one goes.
+ */
 export function deleteTableRow(doc: HarnessDoc, tableId: string, at: number): void {
   const table = findTable(doc, tableId);
-  if (table && canDeleteRow(table)) table.rows.splice(at, 1);
+  const row = table?.rows[at];
+  if (!table || !row || !canDeleteRow(table)) return;
+  const cols = tableColumns(table);
+  const wireOf = (r: string[]): string => `${cell(r, cols.cavity)}>${destLabel(r, cols)}`;
+  // a row written twice is one wire, which the row that stays still has
+  const repeated = table.rows.some((r, i) => i !== at && wireOf(r) === wireOf(row));
+  if (!repeated) clearRow(doc, tableId, at);
+  table.rows.splice(at, 1);
 }
 
 /** Puts an empty column before the one at `at`, with every row brought to the width of the table. */

@@ -47,6 +47,7 @@ import { canMate, checkMateOf, mateChoices } from "@/core/mates";
 import { clearRow, connectionCount, deleteConnector, deleteFromSheet } from "@/core/rewire";
 import {
   addTableRow,
+  canDeleteRow,
   deleteTableColumn,
   deleteTableRow,
   importTableRows,
@@ -959,7 +960,12 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number, alo
           disabled: row >= (table.rows.length ?? 1) - 1,
           run: () => moveRow(app, id, row, 1),
         });
-        items.push({ label: t("props.table.deleteRow"), danger: true, run: () => deleteRow(app, id, row) });
+        items.push({
+          label: t("props.table.deleteRow"),
+          danger: true,
+          disabled: !canDeleteRow(table),
+          run: () => deleteRow(app, id, row),
+        });
       }
       if (col !== undefined) {
         items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
