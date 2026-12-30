@@ -14,6 +14,7 @@ import { findTable } from "@/core/doc";
 import {
   cavityTables,
   cell,
+  isAutoLinkEnabled,
   isCavityTable,
   isOrphanTable,
   tableColumns,
@@ -33,6 +34,7 @@ import {
   TYPE_ROW,
 } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
+import { trackingTexts } from "@/render/trackingnote";
 import { setCellView } from "./cellview";
 import { swatch } from "./colorpicker";
 import { assignConnectorType } from "./connectortype";
@@ -196,13 +198,6 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
       name.dataset["tip"] = t("table.noConnector");
     }
     title.append(make("div", "tv__num", String(number)), name);
-    if (table.autoLink === false) {
-      const off = make("span", "tv__used", "⊘");
-      off.dataset["tip"] = t("props.table.autoLinkOff");
-      off.setAttribute("role", "img");
-      off.setAttribute("aria-label", t("props.table.autoLinkOff"));
-      title.append(off);
-    }
 
     const type = connectorType(table.connector?.type);
     const states = [...pinStates(table).values()];
@@ -235,7 +230,16 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     // with a picture anywhere there is room for one everywhere, so that the columns stay in line
     if (type) body.append(face(table, marks, found?.tables.get(table.id)));
     else if (pictures) body.append(make("div", "tv__facebox"));
-    box.append(title, body);
+    box.append(title);
+    if (!isAutoLinkEnabled(table)) {
+      const { status, about } = trackingTexts();
+      const off = make("p", "tv__off");
+      // part of the title, so that a right click on it has the entry it names
+      at(off, table.id, TITLE_ROW);
+      off.append(make("b", "", `${status}.`), ` ${about}`);
+      box.append(off);
+    }
+    box.append(body);
     return box;
   };
 

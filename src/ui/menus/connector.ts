@@ -15,7 +15,7 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { mateConnectors, mergeNodes, spliceNode } from "@/core/graphedit";
-import { isCavityTable } from "@/core/cavity";
+import { isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import { isCollapsed } from "@/core/collapse";
 import { renameConnector } from "@/core/renameconnector";
 import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core/catalog";
@@ -201,7 +201,7 @@ export function nodeItems(app: AppContext, id: string): MenuItem[] {
             label: t("menu.selectLinkedTable"),
             run: () => app.store.select({ type: "table", id: linked.id }),
           });
-        }
+        } else items.push(trackingItem(app, linked));
       } else {
         items.push({ label: t("menu.createCavityTable"), run: () => createCavityTable(app, id) });
       }
@@ -236,6 +236,7 @@ function canSpliceNodeItems(app: AppContext, id: string): MenuItem[] {
     { label: app.t("menu.rename"), run: () => void renameFlow(app, id) },
     noteRefsItem(app, id),
     ...(table ? [collapseItem(app, table)] : []),
+    ...(table && isCollapsed(table) ? [trackingItem(app, table)] : []),
     { separator: true },
   ];
 }
@@ -506,4 +507,20 @@ export const collapseItem = (app: AppContext, table: Table): MenuItem =>
 export function startBranchFrom(app: AppContext, nodeId: string): void {
   app.store.select({ type: "node", id: nodeId });
   app.store.setTool("branch");
+}
+
+/** In the menu of a table, and of its connector while the table is folded into it. */
+export function trackingItem(app: AppContext, table: Table): MenuItem {
+  const tracking = isAutoLinkEnabled(table);
+  return {
+    label: app.t(tracking ? "menu.autoLinkOff" : "menu.autoLinkOn"),
+    run: () => {
+      app.store.edit((doc) => {
+        const target = findTable(doc, table.id);
+        if (!target) return;
+        if (tracking) target.autoLink = false;
+        else delete target.autoLink;
+      }, "table.autolink");
+    },
+  };
 }

@@ -14,6 +14,8 @@ import type { Attrs } from "./svg";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { WARN_FILL, drawWarning } from "./modules";
 import { palette } from "./palette";
+import { screenMarksLeftOut } from "./screenonly";
+import { drawTrackingNote, noteUnder } from "./trackingnote";
 
 /** Row height and text size of the tables. */
 export const ROW_H = 17;
@@ -49,22 +51,6 @@ export function setSuggestions(table: Table, rows: RowSuggestions | undefined): 
   else suggested.delete(table);
 }
 
-let leftOut = false;
-
-/**
- * Measures and draws as if nothing were suggested: a file or a sheet of paper has
- * no suggestions on it, and no room left for them.
- */
-export function withoutSuggestions<T>(fn: () => T): T {
-  const before = leftOut;
-  leftOut = true;
-  try {
-    return fn();
-  } finally {
-    leftOut = before;
-  }
-}
-
 /** What a cell with nothing in it says of the wire suggested there. */
 export function suggestedText(
   rows: RowSuggestions | undefined,
@@ -98,7 +84,7 @@ export function tableColumnWidths(t: Table): number[] {
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
     }
-    const offers = leftOut ? undefined : suggested.get(t);
+    const offers = screenMarksLeftOut() ? undefined : suggested.get(t);
     if (offers && (c === cols.dest || c === cols.destPin)) {
       for (const row of offers.keys()) {
         const offer = suggestedText(offers, row, c, cols, translate);
@@ -172,7 +158,10 @@ export function tableSize(table: Table, meta: DocMeta, t: Translate): { w: numbe
     return { w: layout.W, h: layout.H };
   }
   const w = tableWidth(table);
-  return { w, h: bands(table, w).end };
+  const { end } = bands(table, w);
+  // past the last row, so that what the table shows stays where it is
+  const note = noteUnder(table, w);
+  return note ? { w: Math.max(w, note.w), h: end + note.h } : { w, h: end };
 }
 
 /**
@@ -280,6 +269,9 @@ export function drawTable(
     g,
   );
 
+  const note = noteUnder(table, W);
+  if (note) drawTrackingNote(note, 0, H, g);
+
   /** A mark in the title that has something to say when pointed at, and is otherwise the title. */
   const hint = (mark: SVGElement, tip: string): void => {
     if (nets.exporting) return;
@@ -309,8 +301,6 @@ export function drawTable(
       g,
     );
     mark("t", 0, 0, W);
-    // an isolated table takes no part in automatic linking, and the sheet should say so
-    const isolated = table.autoLink === false;
     text(
       W / 2,
       ROW_H - 5,
@@ -320,7 +310,6 @@ export function drawTable(
         FONT + 1,
         W -
           10 -
-          (isolated ? 16 : 0) -
           (orphan ? 16 : 0) -
           (!nets.exporting && suggestionCount(suggested.get(table)) > 1 ? TAKE_ALL_W * 2 : 0) -
           (isCavityTable(table) && !nets.exporting ? TOGGLE_W * (hasFace(table) ? 4 : 2) : 0),
@@ -347,20 +336,6 @@ export function drawTable(
     const pictured = folds && hasFace(table) && hasTypeLine(table);
     if (folds) onTop.push(drawFold(W, table, t));
     if (pictured) onTop.push(drawViewSwitch(W - TOGGLE_W, table, t));
-    if (isolated) {
-      const off = text(
-        W - 6 - (pictured ? TOGGLE_W * 2 : folds ? TOGGLE_W : 0),
-        ROW_H - 5,
-        "⊘",
-        {
-          "font-size": FONT + 1,
-          "text-anchor": "end",
-          fill: palette().textDim,
-        },
-        g,
-      );
-      hint(off, t("props.table.autoLinkOff"));
-    }
     y += ROW_H;
   }
 

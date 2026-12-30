@@ -4,7 +4,7 @@
  * termination lists have their own in `catalogItems`.
  */
 import { findTable, isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
-import { destLabel, tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
+import { destLabel, tableColumns, isCavityTable } from "@/core/cavity";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
 import { fixedType, sharesPin, wiredRowsOfPin } from "@/core/fixedpins";
 import { clearRow } from "@/core/rewire";
@@ -37,7 +37,7 @@ import { openMenu } from "../menu";
 import type { MenuItem } from "../menu";
 import { netMenuItems } from "../nets";
 import { editOnSheet, tellFixed } from "../sheet-edit";
-import { collapseItem, deleteConnectorFlow, mateItems } from "./connector";
+import { collapseItem, deleteConnectorFlow, mateItems, trackingItem } from "./connector";
 import { doubleCrimpItems } from "./doublecrimp";
 import { editDoc, removeEntity } from "./edit";
 import type { AppContext } from "@/app/context";
@@ -240,18 +240,7 @@ export function tableItems(
       });
     }
     items.push({ label: t("menu.linkToConnector"), run: () => linkTableMenu(app, id) });
-    const tracking = isAutoLinkEnabled(table);
-    items.push({
-      label: t(tracking ? "menu.autoLinkOff" : "menu.autoLinkOn"),
-      run: () => {
-        app.store.edit((doc) => {
-          const target = findTable(doc, id);
-          if (!target) return;
-          if (tracking) target.autoLink = false;
-          else delete target.autoLink;
-        }, "table.autolink");
-      },
-    });
+    items.push(trackingItem(app, table));
     items.push({ separator: true });
   }
 

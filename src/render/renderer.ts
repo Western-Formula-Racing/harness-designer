@@ -42,7 +42,8 @@ import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
-import { drawTable, setSuggestions, tableSize, withoutSuggestions } from "./tables";
+import { withoutScreenMarks } from "./screenonly";
+import { drawTable, setSuggestions, tableSize } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
@@ -1003,9 +1004,9 @@ export class Renderer implements RendererApi {
    */
   renderToString(): string {
     try {
-      return withoutSuggestions(() => this.exportDrawing());
+      return withoutScreenMarks(() => this.exportDrawing());
     } finally {
-      // the screen again, with whatever is suggested on it
+      // the screen again, with the marks that are only for it
       this.redrawNow();
     }
   }

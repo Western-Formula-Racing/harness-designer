@@ -454,6 +454,11 @@ body {
 .tv__name.is-orphan {
   color: var(--red);
 }
+.tv__off {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
 .tv__used {
   align-self: center;
   padding: 0 12px;
@@ -2282,6 +2287,7 @@ body {
      and it is not what goes on the workshop sheet */
   .canvas--schematic,
   .canvas--tables,
+  .screen-only,
   .toasts {
     display: none !important;
   }

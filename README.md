@@ -104,6 +104,11 @@ schematic and in the table view.
 - `Esc` lets go without moving anything, and `Ctrl+Z` puts it back.
 - To move a table drag its title, and to move a box in the schematic drag its name.
 
+### Automatic tracking
+
+Tracking fills in the other end of a wire as you write one. Right-click a pin table to turn it off for that table, which
+the two-ends check then skips too. A note stays on the table while it is off, and is left out of prints and exports.
+
 ### Table view
 
 Pick **Tables** in the view drop-down to write a harness as one long sheet of tables, before laying it out. Every

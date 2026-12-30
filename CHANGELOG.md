@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:
+  what is off, and how to turn it back on. The menu of a folded connector has the entry too. It is not printed or exported.
 - **Suggested wires.** A pin with a net and no wire shows in grey under **To** and **PIN** the pin or splice on the same net,
   and one click on its tick connects both ends. The button in the title takes all those of the connector. A dash under **To** and a pin number already
   written are kept. The list under **To** puts first what is suggested.
