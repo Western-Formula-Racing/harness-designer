@@ -22,7 +22,7 @@ import { DiskFile, DiskFileError } from "./diskfile";
 import type { FileHandleLike } from "./diskfile";
 import { fingerprint, followLink, keepHandle } from "./filelink";
 import type { FileLink } from "./filelink";
-import { listSaves, saveHandle, saveNameFrom } from "./saves";
+import { listSaves, saveHandle, saveNameFrom, teamHandle } from "./saves";
 import { documentFileName, saveDocToFile, serializeDoc } from "./file";
 import { ReloadGuard } from "./reloadguard";
 import { createWriteQueue } from "./writequeue";
@@ -54,6 +54,17 @@ export interface FileSession extends FileApi {
   restore(link: FileLink | null, safe?: string): Promise<void>;
   /** the name of a file that was opened without a link, for the first Save to propose */
   openedAs(name: string): void;
+  /** the drawing of the team that is on screen, by its file */
+  readonly teamFile: string | null;
+  /** writes what is waiting to be, and says whether the file holds the drawing as it is on screen */
+  settle(): Promise<boolean>;
+  /**
+   * Opens a drawing of the team once `prepare` has put it in place; on the one
+   * already on screen it is read again. False when it was decided not to.
+   */
+  openTeam(name: string, prepare: () => Promise<void>): Promise<boolean>;
+  /** the drawing on screen goes to this file of the team from now on */
+  moveToTeam(name: string): Promise<void>;
 }
 
 export function createFileSession(options: FileSessionOptions): FileSession {
@@ -98,7 +109,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   const keepPlace = async (kind: FileLink["kind"]): Promise<void> => {
     const handle = disk.linked?.handle;
     if (!handle) return;
-    const key = kind === "saves" ? handle.name : await keepHandle(handle);
+    const key = kind === "handle" ? await keepHandle(handle) : handle.name;
     if (disk.linked?.handle !== handle) return;
     place = key === null ? null : { kind, key };
     placeOf = handle;
@@ -237,7 +248,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     const name = saveNameFrom(typed);
     if (!name) return;
     const taken = (await listSaves())?.find((other) => other.toLowerCase() === name.toLowerCase());
-    if (taken && taken !== disk.name) {
+    if (taken && !(taken === disk.name && place?.kind === "saves")) {
       const ok = await dialogs.confirm({
         title: t("dialog.overwrite.title"),
         body: t("saves.taken", { name: taken }),
@@ -290,6 +301,40 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       return { ...place, seen: disk.isStale ? "" : linked.seen };
     },
 
+    get teamFile() {
+      return place?.kind === "team" && placeOf === disk.linked?.handle ? place.key : null;
+    },
+
+    async settle(): Promise<boolean> {
+      await flush();
+      return !disk.isStale && serializeDoc(store.doc) === safeText;
+    },
+
+    async openTeam(name: string, prepare: () => Promise<void>): Promise<boolean> {
+      if (session.teamFile === name) {
+        await flush();
+        await prepare();
+        if (await disk.check()) await session.reload();
+        return true;
+      }
+      if (!(await mayReplace())) return false;
+      await prepare();
+      await disk.attach(teamHandle(name), (read) => adopt(read, "open"));
+      await keepPlace("team");
+      return true;
+    },
+
+    async moveToTeam(name: string): Promise<void> {
+      window.clearTimeout(timer);
+      timer = undefined;
+      await queue(async () => {
+        disk.use(teamHandle(name));
+        await writeDoc(true);
+      });
+      guard.clear();
+      await keepPlace("team");
+    },
+
     safe: () => (restoring ? undefined : fingerprint(safeText)),
 
     async restore(link: FileLink | null, safe = ""): Promise<void> {
@@ -302,7 +347,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         // the drawing may have been replaced, or given another file, at every wait
         if (!link || !handle || !restoring) return;
         // a file of the folder that is gone, or a page now served by something else
-        if (link.kind === "saves") await handle.getFile();
+        if (link.kind !== "handle") await handle.getFile();
         if (!restoring) return;
         place = { kind: link.kind, key: link.key };
         placeOf = handle;

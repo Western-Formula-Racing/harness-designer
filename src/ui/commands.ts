@@ -376,6 +376,12 @@ export function registerBuiltinCommands(app: AppContext): void {
       shortcut: "Ctrl+Shift+S",
       run: (a) => a.file.saveAs(),
     },
+    {
+      id: "team.show",
+      titleKey: "team.title",
+      enabled: (a) => a.team.available,
+      run: (a) => a.team.show(),
+    },
     { id: "config.export", titleKey: "config.export.title", run: (a) => exportConfig(a) },
     { id: "config.import", titleKey: "config.import", run: (a) => importConfig(a) },
     {

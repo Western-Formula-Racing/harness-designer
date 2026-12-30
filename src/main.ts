@@ -43,6 +43,7 @@ import { announceDocSaved, watchOtherTabs } from "./io/tabs";
 import { isConfig } from "./core/config";
 import { readDocFile } from "./io/file";
 import { createFileSession } from "./io/filesession";
+import { createTeamPanel } from "./ui/team";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
@@ -120,7 +121,10 @@ const file = createFileSession({
   dialogs,
   t,
   openWithoutLink: () => fileInput.click(),
-  linkChanged: () => autosave.save(),
+  linkChanged: () => {
+    autosave.save();
+    team.fileChanged();
+  },
   pickSave: async (names) => {
     const choice = await pickFrom(app, {
       title: t("saves.open"),
@@ -134,9 +138,12 @@ const file = createFileSession({
   },
 });
 
+const team = createTeamPanel(() => app, file);
+
 const app: AppContext = {
   store,
   file,
+  team,
   renderer,
   schematic,
   t,
@@ -610,7 +617,7 @@ const restored = autosave.restore();
 if (!restored.doc) file.detach();
 store.load(restored.doc ?? sampleDoc(t), { reason: "init" });
 if (restored.unreadable) toast.error(t("toast.autosaveUnreadable", { key: UNREADABLE_KEY }));
-void file.restore(restored.link, restored.safe);
+void file.restore(restored.link, restored.safe).then(() => team.start());
 app.refreshUi();
 requestAnimationFrame(fitViewsIfNeeded);
 
