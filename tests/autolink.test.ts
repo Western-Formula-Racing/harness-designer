@@ -268,8 +268,8 @@ describe("mutual linking", () => {
   it("a row with no destination has no effect", () => {
     const doc = build();
     expect(autoLinkRow(doc, "t1", 1).status).toBe("no-destination");
-    expect(rowHasDestination(findTable(doc, "t1")!, 1)).toBe(false);
-    expect(rowHasDestination(findTable(doc, "t1")!, 0)).toBe(true);
+    expect(rowHasDestination(doc, findTable(doc, "t1")!, 1)).toBe(false);
+    expect(rowHasDestination(doc, findTable(doc, "t1")!, 0)).toBe(true);
   });
 
   it("works with the historical single-column C3.3 format too", () => {

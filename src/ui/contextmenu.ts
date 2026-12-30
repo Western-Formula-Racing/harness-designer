@@ -25,7 +25,6 @@ import {
   segmentPath,
   unmateConnector,
   nodeForTable,
-  renameNode,
   segmentEnds,
   splitSegment,
   tableForNode,
@@ -34,6 +33,7 @@ import {
   spliceNode,
 } from "@/core/doc";
 import { isCollapsed } from "@/core/collapse";
+import { renameConnector } from "@/core/renameconnector";
 import {
   catalogOf,
   isCatalog,
@@ -80,6 +80,7 @@ import { cellView } from "./cellview";
 import { showsTables } from "./viewmode";
 import { openModule, rotateModule } from "./modules";
 import { netMenuItems } from "./nets";
+import { renameFromInput } from "./rename";
 import { editOnSheet } from "./sheet-edit";
 import type { SchematicMenuTarget } from "./schematic";
 import type { AppContext } from "@/app/context";
@@ -552,7 +553,6 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
   if (!choice) return;
 
   if (choice.type === "pick") {
-    const taken = (name: string): boolean => app.doc.nodes.some((n) => n.id !== id && n.name === name);
     let refused = "";
     editDoc(
       app,
@@ -564,10 +564,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
         if (target.style === "splice" || target.style === "none") target.style = "plug";
         table.node = target.id;
         const name = /^([A-Za-z0-9_+-]+)/.exec(table.title ?? "")?.[1] ?? "";
-        if (name && name !== target.name) {
-          if (taken(name)) refused = name;
-          else renameNode(doc, target, name);
-        }
+        if (name && renameConnector(doc, id, name).taken) refused = name;
       },
       "connector",
     );
@@ -609,16 +606,7 @@ async function renameFlow(app: AppContext, id: string): Promise<void> {
   });
   if (value === null) return;
 
-  let updated = 0;
-  const changed = editDoc(
-    app,
-    (doc) => {
-      const target = findNode(doc, id);
-      if (target) updated = renameNode(doc, target, value.trim());
-    },
-    "rename",
-  );
-  if (changed && updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+  if (renameFromInput(app, id, value)) app.refreshProps();
 }
 
 function createCavityTable(app: AppContext, id: string): void {

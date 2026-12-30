@@ -190,6 +190,16 @@ describe("replaceAll", () => {
     expect(doc.tables[0]?.title).toBe("A - Headlights");
   });
 
+  it("renames a connector by the rule every other way of renaming follows", () => {
+    const doc = harness();
+    const target = { kind: "connector", node: "a" } as const;
+    expect(replaceAt(doc, target, "A", "b", opt())).toBe(false);
+    expect(doc.nodes[0]?.name).toBe("A");
+    expect(replaceAt(doc, target, "A", "A 1.2", opt())).toBe(true);
+    expect(doc.nodes[0]?.name).toBe("A_1_2");
+    expect(replaceAt(doc, target, "_", " ", opt())).toBe(false);
+  });
+
   it("leaves the references to a connector alone when its rename is refused", () => {
     const doc = harness();
     // "A" is not a whole cell here, so the A.1 and A.2 cells and the table title match too

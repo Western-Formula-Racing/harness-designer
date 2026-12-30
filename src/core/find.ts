@@ -1,6 +1,7 @@
-import { findInline, findNode, findSegment, findTable, nodeForTable, renameNode, titleProblem } from "./doc";
+import { findInline, findNode, findSegment, findTable, nodeForTable, titleProblem } from "./doc";
 import { hasTypeLine } from "./connectorpins";
 import { connectorType } from "./connectortypes";
+import { renameConnector } from "./renameconnector";
 import type { DocMeta, HarnessDoc, Table } from "./types";
 
 /**
@@ -105,14 +106,14 @@ function setText(doc: HarnessDoc, target: FindTarget, value: string): boolean {
     }
     case "connector": {
       const node = findNode(doc, target.node);
-      const name = value.trim();
       // a connector with no name, or the name of another one, would break every
       // reference to it: that replacement is refused rather than half done
-      if (!node || !name || doc.nodes.some((n) => n.id !== node.id && n.name === name)) return false;
+      if (!node || !value.trim()) return false;
+      const before = node.name;
       // renaming also carries the new name into the table title and every
       // `NAME.cavity` that pointed at it
-      renameNode(doc, node, name);
-      return true;
+      renameConnector(doc, node.id, value);
+      return node.name !== before;
     }
     case "length": {
       const segment = findSegment(doc, target.segment);
