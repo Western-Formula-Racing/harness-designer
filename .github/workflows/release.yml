@@ -30,11 +30,7 @@ jobs:
       - run: npm install --no-audit --no-fund
 
       # a tag that does not pass the gates is not a release
-      - run: npm run typecheck
-      - run: npm test
-
-      - run: npm run build
-      - run: npm run build:standalone
+      - run: npm run check
 
       - name: Package the artefacts
         run: |

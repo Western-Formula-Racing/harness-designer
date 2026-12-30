@@ -85,10 +85,25 @@ Run `node scripts/benchmark-routing.mjs` to time 5,000 single-branch wires
 across 250 branches. Compare medians on the same machine and Node version.
 This measures routing separately from drawing the result.
 
+## Protecting main
+
+Use a feature branch and a pull request. Review the diff and wait for both
+Linux and Windows checks before merging. A failed check can still be merged
+when GitHub branch protection is unavailable.
+
+To block direct pushes to `main` in a fresh clone, run
+`git config --local core.hooksPath .githooks` if you have no existing hooks.
+If you already use hooks, integrate the check in `.githooks/pre-push` with your
+existing pre-push hook. Local hooks can be bypassed and do not run on GitHub.
+
 ## Before opening a pull request
 
+Read the [engineering rules](AGENTS.md). The same command runs locally, in CI
+and before packaging a release. It checks lint, formatting, tests, TypeScript
+and both distributions. Local drawings in `saves/` are excluded from formatting.
+
 ```bash
-npm run typecheck && npm run lint && npm test && npm run build
+npm run check
 ```
 
 Keep commits focused: one logical change each, with a message that says why.

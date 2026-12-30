@@ -5,9 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -21,11 +28,4 @@ jobs:
       # so a clean install would refuse a lock it considers out of sync
       - run: npm install --no-audit --no-fund
 
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm test
-
-      # both distributions are built: the single-file one uses a different config
-      - run: npm run build
-      - run: npm run build:standalone
+      - run: npm run check
