@@ -10,16 +10,21 @@ import {
   type CanOutcome,
 } from "@/core/cansplice";
 import { addCableColumn, cableStates, setGround, setWireCable } from "@/core/cables";
+import { movePin } from "@/core/movepin";
 import { connectNet } from "@/core/netconnect";
 import { netState, wiredOtherwise } from "@/core/nets";
 import { buildNetGraph } from "@/core/netgraph";
 import { normalizeDoc } from "@/core/normalize";
-import { deleteFromSheet } from "@/core/rewire";
+import { deleteFromSheet, disconnectWire } from "@/core/rewire";
 import { wireRowsWithLength } from "@/core/routing";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
+import { suggestedWires, takeSuggestions } from "@/core/wiresuggest";
+import { wireTargets } from "@/core/wiretargets";
 import { t } from "@/i18n";
+import type { AppContext } from "@/app/context";
+import { picksUpPin } from "@/ui/pindrag";
 import { harnessBook } from "@/io/harnessbook";
 import { table, type PinRow } from "./nethelpers";
 
@@ -337,6 +342,60 @@ describe("a net with a CAN splice", () => {
     expect(JSON.stringify(doc)).toBe(before);
     expect(wiredOtherwise(buildNetGraph(doc), netState(doc, "CAN_L")!)).toBe(false);
   });
+});
+
+describe("suggested wires on a net with a CAN splice", () => {
+  const PAIR: PinRow[] = [
+    { cav: "1", net: "CAN_H" },
+    { cav: "2", net: "CAN_L" },
+  ];
+  /** The trunk, and C and D on its nets with no wire. */
+  const waiting = (): HarnessDoc => {
+    const doc = trunk({}, PAIR);
+    return normalizeDoc({
+      ...doc,
+      nodes: [...doc.nodes, { id: "nD", x: 700, y: 300, kind: "connector", name: "D" }],
+      tables: [...doc.tables, table("D", PAIR)],
+    });
+  };
+  const offers = (doc: HarnessDoc, id: string) => [...(suggestedWires(doc).get(id)?.values() ?? [])];
+
+  it("do not join two nodes past the splice, one by one or all together", () => {
+    const doc = waiting();
+    expect(offers(doc, "tC")).toEqual([{ to: "D.1" }, { to: "D.2" }]);
+    cut(doc);
+    expect([offers(doc, "tC"), offers(doc, "tD")]).toEqual([[], []]);
+    expect(takeSuggestions(doc, "tC")).toEqual({ made: 0, differ: 0 });
+  });
+
+  it("go to a joint that has room, which the list under To puts first as well", () => {
+    const doc = waiting();
+    cut(doc, node("C"));
+    disconnectWire(doc, ["C.1", "S1.H"]);
+    expect(offers(doc, "tD")).toEqual([{ to: "S1.H" }]);
+    expect(wireTargets(doc, "tD", 0).sameNet[0]?.name).toBe("S1");
+  });
+
+  it("leave other nets as they were", () => {
+    const doc = trunk({}, [{ cav: "1", net: "5V" }]);
+    doc.nets!.push({ name: "5V", color: "red", join: "separate" });
+    doc.tables[0]!.rows.push(["9", "5V", "", "", "", "", ""]);
+    cut(doc);
+    expect(offers(doc, "tC")).toEqual([{ to: "A.9" }]);
+  });
+});
+
+it("keeps H and L of a CAN splice where they are when a pin is dragged", () => {
+  const doc = trunk();
+  const splice = spliceOf(cut(doc, node("C")));
+  const joints = doc.tables.find((x) => x.node === splice)!;
+  const before = JSON.stringify(doc);
+  const app = { doc } as unknown as AppContext;
+  expect(picksUpPin(app, { table: joints.id, pin: "H", shownBy: [] })).toBe(false);
+  expect(picksUpPin(app, { table: "tA", pin: "1", shownBy: [] })).toBe(true);
+  expect(movePin(doc, joints.id, "H", "L")).toBeNull();
+  expect(movePin(doc, joints.id, "H", "X")).toBeNull();
+  expect(JSON.stringify(doc)).toBe(before);
 });
 
 it("divides a length in the unit it was written in", () => {

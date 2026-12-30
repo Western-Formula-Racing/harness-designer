@@ -109,6 +109,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Suggested wires no longer join two nodes of a CAN bus past its splice.** On a net with a CAN splice, only a free place
+  in a splice is suggested.
+- **`H` and `L` of a CAN splice can no longer be swapped by dragging one onto the other**, which put wires on the wrong line.
 - **Moving a wire that only one end has written** no longer replaces another wire in the pin that stays: it is refused, and the
   message names the pin that is taken.
 - **Clearing one of two rows that hold the same wire** no longer takes it out of the other row and the far end.

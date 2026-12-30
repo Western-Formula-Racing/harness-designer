@@ -8,7 +8,7 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow } from "./autolink";
-import { findTable, mateOf, nodeForTable, tableForNode } from "./doc";
+import { findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
 import { cavityTables, cell, isBlankCell, tableColumns } from "./cavity";
 import { rowNet } from "./netgraph";
 import { pointedLabels, renameCavities } from "./rewire";
@@ -20,7 +20,17 @@ function pinOrder(table: Table): string[] {
   return [...new Set(table.rows.map((row) => cell(row, cavity)).filter(Boolean))];
 }
 
-/** Whether there is anything on a pin to be picked up. */
+/** Whether what is on a pin can be dragged to another. H and L of a CAN splice say which line a wire is on. */
+export function canPickUpPin(doc: HarnessDoc, table: Table, pin: string): boolean {
+  return !fixedPins(doc, table) && pinHasContent(table, pin);
+}
+
+const fixedPins = (doc: HarnessDoc, table: Table): boolean => {
+  const node = nodeForTable(doc, table);
+  return !!node && isCanSplice(node);
+};
+
+/** Whether there is anything on a pin. */
 export function pinHasContent(table: Table, pin: string): boolean {
   const { cavity } = tableColumns(table);
   return (
@@ -104,6 +114,7 @@ export interface MovedPin {
 export function movePin(doc: HarnessDoc, tableId: string, from: string, to: string): MovedPin | null {
   const table = findTable(doc, tableId);
   if (!table || from === to || !pinOrder(table).includes(from)) return null;
+  if (fixedPins(doc, table)) return null;
   const tables = cavityTables(doc);
   if (!pinOrder(table).includes(to)) {
     // a pin the picture has and the table has no row for
