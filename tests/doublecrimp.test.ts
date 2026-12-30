@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { routedWireList } from "@/core/factories";
 import { findTable } from "@/core/doc";
+import { secondWireRow } from "@/core/doublecrimp";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { wireListCsv } from "@/core/wirelist";
@@ -166,16 +167,21 @@ describe("adding a double crimp", () => {
     expect([at(store.doc, "ECU", 1, "Colour"), at(store.doc, "ECU", 1, "Net")]).toEqual(["Blue", "5V"]);
   });
 
-  it("leaves a dash, and text that is no place, in the rows they are in", async () => {
-    open(
-      harness([
-        { cav: "12", to: "-" },
-        { cav: "12", to: "see note" },
-      ]),
-    );
+  it("leaves a dash in the row it is in", async () => {
+    open(harness([{ cav: "12", to: "-" }]));
     start("tECU", 1);
     await pick("SB", "1");
-    expect(goes(store.doc, "ECU")).toEqual(["SA.1", "SB.1", "-", "see note", ""]);
+    expect(goes(store.doc, "ECU")).toEqual(["SA.1", "SB.1", "-", ""]);
+  });
+
+  it.each(["S2 → W1", "see note"])("counts %j as a wire, though it names no pin", (to) => {
+    open(harness([{ cav: "12", to }]));
+    expect([offered("tECU", 0), offered("tECU", 1)]).toEqual([false, false]);
+    expect(secondWireRow(store.doc, "tECU", 0)).toBeNull();
+    untouched();
+    // on its own it is not a wire a second one can be put beside
+    findTable(store.doc, "tECU")!.rows.shift();
+    expect(offered("tECU", 0)).toBe(false);
   });
 
   it("is only for a pin with one wire", async () => {
