@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   a header it knows, which harness connectors go into it. A newer netlist shows which pins moved.
 - **Find a net in the list.** The list of nets on a pin has a search box, which keeps the last search for the next pin.
   A letter pressed in the list goes to the first net that starts with it. The Nets panel can be searched too.
+- **Mates are checked, and made in one step.** Right-click a connector → **Add mate** makes its other half, plugged in and
+  with the same pins on the same nets. **Mate with…** joins it to one already drawn. A pin on two different nets gets the
+  yellow mark and is an error in the check.
 - **Table view.** **Tables** in the view drop-down shows every connector as a numbered table with its picture, one under
   the other, to write a harness like a spreadsheet before laying it out. It is the same drawing as the sheet and the
   schematic, and connectors added there wait on the sheet to be placed.

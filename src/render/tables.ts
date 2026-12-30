@@ -1,3 +1,4 @@
+import type { PinNeed } from "@/core/modules";
 import { isCavityTable, tableColumns } from "@/core/doc";
 import type { TableColumns } from "@/core/doc";
 import { colorsOf } from "@/core/colors";
@@ -136,8 +137,8 @@ export interface TableMarks {
   overrides?: ReadonlySet<number>;
   /** rows whose size is not the one of their net */
   otherSizes?: ReadonlySet<number>;
-  /** rows that are not on the net a module needs them on, with that net */
-  needs?: ReadonlyMap<number, string>;
+  /** rows that are not on the net the module or the mated connector has there, with that net */
+  needs?: ReadonlyMap<number, PinNeed>;
   /** rows on the net that is lit */
   lit?: ReadonlySet<number>;
   /** the cavity that was picked */
@@ -467,7 +468,7 @@ export function drawTable(
         "data-id": table.id,
         "data-row": hit.r,
         "data-col": hit.c,
-        ...(need === undefined ? {} : { "data-tip": t("module.needs", { net: need }) }),
+        ...(need === undefined ? {} : { "data-tip": needText(need, t) }),
         style: "cursor:text",
       },
       g,
@@ -749,6 +750,16 @@ export function cellAt(table: Table, point: { x: number; y: number }): { row: nu
   const row = Math.floor((local.y - at.rows) / ROW_H);
   return row >= 0 && row < table.rows.length ? { row, col } : null;
 }
+
+/** What is said of a row that is not on the net it should be. */
+export const needText = (need: PinNeed, t: Translate): string =>
+  need.mate === undefined
+    ? t("module.needs", { net: need.net })
+    : need.absent
+      ? t("mate.needsPin", { name: need.mate })
+      : need.net
+        ? t("mate.needs", { name: need.mate, net: need.net })
+        : t("mate.needsNone", { name: need.mate });
 
 /**
  * Box of a cell in document coordinates, used to place the in-place editor

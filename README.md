@@ -243,6 +243,22 @@ with whatever names and colours you give it.
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
 
+### Mated connectors
+
+Two connectors that plug into each other, such as a bulkhead or the plug of a sensor.
+
+- **Right-click a connector → Add mate** makes the other half: plugged into it, with the same pins on the same nets, and
+  of the type that goes into it when that is known (a DTM 12 plug gets a DTM 12 receptacle). It is called `BSPD_MATE`
+  until you rename it. Wires, cables and notes are not copied, since they belong to the other side.
+- **Mate with…** picks one that is already on the drawing, those of the right type first. Or `Ctrl+click` the two and
+  right-click → **Mate the two connectors**. They stay where they are, with an arrow between them until you bring them
+  together.
+- **Every pin has to be on the same net on both halves.** Where it is not, the yellow mark of the modules is on the mate:
+  click it to see each pin with the net on either side, and to go to its row. **Check** lists the same pins as errors.
+- A pin with no net takes the one across from it by itself. Two different nets are never changed: which one is right is
+  for you to say.
+- The same entries are in the table view, and **Unmate** takes the two apart.
+
 ### Modules
 
 A module is a box the harness plugs into: an ECU, a display, an inverter. It says what each of its pins takes, and the connector you plug into it is checked against that.

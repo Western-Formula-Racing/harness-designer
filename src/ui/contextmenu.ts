@@ -45,6 +45,7 @@ import {
 } from "@/core/catalog";
 import { adoptCables } from "@/core/cables";
 import { findModule, pluggedInto, unplug } from "@/core/modules";
+import { canMate, checkMateOf, mateChoices } from "@/core/mates";
 import { adoptNets } from "@/core/nets";
 import { clearRow, connectionCount, deleteConnector, deleteFromSheet } from "@/core/rewire";
 import { cavityTable, cavityTableFor } from "@/core/factories";
@@ -67,7 +68,9 @@ import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
 import { TITLE_ROW, TYPE_ROW } from "@/render/tables";
-import { placeTable, tellPlacedFar } from "./insert";
+import { addMate, placeTable, tellPlacedFar } from "./insert";
+import { cellView } from "./cellview";
+import { showsTables } from "./viewmode";
 import { openModule, rotateModule } from "./modules";
 import { netMenuItems } from "./nets";
 import { editOnSheet } from "./sheet-edit";
@@ -224,6 +227,67 @@ async function deleteConnectorFlow(
   app.schematic.requestRedraw();
 }
 
+/* ============================ mates ============================ */
+
+/** Mating a connector, or taking it apart from the one it is mated with. */
+function mateItems(app: AppContext, id: string): MenuItem[] {
+  const { t } = app;
+  const joined = mateOf(app.doc, id);
+  if (joined) {
+    return [
+      {
+        label: t("menu.unmateConnector", { name: joined.name || t("validate.nodeUnnamed") }),
+        run: () => editDoc(app, (doc) => void unmateConnector(doc, id), "unmate"),
+      },
+    ];
+  }
+  if (!canMate(app.doc, id)) return [];
+  const items: MenuItem[] = [{ label: t("menu.addMate"), run: () => addMateFlow(app, id) }];
+  if (mateChoices(app.doc, id).length)
+    items.push({ label: t("menu.mateWith"), run: () => openMateMenu(app, id) });
+  return items;
+}
+
+function addMateFlow(app: AppContext, id: string): void {
+  const own = findNode(app.doc, id)?.name || app.t("validate.nodeUnnamed");
+  const made = addMate(app, id);
+  if (!made) {
+    app.toast.error(app.t("toast.mateRefused"));
+    return;
+  }
+  if (showsTables() && made.table) cellView()?.goTo(made.table, 0, 0);
+  else app.store.select({ type: "node", id: made.node });
+  const name = findNode(app.doc, made.node)?.name ?? "";
+  app.toast.show(app.t("toast.mateAdded", { name, own, n: made.pins }));
+}
+
+/** The connectors this one can be mated with, the ones of the right type first. */
+function openMateMenu(app: AppContext, id: string): void {
+  const { t } = app;
+  const node = findNode(app.doc, id);
+  if (!node) return;
+  const table = tableForNode(app.doc, id);
+  const box = table && cellView()?.rectOf(table.id, TITLE_ROW, 0);
+  const at = box ? { x: box.left, y: box.bottom } : app.renderer.worldToScreen(node);
+  const choices = mateChoices(app.doc, id);
+  const entry = ({ node: other, taken }: (typeof choices)[number]): MenuItem => ({
+    label: other.name,
+    find: other.name,
+    // already plugged into another: taking it from there is done there, on purpose
+    disabled: taken !== undefined,
+    ...(taken === undefined ? {} : { shortcut: t("mate.taken", { name: taken }) }),
+    run: () => mateFlow(app, id, other.id),
+  });
+  const fits = choices.filter((c) => c.fits);
+  const others = choices.filter((c) => !c.fits);
+  const items: MenuItem[] = [];
+  if (fits.length) items.push({ header: t("mate.fits") }, ...fits.map(entry));
+  if (fits.length && others.length) items.push({ separator: true });
+  if (others.length)
+    items.push({ header: t(fits.length ? "mate.others" : "mate.all") }, ...others.map(entry));
+  openMenu(at.x, at.y, items, { query: "" });
+}
+
 /* ============================ node ============================ */
 
 function nodeItems(app: AppContext, id: string): MenuItem[] {
@@ -244,13 +308,7 @@ function nodeItems(app: AppContext, id: string): MenuItem[] {
     const [a, b] = group as [string, string];
     items.push({ label: t("menu.mateConnectors"), run: () => mateFlow(app, a, b) });
   }
-  const joined = mateOf(app.doc, id);
-  if (joined) {
-    items.push({
-      label: t("menu.unmateConnector", { name: joined.name || t("validate.nodeUnnamed") }),
-      run: () => editDoc(app, (doc) => void unmateConnector(doc, id), "unmate"),
-    });
-  }
+  items.push(...mateItems(app, id));
   const plugged = pluggedInto(app.doc, id);
   if (plugged) {
     const { module } = plugged;
@@ -376,7 +434,12 @@ function mateFlow(app: AppContext, a: string, b: string): void {
     return;
   }
   const name = (id: string): string => findNode(app.doc, id)?.name || app.t("validate.nodeUnnamed");
-  app.toast.show(app.t("toast.mated", { a: name(a), b: name(b) }));
+  const wrong = checkMateOf(app.doc, a)?.wrong.length ?? 0;
+  if (wrong) {
+    app.toast.error(
+      app.t(wrong === 1 ? "mate.warn.one" : "mate.warn.many", { n: wrong, a: name(a), b: name(b) }),
+    );
+  } else app.toast.show(app.t("toast.mated", { a: name(a), b: name(b) }));
 }
 
 function mergeSelectedNodes(app: AppContext, ids: readonly string[], intoId: string): void {
@@ -951,6 +1014,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number, alo
   }
 
   const node = alone && table ? nodeForTable(app.doc, table) : undefined;
+  if (node) items.push(...mateItems(app, node.id), { separator: true });
   items.push(
     node
       ? {

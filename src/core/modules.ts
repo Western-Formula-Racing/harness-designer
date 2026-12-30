@@ -483,12 +483,22 @@ export interface SocketCheck extends Plugged {
 export const wrongPins = (check: SocketCheck): PinCheck[] =>
   check.pins.filter((p) => p.verdict === "different" || p.verdict === "missing");
 
+/** What a row that is marked should be on, and who says so: the module, or the connector it is mated with. */
+export interface PinNeed {
+  net: string;
+  mate?: string;
+  /** the other half has no such pin */
+  absent?: boolean;
+}
+
 /** By table, the rows that are not on what a module needs them on, with what that is. */
-export function neededNets(checks: readonly SocketCheck[]): Map<string, Map<number, string>> {
-  const out = new Map<string, Map<number, string>>();
+export function neededNets(checks: readonly SocketCheck[]): Map<string, Map<number, PinNeed>> {
+  const out = new Map<string, Map<number, PinNeed>>();
   for (const check of checks) {
     if (!check.table) continue;
-    const rows = wrongPins(check).flatMap(({ rows, need }) => rows.map((row) => [row, need] as const));
+    const rows = wrongPins(check).flatMap(({ rows, need }) =>
+      rows.map((row) => [row, { net: need }] as const),
+    );
     if (rows.length) out.set(check.table.id, new Map(rows));
   }
   return out;
