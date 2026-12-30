@@ -37,6 +37,7 @@ import type { MenuItem } from "../menu";
 import { netMenuItems } from "../nets";
 import { editOnSheet, tellFixed } from "../sheet-edit";
 import { collapseItem, deleteConnectorFlow, mateItems } from "./connector";
+import { doubleCrimpItems } from "./doublecrimp";
 import { editDoc, removeEntity } from "./edit";
 import type { AppContext } from "@/app/context";
 
@@ -127,6 +128,7 @@ export function tableItems(
         disabled: !written,
         run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
       });
+      items.push(...doubleCrimpItems(app, id, row));
       if (sharesPin(table, row))
         items.push({ label: t("menu.removeSecondWire"), run: () => deleteRow(app, id, row) });
     }

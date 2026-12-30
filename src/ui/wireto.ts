@@ -7,9 +7,10 @@
 import type { AppContext } from "@/app/context";
 import { cloneDoc, findTable } from "@/core/doc";
 import { cell, destLabel, ownerName, resolveDest, tableColumns } from "@/core/cavity";
+import { secondWireRow } from "@/core/doublecrimp";
 import { netsAt } from "@/core/nets";
 import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
-import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";
+import type { DetailsConflict, Prefer, RewireOutcome, RowAt, WireOp } from "@/core/rewire";
 import type { HarnessDoc, Point } from "@/core/types";
 import { pinsFor, wireTargets } from "@/core/wiretargets";
 import type { TargetPin, WireTarget } from "@/core/wiretargets";
@@ -44,27 +45,46 @@ export interface WireCell {
   row: number;
   /** the point on screen the list hangs from */
   at: Point;
-  /** opens the cell to be typed in instead */
-  type: () => void;
+  /** opens the cell to be typed in instead, when there is one */
+  type?: () => void;
+  /**
+   * The list is for a second wire on the pin, and `row` is that of the first,
+   * which stays. The second has no row until the place it goes to is picked.
+   */
+  second?: boolean;
 }
 
-/** What the row says now: its own pin, and where its wire goes. */
-function rowEnds(
-  doc: HarnessDoc,
-  at: Pick<WireCell, "tableId" | "row">,
-): { from: string; to: string } | null {
+interface RowEnds {
+  /** the pin of the row */
+  from: string;
+  /** where its wire goes */
+  to: string;
+  /** where the other wires of the same pin go: another one there would be the same wire again */
+  taken: ReadonlySet<string>;
+}
+
+/** What the row says now. A second wire that is still to be made goes nowhere yet. */
+function rowEnds(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row" | "second">): RowEnds | null {
   const table = findTable(doc, at.tableId);
   const row = table?.rows[at.row];
   if (!table || !row) return null;
   const cols = tableColumns(table);
   const from = `${ownerName(doc, table)}.${cell(row, cols.cavity)}`;
-  return parseEnd(from)?.cavity ? { from, to: destLabel(row, cols) } : null;
+  if (!parseEnd(from)?.cavity) return null;
+  const others = table.rows.filter(
+    (r) => (at.second || r !== row) && cell(r, cols.cavity) === cell(row, cols.cavity),
+  );
+  const taken = new Set(others.map((r) => destLabel(r, cols)).filter(Boolean));
+  return { from, to: at.second ? "" : destLabel(row, cols), taken };
 }
 
 const show = (at: WireCell, items: MenuItem[]): void => {
   // a new search each time: one left from the last wire would hide the connectors this one wants
   openMenu(at.at.x, at.at.y, items, { query: "" });
 };
+
+const typeItem = (app: AppContext, at: WireCell): MenuItem[] =>
+  at.type ? [{ label: app.t("wireTo.type"), run: at.type }] : [];
 
 /** The list of connectors for the To cell. False when the row cannot be wired this way, and has to be typed. */
 export function openWireToMenu(app: AppContext, at: WireCell): boolean {
@@ -80,7 +100,9 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
     ...(target.usable
       ? target.hasPins
         ? { shortcut: t("wireTo.free", { free: target.free, total: target.total }) }
-        : {}
+        : now.taken.has(target.name) && target.name !== now.to
+          ? { shortcut: `→ ${now.from}`, disabled: true }
+          : {}
       : { shortcut: t("wireTo.badName"), disabled: true }),
     run: () => {
       if (target.hasPins) openWirePinMenu(app, at, target.name);
@@ -94,10 +116,10 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
   group(t("wireTo.onNet", { net }), sameNet);
   group(t("wireTo.joined"), joined);
   group(t(sameNet.length || joined.length ? "wireTo.others" : "wireTo.all"), others);
-  items.push(
-    { label: t("wireTo.type"), run: at.type },
-    { label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) },
-  );
+  items.push(...typeItem(app, at));
+  if (!at.second) {
+    items.push({ label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) });
+  }
   show(at, items);
   return true;
 }
@@ -111,8 +133,9 @@ export function openWirePinMenu(app: AppContext, at: WireCell, connector: string
   const entry = (pin: TargetPin): MenuItem => {
     const end = `${connector}.${pin.cavity}`;
     const mine = end === now.to;
-    const busy = !!pin.to && !mine;
-    const note = [pin.net, busy ? `→ ${pin.to}` : ""].filter(Boolean).join(" ");
+    const other = pin.to || (now.taken.has(end) ? now.from : "");
+    const busy = !!other && !mine;
+    const note = [pin.net, busy ? `→ ${other}` : ""].filter(Boolean).join(" ");
     return {
       label: `${mine ? "● " : "○ "}${pin.cavity}`,
       find: pin.cavity,
@@ -131,7 +154,7 @@ export function openWirePinMenu(app: AppContext, at: WireCell, connector: string
   items.push(
     { separator: true },
     { label: t("wireTo.back"), run: () => void openWireToMenu(app, at) },
-    { label: t("wireTo.type"), run: at.type },
+    ...typeItem(app, at),
   );
   show(at, items);
   return true;
@@ -155,6 +178,13 @@ function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): void
   for (const col of [cols.dest, cols.destPin]) if (col !== undefined && row.length > col) row[col] = "";
 }
 
+/** The row a new wire is written in, ready for it: the one the list was opened from, or one for a second wire. */
+function rowToWrite(doc: HarnessDoc, at: WireCell): RowAt | null {
+  if (at.second) return secondWireRow(doc, at.tableId, at.row);
+  clearText(doc, at);
+  return at;
+}
+
 /** Sends the wire of a row somewhere, or makes the one it has go there instead. */
 async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void> {
   const { t } = app;
@@ -166,8 +196,8 @@ async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void>
     : { kind: "new", from: now.from };
   const change = (doc: HarnessDoc, prefer?: Prefer): RewireOutcome => {
     if (op.kind === "move") return moveWireEnd(doc, op.ends, op.moving, to, prefer);
-    clearText(doc, at);
-    return connectEnds(doc, op.from, to, prefer);
+    const row = rowToWrite(doc, at);
+    return row ? connectEnds(doc, op.from, to, prefer, row) : { ok: false, reason: "no-end" };
   };
 
   // tried on a copy first, so that a refusal is not preceded by a question, or followed by an undo step
@@ -178,7 +208,10 @@ async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void>
     app.toast.error(t(`toast.rewire.${outcome.reason}`, { to, other }));
     return;
   }
-  const conflict = detailsConflict(app.doc, op, to);
+  // a second wire is asked about as it will be, in a row the drawing does not have yet
+  const asIs = at.second ? cloneDoc(app.doc) : app.doc;
+  const row = at.second ? secondWireRow(asIs, at.tableId, at.row) : at;
+  const conflict = row && detailsConflict(asIs, op, to, row);
   let prefer: Prefer | undefined;
   if (conflict) {
     const asked = JSON.stringify(app.doc);

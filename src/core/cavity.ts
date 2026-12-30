@@ -131,23 +131,40 @@ export function writeDest(row: string[], cols: TableColumns, dest: Destination):
 }
 
 /**
- * The row of a cavity that a wire from `other` belongs in.
+ * The row of a cavity that a wire to `other` belongs in, `other` being spelled
+ * as `destLabel` does.
  *
  * A cavity has one row for each wire crimped into it, so with more than one the
- * row is the one that already points at `other`, then one still free, and only
- * then the first, which is the one a cavity with a single row always gives.
+ * row is the one that already goes to `other`, then one with room for a wire,
+ * and only then one that has another wire, for the caller to find it taken.
  */
-export function rowTowards(ct: CavityTable, cavity: string, other: Destination): string[] | undefined {
+export function rowForWire(ct: CavityTable, cavity: string, other?: string): string[] | undefined {
   const rows = ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === cavity);
-  if (rows.length < 2) return rows[0];
-  const back = `${other.connector}.${other.cavity}`;
   return (
-    rows.find((r) => destLabel(r, ct.cols) === back) ?? rows.find((r) => isFreeRow(r, ct.cols)) ?? rows[0]
+    (other ? rows.find((r) => destLabel(r, ct.cols) === other) : undefined) ??
+    roomForWire(rows, ct.cols) ??
+    rows.find((r) => !isFreeRow(r, ct.cols))
   );
 }
 
+/** The row of a cavity that a wire from the cavity `other` belongs in. */
+export const rowTowards = (ct: CavityTable, cavity: string, other: Destination): string[] | undefined =>
+  rowForWire(ct, cavity, `${other.connector}.${other.cavity}`);
+
 /** A row whose cavity has no wire written in it. */
 export const isFreeRow = (row: string[], cols: TableColumns): boolean => isBlankCell(cell(row, cols.dest));
+
+/** A row with nothing at all where its wire goes: a dash there is somebody saying that there is no wire. */
+export const isUnwrittenRow = (row: string[], cols: TableColumns): boolean =>
+  !cell(row, cols.dest) && !cell(row, cols.destPin);
+
+/**
+ * Of the rows of one cavity, the one the next wire goes in. A dash gives way
+ * while the cavity has no wire; next to a wire it says there is no second one,
+ * and the cavity is full.
+ */
+export const roomForWire = (rows: readonly string[][], cols: TableColumns): string[] | undefined =>
+  rows.find((r) => isUnwrittenRow(r, cols)) ?? (rows.every((r) => isFreeRow(r, cols)) ? rows[0] : undefined);
 
 /**
  * Mutual linking is on unless explicitly disabled, so documents written before

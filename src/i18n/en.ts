@@ -248,6 +248,7 @@ export const en = {
   "menu.clearPin": "Clear pin",
   "menu.clearPinWire": "Clear pin (this wire only)",
   "menu.removeSecondWire": "Remove second wire",
+  "menu.doubleCrimp": "Add double crimp…",
   "props.table.moveUp": "Move up",
   "props.table.moveDown": "Move down",
   "props.table.deleteColumn": "Delete column {n}",

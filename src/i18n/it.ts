@@ -250,6 +250,7 @@ export const it = {
   "menu.clearPin": "Svuota pin",
   "menu.clearPinWire": "Svuota pin (solo questo filo)",
   "menu.removeSecondWire": "Rimuovi il secondo filo",
+  "menu.doubleCrimp": "Aggiungi doppia crimpatura…",
   "props.table.moveUp": "Sposta su",
   "props.table.moveDown": "Sposta giù",
   "props.table.deleteColumn": "Elimina colonna {n}",
