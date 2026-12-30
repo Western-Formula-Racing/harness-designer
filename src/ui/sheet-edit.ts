@@ -639,22 +639,24 @@ function editInline(app: AppContext, id: string): boolean {
 
   const point = lerpPoint(ends[0], ends[1], inline.t);
   const width = Math.max(60, textWidth(inline.text, 11, true) + 24);
+  const write = (value: string): void => {
+    app.store.beginLive();
+    app.store.live((d) => {
+      const it = findInline(d, id);
+      if (it) it.text = value;
+    }, "live");
+  };
   openInlineEditor({
     rect: { x: point.x - width / 2, y: point.y - 9, w: width, h: 18 },
     value: inline.text,
     align: "center",
-    onInput: (value) => {
-      app.store.live((d) => {
-        const it = findInline(d, id);
-        if (it) it.text = value;
-      }, "live");
-    },
+    // the label follows the keys, and all the typing is one undo step
+    onInput: write,
     onCommit: (value) => {
-      app.store.edit((d) => {
-        const it = findInline(d, id);
-        if (it) it.text = value;
-      }, "inline");
+      write(value);
+      app.store.endLive("inline");
     },
+    onCancel: () => app.store.cancelLive(),
   });
   return true;
 }
