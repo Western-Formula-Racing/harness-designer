@@ -74,17 +74,19 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/render/`: dal documento all'SVG
 
-| File               | Contenuto                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `svg.ts`           | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                   |
-| `connectors.ts`    | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                |
-| `tables.ts`        | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                       |
-| `connectorface.ts` | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                      |
-| `tabletag.ts`      | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                            |
-| `modules.ts`       | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                               |
-| `boot.ts`          | Il simbolo della giunzione (il «boot» del fascio)                                                                                                      |
-| `renderer.ts`      | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa |
-| `schematic.ts`     | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente          |
+| File                 | Contenuto                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svg.ts`             | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                    |
+| `connectors.ts`      | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                 |
+| `tables.ts`          | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                        |
+| `connectorface.ts`   | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                       |
+| `tabletag.ts`        | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                             |
+| `modules.ts`         | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                                |
+| `boot.ts`            | Il simbolo della giunzione (il «boot» del fascio)                                                                                                       |
+| `renderer.ts`        | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa  |
+| `connectorlayout.ts` | Dove vanno le cose intorno a un connettore: punta, nome, presa ed etichetta della tabella ridotta. Disegno, riquadri ed esportazione chiedono tutti qui |
+| `overlays.ts`        | Ciò che si sovrappone mentre si lavora e non si stampa: selezione, puntamento, rete accesa e anteprime                                                  |
+| `schematic.ts`       | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente           |
 
 ### `src/ui/`: interfaccia
 
