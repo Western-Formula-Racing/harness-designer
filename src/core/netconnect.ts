@@ -10,9 +10,9 @@
  */
 import { applyBirthDefaults, autoLinkRow } from "./autolink";
 import { wireColorKey } from "./colors";
-import { cloneDoc, findSegment, nodeDegree, segmentsOf } from "./doc";
+import { cloneDoc, nodeDegree, segmentsOf } from "./doc";
 import { DEST_RE, cell, destLabel, isBlankCell, roomForWire, setCell } from "./cavity";
-import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
+import { deleteEntity, nextSpliceName } from "./graphedit";
 import { segmentPath } from "./branchpath";
 import { dist } from "./geometry";
 import { uid } from "./ids";
@@ -21,6 +21,8 @@ import { buildNetGraph, netIslands, netKey, physicalRegions, pinsOnNet, rowNet, 
 import type { NetGraph, NetPin } from "./netgraph";
 import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
 import { namedNodes } from "./routing";
+import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
+import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
 import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, wireUnitOf } from "./wiresize";
@@ -30,10 +32,8 @@ export interface ConnectResult {
   added: number;
   /** wires taken out first, when the net was wired afresh */
   removed: number;
-  /** splices put on the sheet */
-  splices: string[];
-  /** lengths of branches that were divided to make room for a splice, as they were written */
-  split: string[];
+  /** splices put on the sheet, and where */
+  splices: SplicePlacement[];
   /** groups of pins still not joined to each other; one or none means the net is wired */
   left: number;
   /** true when what is left cannot be joined without touching the wires there are */
@@ -54,7 +54,6 @@ const nothing = (): ConnectResult => ({
   added: 0,
   removed: 0,
   splices: [],
-  split: [],
   left: 0,
   blocked: false,
   stuck: [],
@@ -167,15 +166,6 @@ function distancesFrom(doc: HarnessDoc, start: string): Map<string, number> {
   return out;
 }
 
-/** Half of a length, in the unit it was written in. Text that is not a length has no half. */
-export function halfLength(len: string): string {
-  if (parseLengthMm(len) === null) return "";
-  return len.trim().replace(/^[0-9]+(?:[.,][0-9]+)?/, (n) => {
-    const half = String(Number((Number(n.replace(",", ".")) / 2).toFixed(4)));
-    return n.includes(",") ? half.replace(".", ",") : half;
-  });
-}
-
 /** How far off the bundle a new splice is drawn. */
 const SPLICE_OFF = 60;
 
@@ -225,39 +215,26 @@ function toLine(p: Point, a: Point, b: Point): number {
  * Puts a splice on the sheet for the given connectors, at the junction that
  * asks for the least wire between them. With no junction on the way the longest
  * branch is divided in the middle, and its length with it.
- *
- * The splice sits in the bundle: the short branch that shows it is drawn to be
- * seen and is no wire at all, so its length is zero and the cut lengths end at
- * the junction.
  */
-function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: string; split?: string } {
+function placeSplice(doc: HarnessDoc, connectors: readonly string[]): SplicePlacement {
   const byName = namedNodes(doc);
   const ends = connectors.map((c) => byName.get(c)).filter((n): n is HNode => !!n);
   const from = ends.map((n) => distancesFrom(doc, n.id));
   const total = (id: string): number => from.reduce((sum, d) => sum + (d.get(id) ?? 1e9), 0);
 
   let anchor: HNode | undefined;
-  let split: string | undefined;
   for (const node of doc.nodes) {
     if (node.kind !== "junction" || !from.some((d) => d.has(node.id))) continue;
     if (!anchor || total(node.id) < total(anchor.id)) anchor = node;
   }
-  if (!anchor) {
-    const between = doc.segments
+  let site: SpliceSite = { at: "nowhere", ends: ends.slice(0, 1).map((n) => n.name.trim()) };
+  if (anchor) site = junctionSite(doc, anchor);
+  else {
+    const longest = doc.segments
       .filter((s) => from.some((d) => d.has(s.a)))
       .sort((p, q) => (parseLengthMm(q.len) ?? 0) - (parseLengthMm(p.len) ?? 0))[0];
-    const segment = between ? findSegment(doc, between.id) : undefined;
-    if (segment) {
-      const len = segment.len.trim();
-      const count = doc.segments.length;
-      anchor = splitSegment(doc, segment, 0.5) ?? undefined;
-      const tail = doc.segments[count];
-      if (anchor && len) {
-        split = len;
-        segment.len = halfLength(len);
-        if (tail) tail.len = halfLength(len);
-      }
-    }
+    const split = longest && splitForSplice(doc, longest);
+    if (split) ({ anchor, site } = split);
   }
 
   const name = nextSpliceName(doc);
@@ -271,11 +248,7 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): { name: st
     refs: "",
   };
   doc.nodes.push(node);
-  if (anchor) {
-    const stub = connectNodes(doc, anchor.id, node.id);
-    if (stub) stub.len = "0 mm";
-  }
-  return split === undefined ? { name } : { name, split };
+  return { name, ...site, ...(anchor ? { stub: drawStub(doc, anchor, node) } : {}) };
 }
 
 /* ---------------- taking the wires out ---------------- */
@@ -433,8 +406,7 @@ function wireRegion(
       pins.map((p) => p.connector),
     );
     to = made.name;
-    result.splices.push(made.name);
-    if (made.split !== undefined) result.split.push(made.split);
+    result.splices.push(made);
   }
   for (const pin of pins) addWire(doc, pin, to, result);
   return true;

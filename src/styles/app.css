@@ -639,7 +639,12 @@ body {
   opacity: 0.8;
 }
 .pindrag__label {
-  max-width: 320px;
+  /* its own width, not what is left between the pointer and the edge */
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 4px 9px;
   border: 1px solid var(--accent);
   border-radius: 7px;
@@ -649,9 +654,53 @@ body {
   font-weight: 600;
   box-shadow: 0 3px 12px rgb(0 0 0 / 0.3);
 }
+.pindrag__label.is-wide {
+  max-width: calc(100vw - 16px);
+}
+/* read out, not shown */
+.pindrag__status {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .pindrag__label.is-refused {
   border-color: var(--red);
   color: var(--red);
+}
+.pindrag__heading {
+  margin-top: 6px;
+  color: var(--txt-dim);
+  font-size: 11px;
+}
+.pindrag__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 500;
+  column-rule: 1px solid var(--border);
+}
+.pindrag__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  break-inside: avoid;
+}
+.pindrag__pins {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pindrag__more {
+  color: var(--txt-dim);
+}
+.pindrag__warning {
+  margin: 6px 0 3px;
+  padding: 4px 7px;
+  border: 1px solid var(--warn-bd);
+  border-radius: 5px;
+  background: var(--warn-bg);
 }
 .is-pin-dragging,
 .is-pin-dragging * {
@@ -1325,9 +1374,13 @@ body {
 }
 
 /* Fluid between a comfortable minimum and a readable maximum: a line of prose
-   past ~60 characters is harder to scan, so the ceiling stays deliberate. */
+   past ~60 characters is harder to scan, so the ceiling stays deliberate.
+   Only the middle scrolls: the buttons stay in reach on a short screen. */
 .dialog {
+  display: flex;
+  flex-direction: column;
   width: min(560px, 100%);
+  max-height: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -1340,9 +1393,14 @@ body {
   font-weight: 600;
 }
 .dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   color: var(--txt);
   line-height: 1.6;
-  margin-bottom: 16px;
+  /* room for the outline of a field at the edge */
+  margin: -2px -2px 14px;
+  padding: 2px;
   /* a message may be several lines, e.g. the list of sizes a conversion changes */
   white-space: pre-line;
 }
@@ -1372,20 +1430,12 @@ body {
 
 /* ---------------- modules ---------------- */
 
-/* wide, because it holds pin tables, and only its middle scrolls: Done stays in reach */
+/* wide, because it holds pin tables */
 .dialog--module {
-  display: flex;
-  flex-direction: column;
   width: min(980px, 100%);
-  max-height: 100%;
 }
 .dialog--module .dialog__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
   white-space: normal;
-  /* room for the outline of a field at the edge */
-  padding: 2px;
   outline: none;
 }
 .module__top {

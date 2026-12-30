@@ -5,7 +5,7 @@
  * corner because it is used while looking at the drawing: picking a net in it
  * lights that net up in both views.
  */
-import type { AppContext } from "@/app/context";
+import type { AppContext, ConfirmOptions } from "@/app/context";
 import { wireColorKey } from "@/core/colors";
 import { cloneDoc, findTable } from "@/core/doc";
 import { tableColumns } from "@/core/cavity";
@@ -44,6 +44,7 @@ import { datalist, iconButton, line, nameField, select, smallButton, suggested }
 import type { MenuItem } from "./menu";
 import { followDocument, isPanelOpen, openPanel, refreshPanel } from "./panel";
 import { editDefaults, widenTables } from "./separate";
+import { spliceSection, splitNotes } from "./splicepreview";
 import { setTip } from "./tooltip";
 
 const PANEL_ID = "nets";
@@ -152,8 +153,10 @@ function clearColor(app: AppContext, tableId: string, row: number): void {
 function report(app: AppContext, name: string, result: ConnectResult): void {
   const { t } = app;
   const parts = [t("toast.netWired", { net: name, n: result.added })];
-  if (result.splices.length) parts.push(t("toast.netSplice", { list: result.splices.join(", ") }));
-  if (result.split.length) parts.push(t("toast.netSplit", { list: result.split.join(", ") }));
+  if (result.splices.length) {
+    parts.push(t("toast.netSplice", { list: result.splices.map((s) => s.name).join(", ") }));
+  }
+  parts.push(...splitNotes(t, result.splices));
   if (result.differ.length) parts.push(t("toast.netDiffer", { list: result.differ.join(", ") }));
   if (result.unwritable.length) parts.push(t("toast.netUnwritable", { list: result.unwritable.join(", ") }));
   else if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));
@@ -162,8 +165,8 @@ function report(app: AppContext, name: string, result: ConnectResult): void {
 
 /**
  * Wires what is missing on a net. It is tried on a copy first: when the wires
- * already there would have to go, the person is asked, and nothing is touched
- * until the answer is yes.
+ * already there would have to go, or a new splice is put on the sheet, the
+ * person is asked, and nothing is touched until the answer is yes.
  */
 export async function connectNetFlow(app: AppContext, name: string, afresh = false): Promise<void> {
   const { t } = app;
@@ -185,7 +188,9 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
     app.toast.error(t("toast.netCanSplices", { net: name, list: trial.canSplices.join(", ") }));
     return;
   }
-  if (afresh || trial.blocked) {
+  const rewire = afresh || trial.blocked;
+  let question: ConfirmOptions | undefined;
+  if (rewire) {
     const again = connectNet(cloneDoc(app.doc), name, true);
     if (again.blocked) {
       app.toast.error(
@@ -195,21 +200,33 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
       );
       return;
     }
-    const ok = await app.dialogs.confirm({
+    question = {
       title: t("dialog.rewireNet.title", { net: name }),
       body: t(trial.blocked ? "dialog.rewireNet.blocked" : "dialog.rewireNet.body", {
         removed: again.removed,
         added: again.added,
       }),
+      ...(again.splices.length ? { section: spliceSection(t, again.splices) } : {}),
       confirmLabel: t("dialog.rewireNet.confirm"),
       danger: true,
-    });
-    if (!ok) return;
-    afresh = true;
+    };
+  } else if (trial.splices.length) {
+    question = {
+      title: t("dialog.connectNet.title", { net: name }),
+      body: t("dialog.connectNet.body", { added: trial.added }),
+      section: spliceSection(t, trial.splices),
+      confirmLabel: t("nets.connect"),
+    };
+  }
+  if (question) {
+    const asked = JSON.stringify(app.doc);
+    if (!(await app.dialogs.confirm(question))) return;
+    // what was agreed to is what the question said: on a drawing changed since, it is asked again
+    if (JSON.stringify(app.doc) !== asked) return connectNetFlow(app, name, afresh);
   }
   let result: ConnectResult | undefined;
   app.store.edit((doc) => {
-    result = connectNet(doc, name, afresh);
+    result = connectNet(doc, name, rewire);
   }, "connect-net");
   app.focusNet(name);
   // the schematic arranges itself by what is wired to what, so new wires can

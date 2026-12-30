@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **See where a new splice goes before it is made.** Connect, Rewire and a wire joined through a splice in the schematic show
+  the junction or the branch it goes in, with the length of a split branch and of its two pieces, marked as an estimate or as unknown.
 - **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:
   what is off, and how to turn it back on. The menu of a folded connector has the entry too. It is not printed or exported.
 - **Wire side** stands out under every picture of a connector, on the sheet, in the table view and on paper, and is never
@@ -22,6 +24,9 @@ All notable changes to this project are documented here. The format follows
 - **Drag a wire to another pin.** In the sheet, the schematic and the table view, a row of a connector or a pin of its
   picture can be dragged onto another pin. On an empty pin nothing else moves; on one in use the wires make room, up to the first empty pin. Everything in the row goes along, and the other ends
   and a mated connector follow. Tables are now moved by their title, and schematic boxes by their name.
+- **See what a pin drag will move.** While a wire is over another pin, a list by the pointer shows each wire that would
+  move, with its old and new pin, on the connector and on the one plugged into it. It says so when the mate lacks a pin
+  and will not follow.
 - **Start by double-click.** `start-mac.command` on a Mac and `start-windows.bat` on Windows install what is missing, start the app and
   open the browser.
 - **Project config.** File → Save project config writes the nets, wire defaults, cables and modules of a drawing to a file

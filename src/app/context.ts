@@ -111,9 +111,16 @@ export interface ToastApi {
   error(message: string): void;
 }
 
+/** More to read under the question, with a small table: the first row is the heading. */
+export interface DialogSection {
+  body: string;
+  rows: string[][];
+}
+
 export interface ConfirmOptions {
   title: string;
   body: string;
+  section?: DialogSection;
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -134,6 +141,7 @@ export interface ChooseOptions<T> {
   body: string;
   /** a small table under the text: the first row is the heading */
   rows?: string[][];
+  section?: DialogSection;
   choices: { label: string; value: T }[];
   cancelLabel?: string;
 }

@@ -15,6 +15,7 @@ import { cloneDoc } from "@/core/doc";
 import { snapTo } from "@/core/geometry";
 import { connectEnds, connectViaSplice, detailsConflict, disconnectWire, moveWireEnd } from "@/core/rewire";
 import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";
+import type { SplicePlacement } from "@/core/spliceplace";
 import { findNet, netsAt } from "@/core/nets";
 import { netOfPin } from "@/core/netview";
 import type { Store } from "@/core/store";
@@ -26,6 +27,7 @@ import { t } from "@/i18n";
 import type { SchematicRenderer } from "@/render/schematic";
 import { openColorPicker } from "./colorpicker";
 import { openMenu } from "./menu";
+import { splitNotes } from "./splicepreview";
 import { settleSchematicDrop } from "./separate";
 import type { MenuItem } from "./menu";
 
@@ -103,8 +105,9 @@ export interface SchematicInteractionOptions {
   /**
    * The wire and the cavity it was dropped on describe it differently: which
    * details it takes, or a splice between them, or null to leave it undone.
+   * `splice` is where that splice would go, when one can be put there.
    */
-  askDetails?(conflict: DetailsConflict): Promise<Prefer | "splice" | null>;
+  askDetails?(conflict: DetailsConflict, splice?: SplicePlacement): Promise<Prefer | "splice" | null>;
 }
 
 export function attachSchematicInteraction(opts: SchematicInteractionOptions): () => void {
@@ -268,14 +271,15 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       commitWire(op, to);
       return;
     }
-    void opts.askDetails?.(conflict).then((choice) => {
+    const joined = connectViaSplice(cloneDoc(store.doc), op, to);
+    void opts.askDetails?.(conflict, joined.splice).then((choice) => {
       if (choice) commitWire(op, to, choice);
     });
   };
 
   /** Writes the wire into the tables, and says what came of it. */
   const commitWire = (op: WireOp, to: string, choice?: Prefer | "splice"): void => {
-    let outcome = { ok: false, reason: "no-end" } as RewireOutcome & { splice?: string; split?: string };
+    let outcome = { ok: false, reason: "no-end" } as RewireOutcome & { splice?: SplicePlacement };
     const prefer = choice === "splice" ? undefined : choice;
     store.edit((doc) => {
       if (choice === "splice") outcome = connectViaSplice(doc, op, to);
@@ -293,8 +297,9 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     const kept = op.kind === "move" ? op.ends[op.moving === 0 ? 1 : 0] : op.from;
     if (outcome.splice) {
       focusWire(null);
-      opts.notify?.(t("toast.rewire.splice", { from: kept, to, splice: outcome.splice }), "info");
-      if (outcome.split) opts.notify?.(t("toast.branchSplit", { len: outcome.split }), "info");
+      const said = [t("toast.rewire.splice", { from: kept, to, splice: outcome.splice.name })];
+      said.push(...splitNotes(t, [outcome.splice]));
+      opts.notify?.(said.join(". "), "info");
       return;
     }
     const made = schematic
