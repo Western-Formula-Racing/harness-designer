@@ -13,7 +13,6 @@ import {
   isFreeRow,
   nodeForTable,
   ownerName,
-  renameNode,
   resolveDest,
   segmentEnds,
   tableColumns,
@@ -37,6 +36,7 @@ import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
 import { connectorOfRow, openWirePinMenu, openWireToMenu, unwireRow } from "./wireto";
 import { openMenu } from "./menu";
+import { renameFromInput } from "./rename";
 import type { MenuItem, MenuSearch } from "./menu";
 
 /**
@@ -235,26 +235,8 @@ function editConnectorName(app: AppContext, table: Table): boolean {
         commitCell(app, id, TITLE_ROW, 0, value);
         return;
       }
-      // a cell cannot refer to a name with a space or a dot in it
-      const name = value.trim().replace(/[\s.]+/g, "_");
-      if (!name || name === node.name) return;
-      const now = findTable(app.store.doc, id);
-      const title = name + (now?.title ?? "").slice(node.name.length);
-      const lower = name.toLowerCase();
-      const { doc } = app.store;
-      const taken =
-        doc.nodes.some((n) => n.id !== node.id && n.name.trim().toLowerCase() === lower) ||
-        doc.tables.some((o) => o.id !== id && (o.title ?? "").trim().toLowerCase() === title.toLowerCase());
-      if (taken) {
-        app.toast.error(app.t("tables.nameTaken", { name }));
-        return;
-      }
-      let updated = 0;
-      app.store.edit((d) => {
-        const target = findNode(d, node.id);
-        if (target) updated = renameNode(d, target, name);
-      }, "rename");
-      if (updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+      // the title is all there is of the connector here, so it is not left without one
+      if (value.trim()) renameFromInput(app, node.id, value);
     },
   });
   return true;
@@ -694,12 +676,7 @@ function editNode(app: AppContext, id: string): boolean {
     align: "center",
     fontSize: 12.5,
     onCommit: (value) => {
-      let updated = 0;
-      app.store.edit((d) => {
-        const n = findNode(d, id);
-        if (n) updated = renameNode(d, n, value);
-      }, "rename");
-      if (updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+      renameFromInput(app, id, value);
     },
   });
   return true;
