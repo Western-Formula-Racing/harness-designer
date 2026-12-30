@@ -254,7 +254,10 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     // a pin is answered for itself when it names a pin, is asked for by name, or is
     // already one point with a place elsewhere
     const own = joined.get(pin.root!);
-    const alone = !pin.wants && !wanted.has(pin.id.slice(pin.connector.length + 1)) && (own === undefined || own === pin.connector);
+    const alone =
+      !pin.wants &&
+      !wanted.has(pin.id.slice(pin.connector.length + 1)) &&
+      (own === undefined || own === pin.connector);
     const key = JSON.stringify([net, pin.connector, muddled.has(pin.root!)]);
     let answer = alone ? answers.get(key) : undefined;
     if (answer) return answer;

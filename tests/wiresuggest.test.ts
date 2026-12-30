@@ -331,6 +331,18 @@ describe("suggested wires", () => {
     expect(wireTargets(doc, "tB", 0).sameNet[0]!.name).toBe("C");
   });
 
+  it("answers each pin of a connector for itself where a place asks for one of them by number", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "X" },
+        { cav: "2", net: "X" },
+      ],
+      B: [{ cav: "1", net: "X" }],
+      C: [{ cav: "1", net: "X", pin: "2" }],
+    });
+    expect(offers(doc, "A")).toEqual({ 0: { to: "B.1" }, 1: { options: 2 } });
+  });
+
   it("needs nets", () => {
     expect(suggestedWires(star({ A: [{ cav: "1" }], B: [{ cav: "1" }] })).size).toBe(0);
   });
