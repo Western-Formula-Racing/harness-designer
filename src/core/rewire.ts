@@ -361,18 +361,15 @@ function wireInTheWay(tables: readonly CavityTable[], a: End, b: End, at?: RowAt
   );
 }
 
-/**
- * Makes a wire between two ends that have none. Mutates the document, so it has
- * to be called from inside a store edit. `at` is the row of `from` to write it in,
- * when its cavity has several and one of them was chosen.
- */
-export function connectEnds(
+type Refusal = Extract<RewireOutcome, { ok: false }>;
+
+/** Writes a new wire at both of its ends, for its net and the defaults to be brought in step after. */
+function writeWire(
   doc: HarnessDoc,
   from: string,
   to: string,
-  prefer?: Prefer,
   at?: RowAt,
-): RewireOutcome {
+): Refusal | { ok: true; written: Found } {
   const a = parseEnd(from);
   const b = parseEnd(to);
   if (!a || !b) return { ok: false, reason: "no-end" };
@@ -392,12 +389,54 @@ export function connectEnds(
   if (!row) return { ok: false, reason: "no-table" };
   writeEnd(row, far);
   autoLinkRow(doc, row.ct.table.id, row.index);
+  return { ok: true, written: row };
+}
+
+/**
+ * Makes a wire between two ends that have none. Mutates the document, so it has
+ * to be called from inside a store edit. `at` is the row of `from` to write it in,
+ * when its cavity has several and one of them was chosen.
+ */
+export function connectEnds(
+  doc: HarnessDoc,
+  from: string,
+  to: string,
+  prefer?: Prefer,
+  at?: RowAt,
+): RewireOutcome {
+  const made = writeWire(doc, from, to, at);
+  if (!made.ok) return made;
+  finishWires(doc, [made.written]);
+  const start = parseEnd(from);
+  const target = parseEnd(to);
+  if (prefer && start && target) settle(doc, start, target, prefer);
+  return { ok: true };
+}
+
+/**
+ * Makes several new wires, and returns how many were not refused. In a drawing
+ * whose nets are in step, as an edit always leaves them, it gives what
+ * `connectEnds` gives for each in turn when their rows are different ones on one
+ * net: a wire then only changes its own two rows, so the nets are brought in step
+ * once and not once for each wire.
+ */
+export function connectAll(
+  doc: HarnessDoc,
+  wires: readonly { from: string; to: string; at: RowAt }[],
+): number {
+  const written = wires.flatMap(({ from, to, at }) => {
+    const made = writeWire(doc, from, to, at);
+    return made.ok ? [made.written] : [];
+  });
+  if (written.length) finishWires(doc, written);
+  return written.length;
+}
+
+function finishWires(doc: HarnessDoc, written: readonly Found[]): void {
   // on a net the wire has the net's colour, which comes before the drawing's own
   syncNets(doc);
   // a wire made here is a new wire: it starts from the defaults, at both ends
-  applyBirthDefaults(doc, row.ct.table.id, row.index);
-  if (prefer) settle(doc, a, b, prefer);
-  return { ok: true };
+  for (const { ct, row } of written) applyBirthDefaults(doc, ct.table.id, ct.table.rows.indexOf(row));
 }
 
 /** Makes the two cavities of a wire agree about it, the preferred one's details winning. */

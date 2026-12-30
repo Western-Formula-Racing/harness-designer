@@ -95,11 +95,27 @@ describe("where a wire can go", () => {
     });
     const on = wireTargets(doc, "tC1", 0);
     expect(on.net).toBe("24V");
-    expect(names(on.sameNet)).toEqual(["C5", "FAR", "S1", "C2", "C3", "C6"]);
+    expect(names(on.sameNet)).toEqual(["S1", "C5", "FAR", "C2", "C3", "C6"]);
     expect(names(on.joined)).toEqual(["C4"]);
     expect(names(on.others)).toEqual(["S2"]);
     // a pin with no net has nothing to match
     expect(wireTargets(doc, "tC1", 1).sameNet).toEqual([]);
     expect(names(wireTargets(doc, "tC1", 2).sameNet)).toEqual(["C4"]);
+  });
+
+  it("puts the pin a row already names first, and shows as taken one a wire is written to from elsewhere", () => {
+    const doc = star({
+      A: [{ cav: "1", net: "X", pin: "7" }],
+      B: [
+        { cav: "3", net: "X" },
+        { cav: "7", net: "X" },
+        { cav: "8", net: "X" },
+        { cav: "8", net: "X" },
+      ],
+      C: [{ cav: "1", to: "B", pin: "8" }],
+    });
+    const { sameNet, rest } = pinsFor(doc, "tA", 0, "B");
+    expect(sameNet.map((p) => p.cavity)).toEqual(["7", "3"]);
+    expect(rest).toEqual([{ cavity: "8", net: "X", to: "C.1" }]);
   });
 });

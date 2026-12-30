@@ -507,6 +507,41 @@ body {
 .tv__beyond {
   color: var(--txt-dim);
 }
+.tv__offer {
+  color: var(--txt-dim);
+  font-style: italic;
+}
+.tv__take {
+  float: right;
+  min-width: 1.7em;
+  height: 1.5em;
+  padding: 0 0.3em;
+  border: 0;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.tv__take:hover,
+.tv__takeall:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.tv__takeall {
+  align-self: center;
+  margin-left: 12px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 .tv__grid tr.is-error td {
   background: var(--danger-bg);
 }

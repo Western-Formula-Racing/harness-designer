@@ -5,12 +5,16 @@ import { overrideRows } from "@/core/nets";
 import { pinInfo } from "@/core/pininfo";
 import type { HarnessDoc } from "@/core/types";
 import { checkWireEnds } from "@/core/wireends";
+import { suggestedWires } from "@/core/wiresuggest";
+import type { RowSuggestions } from "@/core/wiresuggest";
 import type { TableMarks } from "./tables";
 
 /** One snapshot per draw. Only wire conflicts belong in printed and exported tables. */
 export function tableDiagnostics(doc: HarnessDoc, exporting = false) {
   const wireErrors = checkWireEnds(doc).rowsByTable;
-  if (exporting) return { wireErrors, plugged: [], matings: [], marksFor: (): TableMarks => ({}) };
+  const none: ReadonlyMap<string, RowSuggestions> = new Map();
+  if (exporting)
+    return { wireErrors, plugged: [], matings: [], offers: none, marksFor: (): TableMarks => ({}) };
 
   const plugged = checkModules(doc);
   const matings = checkMates(doc);
@@ -24,5 +28,6 @@ export function tableDiagnostics(doc: HarnessDoc, exporting = false) {
     needs: needs.get(id),
     info,
   });
-  return { wireErrors, plugged, matings, marksFor };
+  const offers: ReadonlyMap<string, RowSuggestions> = suggestedWires(doc);
+  return { wireErrors, plugged, matings, offers, marksFor };
 }

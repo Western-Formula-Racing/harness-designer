@@ -19,7 +19,7 @@ import {
   tableColumns,
 } from "./cavity";
 import { wireColorKey } from "./colors";
-import { followingDefaults } from "./filldefaults";
+import { followingDefaults, netLookup } from "./filldefaults";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
 import { asNetType, typeFromName } from "./nettypes";
@@ -197,12 +197,13 @@ function fillNet(pin: NetPin, name: string): void {
 
 /** An empty colour takes what the other end of the wire says, and the net's own when that says nothing. */
 function fillColors(doc: HarnessDoc, graph: NetGraph): void {
+  const netNamed = netLookup(doc);
   for (const pin of graph.pins.values()) {
     const { net: netCol, color: colorCol } = pin.ct.cols;
     if (netCol === undefined || colorCol === undefined) continue;
     for (const row of pin.rows) {
       if (!isBlankCell(cell(row, colorCol))) continue;
-      const net = findNet(doc, rowNet(row, netCol));
+      const net = netNamed(rowNet(row, netCol));
       if (!net) continue;
       const far = farRow(graph, pin, row);
       const other = far ? cell(far.row, far.pin.ct.cols.color) : "";

@@ -12,6 +12,7 @@ vi.mock("@/ui/viewmode", async (original) => ({
 vi.mock("@/render/tableDiagnostics", () => ({
   tableDiagnostics: () => ({
     wireErrors: new Map([["tA", new Set([0])]]),
+    offers: new Map(),
     marksFor: () => ({ needs: new Map([[0, { net: "GND", by: "M1" }]]) }),
   }),
 }));

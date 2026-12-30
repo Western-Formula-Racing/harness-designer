@@ -179,14 +179,18 @@ function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): void
 }
 
 /** The row a new wire is written in, ready for it: the one the list was opened from, or one for a second wire. */
-function rowToWrite(doc: HarnessDoc, at: WireCell): RowAt | null {
+function rowToWrite(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row" | "second">): RowAt | null {
   if (at.second) return secondWireRow(doc, at.tableId, at.row);
   clearText(doc, at);
   return at;
 }
 
 /** Sends the wire of a row somewhere, or makes the one it has go there instead. */
-async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void> {
+export async function wireRow(
+  app: AppContext,
+  at: Pick<WireCell, "tableId" | "row" | "second">,
+  to: string,
+): Promise<void> {
   const { t } = app;
   const now = rowEnds(app.doc, at);
   if (!now || now.to === to) return;

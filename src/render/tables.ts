@@ -4,7 +4,10 @@ import { colorsOf } from "@/core/colors";
 import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import type { PinInfo } from "@/core/pininfo";
+import type { RowSuggestions } from "@/core/wiresuggest";
+import { suggestionCount } from "@/core/wiresuggest";
 import type { DocMeta, Table } from "@/core/types";
+import { t as translate } from "@/i18n";
 import type { Translate } from "@/i18n";
 import { drawFace, faceHeight, pictureWidth, typeLabel } from "./connectorface";
 import type { Attrs } from "./svg";
@@ -34,6 +37,53 @@ export function beyondText(t: Table, row: number, col: number, cols: TableColumn
   return col === cols.destPin ? (beyond.pins ?? "") : "";
 }
 
+/**
+ * The wires suggested for the tables on show. They are told here before drawing,
+ * and not with the drawing, because the columns are as wide as what is in them
+ * and the width of a table is asked for in many places.
+ */
+const suggested = new WeakMap<Table, RowSuggestions>();
+
+export function setSuggestions(table: Table, rows: RowSuggestions | undefined): void {
+  if (rows) suggested.set(table, rows);
+  else suggested.delete(table);
+}
+
+let leftOut = false;
+
+/**
+ * Measures and draws as if nothing were suggested: a file or a sheet of paper has
+ * no suggestions on it, and no room left for them.
+ */
+export function withoutSuggestions<T>(fn: () => T): T {
+  const before = leftOut;
+  leftOut = true;
+  try {
+    return fn();
+  } finally {
+    leftOut = before;
+  }
+}
+
+/** What a cell with nothing in it says of the wire suggested there. */
+export function suggestedText(
+  rows: RowSuggestions | undefined,
+  row: number,
+  col: number,
+  cols: TableColumns,
+  t: Translate,
+): string {
+  const offer = rows?.get(row);
+  if (!offer || (col !== cols.dest && col !== cols.destPin)) return "";
+  if (!offer.to) return col === cols.dest ? t("suggest.options", { n: offer.options ?? 0 }) : "";
+  if (cols.destPin === undefined) return offer.to;
+  const [connector = "", cavity = ""] = offer.to.split(".");
+  return col === cols.dest ? connector : cavity;
+}
+
+/** Room for the button that takes a suggestion. */
+const TAKE_W = 18;
+
 export function tableColumnWidths(t: Table): number[] {
   const columns = Math.max(t.head?.length ?? 0, ...t.rows.map((r) => r.length), 1);
   const colorCol = colorColumn(t);
@@ -47,6 +97,13 @@ export function tableColumnWidths(t: Table): number[] {
       const value = (row[c] ?? "") + beyondText(t, index, c, cols);
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
+    }
+    const offers = leftOut ? undefined : suggested.get(t);
+    if (offers && (c === cols.dest || c === cols.destPin)) {
+      for (const row of offers.keys()) {
+        const offer = suggestedText(offers, row, c, cols, translate);
+        width = Math.max(width, textWidth(offer, FONT) + 14 + (c === cols.dest ? TAKE_W : 0));
+      }
     }
     widths.push(Math.max(MIN_COL, Math.min(MAX_COL, width)));
   }
@@ -265,6 +322,7 @@ export function drawTable(
           10 -
           (isolated ? 16 : 0) -
           (orphan ? 16 : 0) -
+          (!nets.exporting && suggestionCount(suggested.get(table)) > 1 ? TAKE_ALL_W * 2 : 0) -
           (isCavityTable(table) && !nets.exporting ? TOGGLE_W * (hasFace(table) ? 4 : 2) : 0),
         true,
       ),
@@ -282,6 +340,8 @@ export function drawTable(
         t("table.noConnector"),
       );
     }
+    const offers = nets.exporting ? 0 : suggestionCount(suggested.get(table));
+    if (offers > 1) onTop.push(drawTakeAll(orphan ? 20 : 3, offers, table, t));
     // the control at the end, on a table that folds and only on screen
     const folds = isCavityTable(table) && !nets.exporting;
     const pictured = folds && hasFace(table) && hasTypeLine(table);
@@ -366,6 +426,7 @@ export function drawTable(
     y += ROW_H;
   }
 
+  const offerHits: { right: number; y: number; r: number; c: number }[] = [];
   const cellHits: { x: number; y: number; w: number; r: number; c: number }[] = [];
 
   table.rows.forEach((row, rowIndex) => {
@@ -449,6 +510,18 @@ export function drawTable(
           g,
         );
       }
+      const offer = nets.exporting ? "" : suggestedText(suggested.get(table), rowIndex, c, cols, t);
+      if (offer && !value.trim()) {
+        const takes = c === cols.dest;
+        text(
+          x + 5,
+          y + ROW_H - 5,
+          ellipsize(offer, FONT, w - 9 - (takes ? TAKE_W : 0)),
+          { "font-size": FONT, "font-style": "italic", fill: palette().textDim },
+          g,
+        );
+        if (takes) offerHits.push({ right: x + w, y, r: rowIndex, c });
+      }
       x += w;
     }
     if (need !== undefined) {
@@ -488,6 +561,10 @@ export function drawTable(
       g,
     );
   }
+  for (const hit of offerHits) {
+    const offer = suggested.get(table)?.get(hit.r);
+    if (offer) drawTake(hit.right, hit.y, hit.r, hit.c, offer.to, table, t, g);
+  }
   // headers: same thing, with row -1 to tell them apart
   if (table.head?.length) {
     const headY = at.head;
@@ -514,6 +591,97 @@ export function drawTable(
     });
   }
   drawTitleHit(table, W, g, onTop);
+}
+
+/** The button of a suggested wire: a tick that takes it, or an arrow that opens the list when there are several. */
+function drawTake(
+  right: number,
+  top: number,
+  row: number,
+  col: number,
+  to: string | undefined,
+  table: Table,
+  t: Translate,
+  parent: Element,
+): void {
+  const g = el(
+    "g",
+    {
+      "data-ent": "table",
+      "data-id": table.id,
+      "data-row": row,
+      "data-col": col,
+      "data-suggest": "one",
+      "data-tip": to ? t("suggest.take", { to }) : t("suggest.choose"),
+      style: "cursor:pointer",
+    },
+    parent,
+  );
+  el("rect", { x: right - TAKE_W, y: top, width: TAKE_W, height: ROW_H, fill: "transparent" }, g);
+  const [x, y] = [right - TAKE_W / 2 - 1, top + ROW_H / 2];
+  if (to) {
+    el(
+      "rect",
+      {
+        x: x - 6.5,
+        y: y - 6.5,
+        width: 13,
+        height: 13,
+        rx: 3.5,
+        fill: palette().selection,
+        "fill-opacity": 0.3,
+      },
+      g,
+    );
+  }
+  el(
+    "path",
+    {
+      d: to
+        ? `M${x - 3.5},${y}L${x - 1},${y + 3}L${x + 3.8},${y - 3}`
+        : `M${x - 3.5},${y - 2}L${x},${y + 2}L${x + 3.5},${y - 2}`,
+      fill: "none",
+      stroke: to ? palette().text : palette().textDim,
+      "stroke-width": 1.6,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    },
+    g,
+  );
+}
+
+const TAKE_ALL_W = 32;
+
+/** The button in the title that takes every suggestion of the table. */
+function drawTakeAll(left: number, n: number, table: Table, t: Translate): SVGGElement {
+  const g = el("g", {
+    "data-ent": "table",
+    "data-id": table.id,
+    "data-suggest": "all",
+    "data-tip": t("suggest.takeAll", { n }),
+    style: "cursor:pointer",
+  });
+  el(
+    "rect",
+    {
+      x: left,
+      y: 2,
+      width: TAKE_ALL_W - 3,
+      height: ROW_H - 4,
+      rx: 4,
+      fill: palette().selection,
+      "fill-opacity": 0.3,
+    },
+    g,
+  );
+  text(
+    left + (TAKE_ALL_W - 3) / 2,
+    ROW_H - 5.5,
+    `✓ ${n}`,
+    { "font-size": 9.5, "font-weight": 700, "text-anchor": "middle", fill: palette().text },
+    g,
+  );
+  return g;
 }
 
 /** What the title answers to, and over it its buttons and marks. */

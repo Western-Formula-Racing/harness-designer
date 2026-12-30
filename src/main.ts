@@ -15,6 +15,7 @@ import { attachInteraction } from "./ui/interaction";
 import { attachSchematicInteraction } from "./ui/schematic";
 import { attachPinDrag, picksUpPin, tablePin } from "./ui/pindrag";
 import type { PinSpot } from "./ui/pindrag";
+import { pickSuggestion, suggestionAt } from "./ui/wiresuggest";
 import { attachTableView, tableView } from "./ui/tableview";
 import {
   initViewMode,
@@ -465,6 +466,12 @@ attachInteraction({
   // clicking the name of a net in a pin-out lights that net, and so does a pin in
   // the picture of a connector; anywhere else puts it out
   onPick: (target, ev) => {
+    const offer = suggestionAt(ev.target);
+    if (offer) {
+      toggledAt = ev.timeStamp;
+      pickSuggestion(app, offer);
+      return;
+    }
     // the tag of a folded table opens it
     const tag = (ev.target as Element | null)?.closest<SVGElement>("[data-tag]")?.dataset["tag"];
     if (tag) {

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Suggested wires.** A pin with a net and no wire shows in grey under **To** and **PIN** the pin or splice on the same net,
+  and one click on its tick connects both ends. The button in the title takes all those of the connector. A dash under **To** and a pin number already
+  written are kept. The list under **To** puts first what is suggested.
 - **Add double crimp.** Right-click a pin that has a wire, on the sheet or in the table view, and pick where a second wire
   goes. It gets a row of its own on the same pin and net, and the first wire is left as it is.
 - **Check lists every net with no type**, with or without modules, one warning each. A type can be picked as the net is
