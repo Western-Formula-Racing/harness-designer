@@ -156,7 +156,7 @@ export function wireListCsv(
   headings: string[],
   cables: readonly CableLine[] = [],
 ): string {
-  const escape = (v: string): string => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const escape = (v: string): string => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const lines = [headings, ...wireListRows(rows, cables)].map((row) => row.map(escape).join(";"));
   return "\uFEFF" + lines.join("\r\n");
 }

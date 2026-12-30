@@ -292,6 +292,13 @@ describe("buildWireList sizes", () => {
 });
 
 describe("wireListCsv", () => {
+  it("quotes a lone carriage return, so it cannot break the row", () => {
+    const wire = { index: 1, from: "A.1", to: "B.1", func: "a\rb", color: "", section: "" };
+    const csv = wireListCsv([wire], ["#"]);
+    expect(csv).toContain(';"a\rb";');
+    expect(parseCsv(csv)).toHaveLength(2);
+  });
+
   const rows = buildWireList(
     docWith(
       ["A", "B"],
