@@ -8,11 +8,13 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow, newCavityIndex } from "./autolink";
-import { findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
+import { cloneDoc, findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
 import { cavityTables, cell, destLabel, isBlankCell, tableColumns } from "./cavity";
 import type { CavityTable } from "./cavity";
+import { checkMateOf } from "./mates";
 import { rowNet } from "./netgraph";
-import { pointedLabels, renameCavities } from "./rewire";
+import { syncNets } from "./nets";
+import { arrivals, renameCavities } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
 /** The pins of a table, once each, in the order of its rows. */
@@ -46,7 +48,7 @@ export function pinHasContent(table: Table, pin: string): boolean {
 export function pinContentName(table: Table, pin: string): string {
   const cols = tableColumns(table);
   const rows = table.rows.filter((row) => cell(row, cols.cavity) === pin);
-  const named = rows.map((row) => rowNet(row, cols.net) || cell(row, cols.func) || cell(row, cols.dest));
+  const named = rows.map((row) => rowNet(row, cols.net) || cell(row, cols.func) || destLabel(row, cols));
   return [...new Set(named.filter((name) => !isBlankCell(name)))].join(" + ");
 }
 
@@ -107,6 +109,16 @@ export interface PinShift {
   name: string;
   from: string;
   to: string;
+  /** the cables whose shield is grounded there, when there is no name to go by */
+  shields: string[];
+}
+
+/** What becomes of the nets when the mate stays where it is. */
+export interface MateStays {
+  /** pins of either half that get a net again from the other one */
+  filled: { connector: string; pin: string; net: string }[];
+  /** the pins involved that end up on one net here and another there */
+  clashes: string[];
 }
 
 export interface PinMovePlan {
@@ -118,7 +130,7 @@ export interface PinMovePlan {
   /** what moves, starting with what was picked up */
   shifts: PinShift[];
   /** the connector plugged into this one, which only moves when it has every pin involved */
-  mate?: { name: string; table: Table | undefined; shifts: PinShift[]; missing: string[] };
+  mate?: { name: string; table: Table | undefined; shifts: PinShift[]; missing: string[]; stays?: MateStays };
 }
 
 export interface MovedPin {
@@ -146,22 +158,23 @@ export function planPinMove(doc: HarnessDoc, tableId: string, from: string, to: 
   const node = nodeForTable(doc, table);
   const other = node && mateOf(doc, node.id);
   const across = other && tableForNode(doc, other.id);
-  const pointed = pointedLabels(tables);
-  // a pin with nothing written on it is taken all the same when a wire is written to go there
+  const { wires, shields } = arrivals(doc, tables);
+  const labelOf = (tb: Table, pin: string): string => `${ownerOf(tb)?.owner}.${pin}`;
+  // a pin with nothing written on it is taken all the same when a wire or a shield is written to go there
   const holds = (tb: Table, pin: string): boolean => {
-    const connector = ownerOf(tb)?.owner;
-    return pinHasContent(tb, pin) || (!!connector && pointed.has(`${connector}.${pin}`));
+    const label = labelOf(tb, pin);
+    return wires.has(label) || shields.has(label) || pinHasContent(tb, pin);
   };
   const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
   const names = shifted(order, from, to, isFree);
   const shiftsOf = (tb: Table): PinShift[] =>
     [...names]
       .filter(([pin]) => holds(tb, pin))
-      .map(([pin, next]) => ({
-        name: pinContentName(tb, pin) || wiresInto(tables, `${ownerOf(tb)?.owner}.${pin}`),
-        from: pin,
-        to: next,
-      }));
+      .map(([pin, next]) => {
+        const label = labelOf(tb, pin);
+        const name = pinContentName(tb, pin) || (wires.get(label) ?? []).join(" + ");
+        return { name, from: pin, to: next, shields: name ? [] : (shields.get(label) ?? []) };
+      });
   const plan: PinMovePlan = { table, names, shifts: shiftsOf(table), ...(needsRow ? { needsRow } : {}) };
   if (other && across !== table) {
     const has = new Set(across ? pinOrder(across) : []);
@@ -172,15 +185,43 @@ export function planPinMove(doc: HarnessDoc, tableId: string, from: string, to: 
   return plan;
 }
 
-/** The far ends of the wires written to go to a pin that may say nothing itself. */
-const wiresInto = (tables: readonly CavityTable[], label: string): string =>
-  tables
-    .flatMap(({ table, cols, owner }) =>
-      table.rows
-        .filter((row) => destLabel(row, cols) === label)
-        .map((row) => `${owner}.${cell(row, cols.cavity)}`),
-    )
-    .join(" + ");
+/**
+ * The plan, with what a mate that stays does to the nets. Pins that face each
+ * other are one point and an edit brings their nets in step, so that is found by
+ * making the move on a copy, which a drop has no need of.
+ */
+export function previewPinMove(
+  doc: HarnessDoc,
+  tableId: string,
+  from: string,
+  to: string,
+): PinMovePlan | null {
+  const plan = planPinMove(doc, tableId, from, to);
+  if (plan?.mate?.missing.length) plan.mate.stays = whenMateStays(doc, plan, from, to);
+  return plan;
+}
+
+function whenMateStays(doc: HarnessDoc, { table, names }: PinMovePlan, from: string, to: string): MateStays {
+  const copy = cloneDoc(doc);
+  movePin(copy, table.id, from, to);
+  const node = nodeForTable(copy, findTable(copy, table.id)!)!;
+  const halves = [node, mateOf(copy, node.id)!].flatMap(({ id, name }) => {
+    const half = tableForNode(copy, id);
+    if (!half) return [];
+    const cols = tableColumns(half);
+    return half.rows.map((row) => ({ row, cols, connector: name, before: rowNet(row, cols.net) }));
+  });
+  syncNets(copy);
+  const filled = new Map<string, MateStays["filled"][number]>();
+  for (const { row, cols, connector, before } of halves) {
+    const [pin, net] = [cell(row, cols.cavity), rowNet(row, cols.net)];
+    if (!before && net) filled.set(`${connector}.${pin}`, { connector, pin, net });
+  }
+  const clashes = (checkMateOf(copy, node.id)?.wrong ?? [])
+    .filter(({ pin, sides }) => names.has(pin) && sides.every((side) => side.nets.length))
+    .map(({ pin }) => pin);
+  return { filled: [...filled.values()], clashes };
+}
 
 /**
  * Puts what is on one pin on another, the others making room when it is taken.

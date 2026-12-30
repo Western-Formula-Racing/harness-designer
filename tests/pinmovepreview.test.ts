@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { movePin, planPinMove } from "@/core/movepin";
+import { movePin, planPinMove, previewPinMove } from "@/core/movepin";
 import type { PinShift } from "@/core/movepin";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
@@ -17,6 +17,11 @@ const mated = (a: PinRow[], b: PinRow[]): HarnessDoc => {
   doc.nodes.find((n) => n.name === "A")!.mate = "nB";
   doc.nodes.find((n) => n.name === "B")!.mate = "nA";
   return doc;
+};
+
+const ground = (doc: HarnessDoc, to: string): void => {
+  const end = to.split(".")[0]!;
+  doc.cables = [{ name: "W1", cores: 0, twisted: false, shielded: true, grounds: [{ end, to }] }];
 };
 
 const netsByPin = (doc: HarnessDoc, name: string): Record<string, string> =>
@@ -65,6 +70,29 @@ describe("planning a pin move", () => {
     expect(brief(planPinMove(doc, "tA", "1", "2")!.shifts)).toEqual(["P 1>2", "Q + R 2>1"]);
   });
 
+  it("names wires with no net by the pins they go to", () => {
+    const doc = star({
+      A: [
+        { cav: "1", to: "ECU", pin: "7" },
+        { cav: "2", to: "ECU", pin: "8" },
+      ],
+      ECU: [{ cav: "7" }, { cav: "8" }],
+    });
+    expect(brief(planPinMove(doc, "tA", "1", "2")!.shifts)).toEqual(["ECU.7 1>2", "ECU.8 2>1"]);
+  });
+
+  it("makes room on a pin that only has the shield of a cable, and says so", () => {
+    const doc = star({ A: pins("P", "", "") });
+    ground(doc, "A.3");
+    const plan = planPinMove(doc, "tA", "1", "3")!;
+    expect(plan.shifts.map((s) => [s.from, s.to, s.shields])).toEqual([
+      ["1", "3", []],
+      ["3", "2", ["W1"]],
+    ]);
+    movePin(doc, "tA", "1", "3");
+    expect(doc.cables![0]!.grounds![0]!.to).toBe("A.2");
+  });
+
   it("has nothing to plan for the same pin, an unknown one or an unknown table", () => {
     const doc = star({ A: pins("P") });
     expect(planPinMove(doc, "tA", "1", "1")).toBeNull();
@@ -106,6 +134,57 @@ describe("planning a pin move on a mated pair", () => {
     expect(movePin(doc, "tA", "1", "2")).toEqual({});
   });
 
+  it("says that the mate moved when all it had there was a shield", () => {
+    const doc = mated(pins("X", ""), pins("", ""));
+    ground(doc, "B.2");
+    expect(planPinMove(doc, "tA", "1", "2")!.mate!.shifts).toEqual([
+      { name: "", from: "2", to: "1", shields: ["W1"] },
+    ]);
+    expect(movePin(doc, "tA", "1", "2")).toEqual({ mate: "B" });
+    expect(doc.cables![0]!.grounds![0]!.to).toBe("B.1");
+  });
+
+  it.each([
+    ["the pin that was left", pins("X", "Y", ""), pins("X", "Y"), "1", "3", ["A.1 X"], []],
+    [
+      "a pin of the mate",
+      [...pins("X", "", ""), { cav: "4", net: "Z" }],
+      pins("X", "", ""),
+      "4",
+      "3",
+      ["B.3 Z"],
+      [],
+    ],
+    ["no pin, but two nets", pins("X", "Y", "Z"), pins("X", "Y"), "3", "1", [], ["1", "2"]],
+    ["no pin when the mate has no net there", pins("X", "Y", "Z", ""), pins("X", "Y"), "3", "4", [], []],
+  ])("tells what a mate that stays does to %s", (_, a, b, from, to, filled, clashes) => {
+    const store = new Store();
+    store.load(mated(a, b));
+    const before = JSON.stringify(store.doc);
+    const old = { A: netsByPin(store.doc, "A"), B: netsByPin(store.doc, "B") };
+    const plan = previewPinMove(store.doc, "tA", from, to)!;
+    expect(JSON.stringify(store.doc)).toBe(before);
+    expect(plan.mate!.stays!.filled.map((f) => `${f.connector}.${f.pin} ${f.net}`)).toEqual(filled);
+    expect(plan.mate!.stays!.clashes).toEqual(clashes);
+
+    store.edit((doc) => void movePin(doc, "tA", from, to));
+    const now = { A: netsByPin(store.doc, "A"), B: netsByPin(store.doc, "B") };
+    const moved: Record<string, string> = { ...old.A };
+    for (const [pin, next] of plan.names) moved[next] = old.A[pin] ?? "";
+    for (const { connector, pin, net } of plan.mate!.stays!.filled) {
+      if (connector === "A") moved[pin] = net;
+      else old.B[pin] = net;
+    }
+    expect(now).toEqual({ A: moved, B: old.B });
+    expect(Object.keys(now.B).filter((pin) => now.B[pin] !== now.A[pin])).toEqual(clashes);
+  });
+
+  it("does not warn of a net coming back where the tables are not linked", () => {
+    const doc = mated(pins("X", "Y", ""), pins("X", "Y"));
+    doc.tables[0]!.autoLink = false;
+    expect(previewPinMove(doc, "tA", "1", "3")!.mate!.stays!.filled).toEqual([]);
+  });
+
   it("names the pins a mate lacks, and leaves it alone", () => {
     const doc = mated(pins("X", "Y", "Z"), pins("X", "Y"));
     expect(planPinMove(doc, "tA", "3", "1")!.mate).toMatchObject({ shifts: [], missing: ["3"] });
@@ -122,7 +201,7 @@ describe("showing a planned move", () => {
     en[key as keyof typeof en].replace(/\{(\w+)\}/g, (_, k: string) => String(params[k]));
   const shown = (doc: HarnessDoc, from: string, to: string): FakeElement => {
     const host = new FakeElement("div");
-    drawMovePreview(host as unknown as HTMLElement, planPinMove(doc, "tA", from, to)!, t);
+    drawMovePreview(host as unknown as HTMLElement, previewPinMove(doc, "tA", from, to)!, t);
     return host;
   };
 
@@ -137,6 +216,16 @@ describe("showing a planned move", () => {
     expect(both).toBe("X: pin 1 → 2Making roomY2 → 1B moves tooX1 → 2Y2 → 1");
     const short = shown(mated(pins("X", "Y"), pins("X")), "1", "2").textContent;
     expect(short).toContain("B will not move with it. Pins it does not have: 2");
+  });
+
+  it("says which nets come back, and names a shield after its cable", () => {
+    const text = shown(mated(pins("X", "Y", ""), pins("X", "Y")), "1", "3").textContent;
+    expect(text).toContain("Nets filled in again from the other half: A.1 X");
+    const clash = shown(mated(pins("X", "Y", "Z"), pins("X", "Y")), "3", "1").textContent;
+    expect(clash).toContain("Pins on a different net than B: 1, 2");
+    const doc = star({ A: pins("P", "") });
+    ground(doc, "A.2");
+    expect(shown(doc, "1", "2").textContent).toContain("Shield of W12 → 1");
   });
 
   it("leaves out the middle of a long list and keeps its ends", () => {

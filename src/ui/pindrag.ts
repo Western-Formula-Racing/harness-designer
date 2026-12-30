@@ -9,7 +9,7 @@
 import type { AppContext } from "@/app/context";
 import { findTable } from "@/core/doc";
 import { cell, isCavityTable, tableColumns } from "@/core/cavity";
-import { canPickUpPin, movePin, pinContentName, planPinMove } from "@/core/movepin";
+import { canPickUpPin, movePin, pinContentName, previewPinMove } from "@/core/movepin";
 import type { MovedPin } from "@/core/movepin";
 import { drawMovePreview } from "./pinmovepreview";
 
@@ -32,6 +32,8 @@ export interface PinDragOptions {
 }
 
 const DRAG_THRESHOLD_PX = 3;
+/** Reasons the store redraws for with the document as it was. */
+const UNCHANGED: ReadonlySet<string> = new Set(["view", "selection", "tool"]);
 const LABEL_OFFSET_PX = 14;
 const SCREEN_MARGIN_PX = 8;
 /** How near the edge of a view that scrolls the pointer makes it scroll. */
@@ -96,11 +98,16 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     return node;
   };
 
+  const nameOf = ({ table: id, pin }: PinSpot): string => {
+    const table = findTable(app.doc, id);
+    return (table && pinContentName(table, pin)) || t("connector.pin", { pin });
+  };
+
   const describe = (elsewhere: boolean): void => {
     const about = elsewhere ? "elsewhere" : `pin ${target?.pin ?? ""}`;
     if (!held || !label || about === described) return;
     described = about;
-    const plan = target && planPinMove(app.doc, held.from.table, held.from.pin, target.pin);
+    const plan = target && previewPinMove(app.doc, held.from.table, held.from.pin, target.pin);
     if (plan) drawMovePreview(label, plan, t);
     else label.textContent = elsewhere ? t("pindrag.sameConnector") : held.name;
     label.classList.toggle("is-refused", elsewhere);
@@ -152,10 +159,8 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     if (!ev.isPrimary || (opts.scrolls && ev.pointerType === "touch")) return;
     if (opts.enabled && !opts.enabled()) return;
     const from = ev.target instanceof Element ? opts.spotOf(ev.target) : null;
-    const table = from && findTable(app.doc, from.table);
-    if (!table || !picksUpPin(app, from)) return;
-    const name = pinContentName(table, from.pin) || t("connector.pin", { pin: from.pin });
-    held = { pointerId: ev.pointerId, from, name, x: ev.clientX, y: ev.clientY, live: false };
+    if (!from || !picksUpPin(app, from)) return;
+    held = { pointerId: ev.pointerId, from, name: nameOf(from), x: ev.clientX, y: ev.clientY, live: false };
   };
 
   const onMove = (ev: PointerEvent): void => {
@@ -215,7 +220,10 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
   window.addEventListener("blur", stop);
   window.addEventListener("keydown", onKey, true);
   app.store.on("load", stop);
-  app.store.on("doc", () => {
+  app.store.on("doc", ({ reason }) => {
+    if (!held || UNCHANGED.has(reason)) return;
     described = null;
+    // an undo or an edit may leave something else on the pin than what was picked up
+    if (!picksUpPin(app, held.from) || nameOf(held.from) !== held.name) stop();
   });
 }

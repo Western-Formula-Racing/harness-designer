@@ -4,7 +4,7 @@ import type { Translate } from "@/i18n";
 
 /** The preview cannot be scrolled, so a longer list leaves out its middle. */
 const MAX_ROWS = 8;
-const MAX_MISSING = 6;
+const MAX_LISTED = 6;
 
 export function drawMovePreview(host: HTMLElement, plan: PinMovePlan, t: Translate): void {
   const add = (parent: HTMLElement, tag: string, className: string, text = ""): HTMLElement => {
@@ -14,7 +14,12 @@ export function drawMovePreview(host: HTMLElement, plan: PinMovePlan, t: Transla
     parent.append(node);
     return node;
   };
-  const nameOf = (shift: PinShift): string => shift.name || t("connector.pin", { pin: shift.from });
+  const nameOf = ({ name, shields, from }: PinShift): string =>
+    name ||
+    shields.map((cable) => t("pindrag.shield", { name: cable })).join(" + ") ||
+    t("connector.pin", { pin: from });
+  const listed = (items: string[]): string =>
+    items.slice(0, MAX_LISTED).join(", ") + (items.length > MAX_LISTED ? "…" : "");
 
   const list = (heading: string, shifts: PinShift[]): void => {
     add(host, "div", "pindrag__heading", heading);
@@ -42,8 +47,12 @@ export function drawMovePreview(host: HTMLElement, plan: PinMovePlan, t: Transla
   if (others.length) list(t("pindrag.others"), others);
   const { mate } = plan;
   if (mate?.missing.length) {
-    const pins =
-      mate.missing.slice(0, MAX_MISSING).join(", ") + (mate.missing.length > MAX_MISSING ? "…" : "");
-    add(host, "div", "pindrag__warning", t("pindrag.mateStays", { mate: mate.name, pins }));
+    const warning = add(host, "div", "pindrag__warning");
+    add(warning, "div", "", t("pindrag.mateStays", { mate: mate.name, pins: listed(mate.missing) }));
+    const { filled = [], clashes = [] } = mate.stays ?? {};
+    const nets = listed(filled.map(({ connector, pin, net }) => `${connector}.${pin} ${net}`));
+    if (nets) add(warning, "div", "", t("pindrag.mateFills", { nets }));
+    if (clashes.length)
+      add(warning, "div", "", t("pindrag.mateClashes", { mate: mate.name, pins: listed(clashes) }));
   } else if (mate?.shifts.length) list(t("pindrag.mateMoves", { mate: mate.name }), mate.shifts);
 }
