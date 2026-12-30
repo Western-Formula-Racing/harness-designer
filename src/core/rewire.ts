@@ -1,6 +1,7 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
-import { findNode, findSegment } from "./doc";
+import { canSpliceOfTable, rejoinTrunk } from "./cansplice";
+import { findNode, findSegment, isCanSplice, isSpliceNode } from "./doc";
 import {
   DEST_RE,
   cavityTables,
@@ -555,6 +556,7 @@ export function releaseCavity(doc: HarnessDoc, end: End): void {
  */
 export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): number {
   const wires = connectionCount(doc, name);
+  if (doc.nodes.some((n) => isCanSplice(n) && n.name.trim() === name)) rejoinTrunk(doc, name);
   const tables = cavityTables(doc);
   for (const ct of tables) {
     if (ct.owner === name) continue;
@@ -733,10 +735,11 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): { name: st
  * would give it to that one.
  */
 export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): void {
-  const node = type === "node" ? findNode(doc, id) : undefined;
+  // the table of a CAN splice is what its wires are kept in, so the two go together
+  const node = type === "node" ? findNode(doc, id) : type === "table" ? canSpliceOfTable(doc, id) : undefined;
   const name = node?.name.trim() ?? "";
-  const shared = doc.nodes.some((n) => n.id !== id && n.name.trim() === name);
-  if (node?.style === "splice" && name && !shared) deleteConnector(doc, name, id);
+  const shared = doc.nodes.some((n) => n.id !== node?.id && n.name.trim() === name);
+  if (node && isSpliceNode(node) && name && !shared) deleteConnector(doc, name, node.id);
   else deleteEntity(doc, type, id);
 }
 

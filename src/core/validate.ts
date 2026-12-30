@@ -3,7 +3,7 @@ import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
-import { findNode, nodeForTable, tableForNode, titleMatchesName } from "./doc";
+import { findNode, isCanSplice, nodeForTable, tableForNode, titleMatchesName } from "./doc";
 import {
   cavityTables,
   cell,
@@ -138,7 +138,10 @@ const duplicateCavities: ValidationRule = {
         byCavity.set(cavity, list);
       }
 
-      for (const [cavity, dests] of byCavity) {
+      const canSplice = isCanSplice(nodeForTable(doc, table));
+      for (const [cavity, all] of byCavity) {
+        // H and L of a CAN splice have a row for each wire, and one may be waiting for its wire
+        const dests = canSplice ? all.filter(Boolean) : all;
         if (dests.length < 2) continue;
         const distinct = new Set(dests.filter(Boolean));
         const allDistinct = distinct.size === dests.length;
@@ -150,7 +153,7 @@ const duplicateCavities: ValidationRule = {
             cols.net,
           ),
         );
-        if (allDistinct && net && net.join !== "splice") continue;
+        if (allDistinct && (canSplice || (net && net.join !== "splice"))) continue;
         issues.push({
           rule: "duplicate-cavities",
           severity: allDistinct ? "warning" : "error",

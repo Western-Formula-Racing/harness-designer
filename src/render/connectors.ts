@@ -1,3 +1,4 @@
+import { CAN_SPLICE } from "@/core/doc";
 import { LayeredRegistry } from "@/core/registry";
 import { el } from "./svg";
 
@@ -185,6 +186,39 @@ registerConnectorSymbol({
       { x: -24, y: -4, width: 12, height: 8, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
       g,
     );
+    el("line", { x1: -6, y1: 0, x2: 2, y2: 0, stroke: "#8f9aa8", "stroke-width": 4 }, g);
+  },
+});
+
+registerConnectorSymbol({
+  id: CAN_SPLICE,
+  labelKey: "style.cansplice",
+  tip: 33,
+  // made by cutting a trunk, not by choosing how an end is drawn
+  hidden: true,
+  draw(g) {
+    // one sleeve over the two joints, H above L
+    el(
+      "rect",
+      {
+        x: -31,
+        y: -9,
+        width: 26,
+        height: 18,
+        rx: 5,
+        fill: "#f2c46a",
+        stroke: "#a5761f",
+        "stroke-width": 1.3,
+      },
+      g,
+    );
+    for (const y of [-6, 1]) {
+      el(
+        "rect",
+        { x: -24, y, width: 12, height: 5, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
+        g,
+      );
+    }
     el("line", { x1: -6, y1: 0, x2: 2, y2: 0, stroke: "#8f9aa8", "stroke-width": 4 }, g);
   },
 });

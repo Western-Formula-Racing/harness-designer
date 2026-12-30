@@ -7,7 +7,15 @@
  * half does not have, and halves that do not go into each other at all.
  */
 import { connectorType } from "./connectortypes";
-import { facingVector, findNode, isTerminalNode, mateOf, segmentsOf, tableForNode } from "./doc";
+import {
+  facingVector,
+  findNode,
+  isSpliceNode,
+  isTerminalNode,
+  mateOf,
+  segmentsOf,
+  tableForNode,
+} from "./doc";
 import { branchDirection } from "./branchpath";
 import { cavityTables, cell, tableColumns } from "./cavity";
 import { pluggedInto } from "./modules";
@@ -119,7 +127,7 @@ export function canMate(doc: HarnessDoc, nodeId: string): boolean {
   const node = findNode(doc, nodeId);
   return (
     node?.kind === "connector" &&
-    node.style !== "splice" &&
+    !isSpliceNode(node) &&
     isTerminalNode(doc, nodeId) &&
     !pluggedInto(doc, nodeId)
   );

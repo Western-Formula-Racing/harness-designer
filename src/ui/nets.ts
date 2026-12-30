@@ -181,6 +181,10 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
     );
     return;
   }
+  if (trial.canSplices.length && (afresh || trial.blocked)) {
+    app.toast.error(t("toast.netCanSplices", { net: name, list: trial.canSplices.join(", ") }));
+    return;
+  }
   if (afresh || trial.blocked) {
     const again = connectNet(cloneDoc(app.doc), name, true);
     if (again.blocked) {

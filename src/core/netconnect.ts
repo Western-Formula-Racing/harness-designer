@@ -44,6 +44,8 @@ export interface ConnectResult {
   apart: string[];
   /** pins left out because their name cannot be written as a destination */
   unwritable: string[];
+  /** CAN splices the net runs through: its nodes are added there, and it is never wired as a whole */
+  canSplices: string[];
   /** new wires whose two ends give a different size or type, as `A.1 / B.1` */
   differ: string[];
 }
@@ -58,6 +60,7 @@ const nothing = (): ConnectResult => ({
   stuck: [],
   apart: [],
   unwritable: [],
+  canSplices: [],
   differ: [],
 });
 
@@ -183,7 +186,7 @@ const SPLICE_ROOM = 34;
  * A clear place for a splice round a node: close to it if there is one, and
  * farther out when the splices of other nets have taken those.
  */
-function clearSpot(doc: HarnessDoc, at: Point): Point {
+export function clearSpot(doc: HarnessDoc, at: Point): Point {
   let best = { x: at.x, y: at.y + SPLICE_OFF };
   let room = -1;
   for (let ring = 1; ring <= 5 && room < SPLICE_ROOM; ring++) {
@@ -488,6 +491,15 @@ function wireChain(
  * inside a store edit.
  */
 export function connectNet(doc: HarnessDoc, name: string, afresh = false): ConnectResult {
+  const graph = buildNetGraph(doc);
+  const canSplices = [...new Set(pinsOnNet(graph, name).map((p) => p.connector))].filter((c) =>
+    graph.canSplices.has(c),
+  );
+  if (canSplices.length) {
+    // where a trunk is cut was decided by hand, and wiring the net by itself would make a star of it
+    const left = pinGroups(doc, name).length;
+    return { ...nothing(), left, blocked: afresh || left > 1, canSplices };
+  }
   if (!afresh) return wireNet(doc, name, false);
   // Taking a working net apart is only worth it if it can be put together
   // again, so it is tried first: failing half way would leave it unwired.

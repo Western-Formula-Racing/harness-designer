@@ -55,6 +55,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `pininfo.ts`        | Che cosa è un pin e a quali connettori va il suo filo, seguito attraverso le giunzioni                                                                                                                                                                  |
 | `wiretargets.ts`    | Dove può andare il filo di un pin: i connettori raggiunti dai rami, gli altri, e i loro pin                                                                                                                                                             |
 | `netconnect.ts`     | Collegare una rete: i fili che mancano, in giunzione, separati o in cascata, e dove va una giunzione nuova                                                                                                                                              |
+| `cansplice.ts`      | Gli **splice CAN**: la coppia H/L che un ramo porta, tagliare la dorsale, aggiungere un nodo, riunirla quando lo splice se ne va. H e L sono le cavità di una tabella, quindi il resto li legge come fili qualsiasi                                     |
 | `netview.ts`        | Tutto ciò che appartiene a una rete, da evidenziare nelle due viste                                                                                                                                                                                     |
 | `scale.ts`          | Il disegno **in scala**: quanto va disegnato lungo un ramo, `applyScale` che dispone il disegno di conseguenza, `swingNode` che ruota un ramo senza allungarlo. Non scrive mai una lunghezza                                                            |
 | `cables.ts`         | I **cavi**: fili tagliati in un pezzo solo, tipo, conduttori e messa a massa dello schermo; `syncCables` allinea la colonna Cavo ai due capi di ogni filo                                                                                               |
@@ -82,7 +83,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | File                 | Contenuto                                                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `svg.ts`             | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                    |
-| `connectors.ts`      | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                 |
+| `connectors.ts`      | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `cansplice`, `none`), aperto ai plugin                                    |
 | `tables.ts`          | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                        |
 | `connectorface.ts`   | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                       |
 | `tabletag.ts`        | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                             |
@@ -103,6 +104,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `menus/dispatch.ts`  | Quali voci mostrare per il bersaglio del clic destro, comprese quelle dei plugin                                                                                  |
 | `menus/table.ts`     | Menù delle tabelle: pin e righe, colonne, cataloghi                                                                                                               |
 | `menus/connector.ts` | Menù di un nodo: connettore, splice, giunzione e accoppiamenti                                                                                                    |
+| `cansplice.ts`       | La finestra per giuntare un nodo sul bus CAN                                                                                                                      |
 | `menus/branch.ts`    | Menù del ramo e delle etichette in linea                                                                                                                          |
 | `menus/` (altri)     | Il resto: sfondo, schema, modulo, copia e incolla, e le modifiche comuni (`edit.ts`)                                                                              |
 | `commands.ts`        | Registro dei comandi e comandi di serie: sono l'unica definizione di ogni azione, e da lì li pescano barra, palette e tastiera                                    |

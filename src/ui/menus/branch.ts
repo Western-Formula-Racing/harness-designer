@@ -3,6 +3,7 @@ import { findInline, findSegment, segmentEnds } from "@/core/doc";
 import { addBend, addInline, removeBend, splitSegment } from "@/core/graphedit";
 import { segmentPath } from "@/core/branchpath";
 import { projectT, snapTo } from "@/core/geometry";
+import { canSpliceItems } from "../cansplice";
 import { pickFreeColor } from "../colorpicker";
 import type { MenuItem } from "../menu";
 import { editDoc, removeEntity, textFlow } from "./edit";
@@ -42,6 +43,7 @@ export function segmentItems(app: AppContext, id: string, world: Point): MenuIte
     ...bendItems(app, id, world),
     { label: t("menu.addInline"), run: () => addInlineAt(app, id, world) },
     { label: t("menu.splitSegment"), run: () => splitAt(app, id, world) },
+    ...canSpliceItems(app, id, world),
     { separator: true },
     { label: t("menu.deleteSegment"), danger: true, run: () => removeEntity(app, "segment", id) },
   ];

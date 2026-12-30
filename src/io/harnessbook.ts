@@ -16,6 +16,7 @@ import {
   ownerName,
   tableColumns,
 } from "@/core/cavity";
+import { isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
@@ -61,12 +62,12 @@ const isPinTable = (table: Table): boolean =>
 /** The connectors, by name: every pin table, and what is drawn with none. Splices are not among them. */
 export function bookConnectors(doc: HarnessDoc): BookConnector[] {
   const out: BookConnector[] = doc.tables
-    .filter(isPinTable)
+    .filter((table) => isPinTable(table) && !isCanSplice(nodeForTable(doc, table)))
     .map((table) => ({ name: ownerName(doc, table).trim() || table.title?.trim() || "?", table }));
   const named = new Set(out.map((c) => c.name));
   for (const node of doc.nodes) {
     const name = node.name.trim();
-    if (node.kind === "connector" && node.style !== "splice" && name && !named.has(name)) out.push({ name });
+    if (node.kind === "connector" && !isSpliceNode(node) && name && !named.has(name)) out.push({ name });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
@@ -339,13 +340,21 @@ function splicesSheet(
   name: string,
   at: ReturnType<typeof wiresAt>,
 ): Sheet | undefined {
-  const splices = doc.nodes.filter((n) => n.style === "splice" && n.name.trim()).map((n) => n.name.trim());
+  // the two joints of a CAN splice are crimped one by one, and its name alone is where a drain goes
+  const splices = doc.nodes
+    .filter((n) => isSpliceNode(n) && n.name.trim())
+    .flatMap((n) => {
+      const name = n.name.trim();
+      if (!isCanSplice(n)) return [name];
+      return [`${name}.H`, `${name}.L`, ...(at.rows(name, true).length ? [name] : [])];
+    });
+  const joints = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
   if (!splices.length) return undefined;
   const rows: Cell[][] = [[heading(t("book.splice")), ...at.heads]];
   for (const splice of [...new Set(splices)].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   )) {
-    const found = at.rows(splice);
+    const found = at.rows(splice, splice.includes(".") || joints.has(splice));
     if (!found.length) found.push(at.heads.map(() => body("")));
     rows.push(...found.map((row) => [body(splice), ...row]));
   }
@@ -359,7 +368,7 @@ function wiresAt(
   linked: (text: string) => Cell,
   { wires, headings }: ReturnType<typeof routedWireList>,
   lengthOf: (wire: WireRow) => string,
-): { heads: Cell[]; rows: (name: string) => Cell[][] } {
+): { heads: Cell[]; rows: (name: string, exact?: boolean) => Cell[][] } {
   const heads = [
     t("book.wireTo"),
     t("table.head.net"),
@@ -367,8 +376,8 @@ function wiresAt(
     t("book.length"),
     headings[wireColumns(false, false).indexOf("section")]!,
   ].map(heading);
-  const rows = (name: string): Cell[][] => {
-    const here = (end: string): boolean => endpointConnector(end) === name;
+  const rows = (name: string, exact = false): Cell[][] => {
+    const here = (end: string): boolean => (exact ? end : endpointConnector(end)) === name;
     return [
       ...wires
         .filter((w) => here(w.from) || here(w.to))
