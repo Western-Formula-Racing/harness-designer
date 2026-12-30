@@ -166,6 +166,14 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     else hubsByRoot.set(root, [name]);
   }
 
+  // a pin whose rows name two nets is a fault to be put right: a wire to it, or to what
+  // it is joined to, would join the two without saying so
+  const muddled = new Set<string>();
+  for (const pin of graph.pins.values()) {
+    const nets = pin.rows.map((row) => netKey(rowNet(row, pin.ct.cols.net))).filter(Boolean);
+    if (new Set(nets).size > 1) muddled.add(graph.rootOf(pin.id));
+  }
+
   const partOf = branchParts(doc, namedNodes(doc));
   const hubs = new Map<string, Set<string>>();
   const places = new Map<string, WirePlace[]>();
@@ -206,8 +214,9 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
   const fitting: OpenPlaces["fitting"] = (from) => {
     const out: { to: string; connector: string; rank: number }[] = [];
     const own = partOf(from.connector);
+    if (muddled.has(from.root ?? graph.rootOf(from.id))) return out;
     for (const { to, connector, hub, root, wants, part } of places.get(netKey(from.net)) ?? []) {
-      if (connector === from.connector || root === from.root) continue;
+      if (connector === from.connector || root === from.root || muddled.has(root)) continue;
       // a pin already written at either end is kept, and a splice has none to go to
       if (from.wants && to !== `${connector}.${from.wants}`) continue;
       if (wants && from.id !== `${from.connector}.${wants}`) continue;

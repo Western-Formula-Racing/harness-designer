@@ -70,13 +70,13 @@ export function takeSuggestions(doc: HarnessDoc, tableId: string): { made: numbe
     if (!ct || !to || used.has(to)) continue;
     const from = `${ct.owner}.${cell(ct.table.rows[row], ct.cols.cavity)}`;
     const at = { tableId, row };
+    // a splice takes any number of wires, and a pin one: asked about or not, this one is spoken for
+    if (to.includes(".")) used.add(to);
     if (detailsConflict(doc, { kind: "new", from }, to, at)) {
       differ++;
       continue;
     }
     wires.push({ from, to, at });
-    // a splice takes any number of wires, and a pin one
-    if (to.includes(".")) used.add(to);
   }
   return { made: connectAll(doc, wires), differ };
 }
