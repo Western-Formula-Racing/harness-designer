@@ -49,6 +49,22 @@ export function setSuggestions(table: Table, rows: RowSuggestions | undefined): 
   else suggested.delete(table);
 }
 
+let leftOut = false;
+
+/**
+ * Measures and draws as if nothing were suggested: a file or a sheet of paper has
+ * no suggestions on it, and no room left for them.
+ */
+export function withoutSuggestions<T>(fn: () => T): T {
+  const before = leftOut;
+  leftOut = true;
+  try {
+    return fn();
+  } finally {
+    leftOut = before;
+  }
+}
+
 /** What a cell with nothing in it says of the wire suggested there. */
 export function suggestedText(
   rows: RowSuggestions | undefined,
@@ -82,7 +98,7 @@ export function tableColumnWidths(t: Table): number[] {
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
     }
-    const offers = suggested.get(t);
+    const offers = leftOut ? undefined : suggested.get(t);
     if (offers && (c === cols.dest || c === cols.destPin)) {
       for (const row of offers.keys()) {
         const offer = suggestedText(offers, row, c, cols, translate);
