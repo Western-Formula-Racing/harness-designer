@@ -634,7 +634,12 @@ body {
   opacity: 0.8;
 }
 .pindrag__label {
-  max-width: 320px;
+  /* its own width, not what is left between the pointer and the edge */
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 4px 9px;
   border: 1px solid var(--accent);
   border-radius: 7px;
@@ -644,9 +649,53 @@ body {
   font-weight: 600;
   box-shadow: 0 3px 12px rgb(0 0 0 / 0.3);
 }
+.pindrag__label.is-wide {
+  max-width: calc(100vw - 16px);
+}
+/* read out, not shown */
+.pindrag__status {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .pindrag__label.is-refused {
   border-color: var(--red);
   color: var(--red);
+}
+.pindrag__heading {
+  margin-top: 6px;
+  color: var(--txt-dim);
+  font-size: 11px;
+}
+.pindrag__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 500;
+  column-rule: 1px solid var(--border);
+}
+.pindrag__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  break-inside: avoid;
+}
+.pindrag__pins {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pindrag__more {
+  color: var(--txt-dim);
+}
+.pindrag__warning {
+  margin: 6px 0 3px;
+  padding: 4px 7px;
+  border: 1px solid var(--warn-bd);
+  border-radius: 5px;
+  background: var(--warn-bg);
 }
 .is-pin-dragging,
 .is-pin-dragging * {

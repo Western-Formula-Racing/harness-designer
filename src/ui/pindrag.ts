@@ -9,8 +9,9 @@
 import type { AppContext } from "@/app/context";
 import { findTable } from "@/core/doc";
 import { cell, isCavityTable, tableColumns } from "@/core/cavity";
-import { canPickUpPin, movePin, pinContentName } from "@/core/movepin";
+import { canPickUpPin, movePin, pinContent, pinContentName, previewPinMove } from "@/core/movepin";
 import type { MovedPin } from "@/core/movepin";
+import { columnsThatFit, fitMovePreview, spokenMove } from "./pinmovepreview";
 
 /** A pin somewhere on screen, and the elements it is shown by. */
 export interface PinSpot {
@@ -31,6 +32,10 @@ export interface PinDragOptions {
 }
 
 const DRAG_THRESHOLD_PX = 3;
+/** Reasons the store redraws for with the document as it was. */
+const UNCHANGED: ReadonlySet<string> = new Set(["view", "selection", "tool"]);
+const LABEL_OFFSET_PX = 14;
+const SCREEN_MARGIN_PX = 8;
 /** How near the edge of a view that scrolls the pointer makes it scroll. */
 const EDGE_PX = 48;
 
@@ -49,6 +54,13 @@ export function tablePin(app: AppContext, el: Element): PinSpot | null {
   return { table: table.id, pin, shownBy: [...(host?.querySelectorAll(cells) ?? [hit])] };
 }
 
+/** Beside the pointer, on whichever side has room, and never past the edge of the screen. */
+export function besidePointer(at: number, size: number, screen: number): number {
+  const after = at + LABEL_OFFSET_PX;
+  const fits = after + size + SCREEN_MARGIN_PX <= screen;
+  return Math.max(SCREEN_MARGIN_PX, fits ? after : at - LABEL_OFFSET_PX - size);
+}
+
 /** Whether pressing here picks up a pin, so that the view does not start a drag of its own. */
 export const picksUpPin = (app: AppContext, spot: PinSpot | null): boolean => {
   const table = spot && findTable(app.doc, spot.table);
@@ -57,13 +69,26 @@ export const picksUpPin = (app: AppContext, spot: PinSpot | null): boolean => {
 
 export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, opts: PinDragOptions): void {
   const { t } = app;
-  let held: { pointerId: number; from: PinSpot; name: string; x: number; y: number; live: boolean } | null =
-    null;
+  let held: {
+    pointerId: number;
+    from: PinSpot;
+    name: string;
+    /** what was on the pin when it was picked up */
+    content: string;
+    x: number;
+    y: number;
+    live: boolean;
+  } | null = null;
   let target: PinSpot | null = null;
   let at = { x: 0, y: 0 };
   let frame = 0;
   let marker: HTMLElement | null = null;
   let label: HTMLElement | null = null;
+  /** the label for a screen reader */
+  let status: HTMLElement | null = null;
+  /** what the label is about, so that it is only worked out again when that changes */
+  let described: string | null = null;
+  let labelSize = { width: 0, height: 0 };
 
   const stop = (): void => {
     held = null;
@@ -71,7 +96,9 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     cancelAnimationFrame(frame);
     marker?.remove();
     label?.remove();
-    marker = label = null;
+    status?.remove();
+    marker = label = status = null;
+    described = null;
     document.documentElement.classList.remove("is-pin-dragging");
   };
 
@@ -80,6 +107,24 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     node.className = className;
     document.body.append(node);
     return node;
+  };
+
+  const describe = (elsewhere: boolean): void => {
+    const about = elsewhere ? "elsewhere" : `pin ${target?.pin ?? ""}`;
+    if (!held || !label || !status || about === described) return;
+    described = about;
+    const plan = target && previewPinMove(app.doc, held.from.table, held.from.pin, target.pin);
+    const box = label;
+    if (plan) {
+      const fits = (): boolean => box.scrollHeight <= box.clientHeight;
+      fitMovePreview(box, plan, t, columnsThatFit(window.innerWidth), fits);
+    } else {
+      box.textContent = elsewhere ? t("pindrag.sameConnector") : held.name;
+      box.classList.remove("is-wide");
+    }
+    status.textContent = plan ? spokenMove(plan, t) : box.textContent;
+    label.classList.toggle("is-refused", elsewhere);
+    labelSize = { width: label.offsetWidth, height: label.offsetHeight };
   };
 
   const show = (): void => {
@@ -98,14 +143,9 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
       marker.style.width = `${Math.max(...boxes.map((b) => b.right)) - left}px`;
       marker.style.height = `${Math.max(...boxes.map((b) => b.bottom)) - top}px`;
     }
-    label.textContent = elsewhere
-      ? t("pindrag.sameConnector")
-      : target
-        ? t("pindrag.to", { name: held.name, pin: target.pin })
-        : held.name;
-    label.classList.toggle("is-refused", elsewhere);
-    label.style.left = `${at.x + 14}px`;
-    label.style.top = `${at.y + 14}px`;
+    describe(elsewhere);
+    label.style.left = `${besidePointer(at.x, labelSize.width, window.innerWidth)}px`;
+    label.style.top = `${besidePointer(at.y, labelSize.height, window.innerHeight)}px`;
   };
 
   /** Follows the view as well as the pointer: it scrolls, zooms and is redrawn under a hand that is still. */
@@ -134,8 +174,15 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     const from = ev.target instanceof Element ? opts.spotOf(ev.target) : null;
     const table = from && findTable(app.doc, from.table);
     if (!table || !picksUpPin(app, from)) return;
-    const name = pinContentName(table, from.pin) || t("connector.pin", { pin: from.pin });
-    held = { pointerId: ev.pointerId, from, name, x: ev.clientX, y: ev.clientY, live: false };
+    held = {
+      pointerId: ev.pointerId,
+      from,
+      name: pinContentName(table, from.pin) || t("connector.pin", { pin: from.pin }),
+      content: pinContent(app.doc, table, from.pin),
+      x: ev.clientX,
+      y: ev.clientY,
+      live: false,
+    };
   };
 
   const onMove = (ev: PointerEvent): void => {
@@ -153,6 +200,9 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     document.documentElement.classList.add("is-pin-dragging");
     marker = overlay("pindrag__marker");
     label = overlay("pindrag__label");
+    label.setAttribute("aria-hidden", "true");
+    status = overlay("pindrag__status");
+    status.setAttribute("role", "status");
     follow();
   };
 
@@ -194,4 +244,11 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
   window.addEventListener("blur", stop);
   window.addEventListener("keydown", onKey, true);
   app.store.on("load", stop);
+  app.store.on("doc", ({ reason }) => {
+    if (!held || UNCHANGED.has(reason)) return;
+    described = null;
+    // an undo or an edit may leave something else on the pin than what was picked up
+    const table = findTable(app.doc, held.from.table);
+    if (!table || pinContent(app.doc, table, held.from.pin) !== held.content) stop();
+  });
 }

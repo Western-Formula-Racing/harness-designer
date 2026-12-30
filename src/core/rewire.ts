@@ -499,9 +499,30 @@ export function connectionCount(doc: HarnessDoc, name: string): number {
   return wires.size;
 }
 
-/** Every `NAME.cavity` some row sends its wire to, gathered once to ask about many pins. */
-export const pointedLabels = (tables: readonly CavityTable[]): Set<string> =>
-  new Set(tables.flatMap((ct) => ct.table.rows.map((row) => destLabel(row, ct.cols))));
+/** What goes to each `NAME.cavity` without its own row having to say so, gathered once to ask about many pins. */
+export interface Arrivals {
+  /** the cavities whose rows send a wire there */
+  wires: Map<string, string[]>;
+  /** the cables with a shield grounded there */
+  shields: Map<string, string[]>;
+}
+
+export function arrivals(doc: HarnessDoc, tables: readonly CavityTable[]): Arrivals {
+  const found: Arrivals = { wires: new Map(), shields: new Map() };
+  const add = (to: Map<string, string[]>, label: string, from: string): void => {
+    const known = to.get(label);
+    if (known) known.push(from);
+    else to.set(label, [from]);
+  };
+  for (const { table, cols, owner } of tables) {
+    for (const row of table.rows)
+      add(found.wires, destLabel(row, cols), `${owner}.${cell(row, cols.cavity)}`);
+  }
+  for (const { name, grounds } of doc.cables ?? []) {
+    for (const ground of grounds ?? []) add(found.shields, ground.to, name);
+  }
+  return found;
+}
 
 /**
  * Gives cavities of a connector other names, everywhere they are named: its own

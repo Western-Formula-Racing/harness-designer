@@ -19,7 +19,7 @@ import {
   type CavityTable,
 } from "./cavity";
 import { rowsOfType } from "./fixedpins";
-import { pointedLabels, releaseCavity, renameCavities } from "./rewire";
+import { arrivals, releaseCavity, renameCavities } from "./rewire";
 import type { End } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
@@ -67,9 +67,6 @@ function endOf(tables: readonly CavityTable[], table: Table, label: string): End
   return shared ? null : { connector: own.owner, cavity: label };
 }
 
-const groundsAt = (doc: HarnessDoc, end: End): boolean =>
-  (doc.cables ?? []).some((c) => c.grounds?.some((g) => g.to === `${end.connector}.${end.cavity}`));
-
 /**
  * The pins that would go if the table were given this type, and that somebody
  * has written something in, wired from another connector or grounded a shield
@@ -82,16 +79,13 @@ export function pinsLost(doc: HarnessDoc, table: Table, type: ConnectorType): st
   const keeps = new Set(type.labels);
   const lost = new Set<string>();
   const tables = cavityTables(doc);
-  const pointed = pointedLabels(tables);
+  const { wires, shields } = arrivals(doc, tables);
   for (const row of table.rows) {
     const label = cell(row, cavity);
     if (keeps.has(label) || lost.has(label)) continue;
     const end = endOf(tables, table, label);
-    if (
-      hasContent(row, cavity) ||
-      (end && (pointed.has(`${end.connector}.${end.cavity}`) || groundsAt(doc, end)))
-    )
-      lost.add(label || "?");
+    const name = end && `${end.connector}.${end.cavity}`;
+    if (hasContent(row, cavity) || (name && (wires.has(name) || shields.has(name)))) lost.add(label || "?");
   }
   return [...lost];
 }
