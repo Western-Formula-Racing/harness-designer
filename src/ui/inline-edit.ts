@@ -43,6 +43,9 @@ interface ActiveEditor {
   rect: Rect;
   fontSize: number;
   reposition: () => void;
+  commit: () => void;
+  /** closes without reporting anything to whoever opened it */
+  discard: () => void;
 }
 
 let active: ActiveEditor | null = null;
@@ -50,6 +53,7 @@ let host: HTMLElement | null = null;
 let renderer: RendererApi | null = null;
 let store: Store | null = null;
 let detachView: (() => void) | null = null;
+let detachLoad: (() => void) | null = null;
 
 /** Connects the editor to the overlay layer and to the view. */
 export function initInlineEdit(options: { host: HTMLElement; renderer: RendererApi; store: Store }): void {
@@ -59,6 +63,9 @@ export function initInlineEdit(options: { host: HTMLElement; renderer: RendererA
   detachView?.();
   // pan, zoom and redraws move the sheet under the editor, so it is realigned
   detachView = store.on("doc", () => active?.reposition());
+  detachLoad?.();
+  // what is in the field belongs to the document that has just been replaced
+  detachLoad = store.on("load", () => active?.discard());
 }
 
 export const isInlineEditing = (): boolean => active !== null;
@@ -68,11 +75,9 @@ export function repositionInlineEditor(): void {
   active?.reposition();
 }
 
+/** Commits what is in the field and takes it away. */
 export function closeInlineEditor(): void {
-  if (!active) return;
-  const { input } = active;
-  active = null;
-  input.remove();
+  active?.commit();
 }
 
 export function openInlineEditor(options: InlineEditOptions): void {
@@ -87,8 +92,28 @@ export function openInlineEditor(options: InlineEditOptions): void {
   input.autocomplete = "off";
   if (options.align === "center") input.style.textAlign = "center";
 
+  // Not every browser fires blur on removing the focused field, so closing never
+  // relies on it; where it does fire, it finds the field already closed.
+  let closed = false;
+  const close = (): boolean => {
+    if (closed) return false;
+    closed = true;
+    if (active === editor) active = null;
+    input.remove();
+    return true;
+  };
+  const finish = (next: Parameters<InlineEditOptions["onCommit"]>[1]): void => {
+    const value = input.value;
+    if (close()) options.onCommit(value, next);
+  };
+  const abandon = (): void => {
+    if (close()) options.onCancel?.();
+  };
+
   const editor: ActiveEditor = {
     input,
+    commit: () => finish("none"),
+    discard: () => void close(),
     rect: options.rect,
     fontSize: options.fontSize ?? 11,
     reposition: () => {
@@ -114,21 +139,6 @@ export function openInlineEditor(options: InlineEditOptions): void {
       input.style.height = `${height}px`;
       input.style.fontSize = `${Math.max(MIN_FONT, editor.fontSize * view.k)}px`;
     },
-  };
-
-  let closing = false;
-  const finish = (next: Parameters<InlineEditOptions["onCommit"]>[1]): void => {
-    if (closing) return;
-    closing = true;
-    const value = input.value;
-    closeInlineEditor();
-    options.onCommit(value, next);
-  };
-  const abandon = (): void => {
-    if (closing) return;
-    closing = true;
-    closeInlineEditor();
-    options.onCancel?.();
   };
 
   input.addEventListener("input", () => options.onInput?.(input.value));

@@ -276,6 +276,7 @@ const autosave = createAutosave({
   storage: { get: safeGet, set: safeSet, remove: safeRemove },
   doc: () => store.doc,
   link: () => file.link(),
+  safe: () => file.safe(),
   // the other tabs share the same storage, so they have to be told the
   // latest autosave is no longer theirs
   onSaved: announceDocSaved,
@@ -601,7 +602,7 @@ const restored = autosave.restore();
 if (!restored.doc) file.detach();
 store.load(restored.doc ?? sampleDoc(t), { reason: "init" });
 if (restored.unreadable) toast.error(t("toast.autosaveUnreadable", { key: UNREADABLE_KEY }));
-void file.restore(restored.link);
+void file.restore(restored.link, restored.safe);
 app.refreshUi();
 requestAnimationFrame(fitViewsIfNeeded);
 

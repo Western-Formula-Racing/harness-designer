@@ -61,6 +61,9 @@ export class DiskFileError extends Error {
 /** Runs a job on its own turn: the caller's queue, so that reads do not overlap writes. */
 type Exclusive = <T>(job: () => Promise<T>) => Promise<T>;
 
+/** Takes a file's text as the drawing and gives the drawing back as text; throws if it is not one. */
+type Adopt = (text: string) => string;
+
 export class DiskFile {
   private handle: FileHandleLike | null = null;
   /** modification time and size as of the last time this tab read or wrote the file */
@@ -117,8 +120,8 @@ export class DiskFile {
 
   /* ---------------- attaching ---------------- */
 
-  /** Shows the open dialog. Resolves to the file's text, or null if it was dismissed. */
-  async pick(): Promise<string | null> {
+  /** Shows the open dialog and attaches what was picked. Resolves to its text, or null if it was dismissed. */
+  async pick(adopt?: Adopt): Promise<string | null> {
     const w = window as unknown as PickerWindow;
     if (!w.showOpenFilePicker) return null;
     let handles: FileHandleLike[];
@@ -129,7 +132,7 @@ export class DiskFile {
       throw err;
     }
     const handle = handles[0];
-    return handle ? this.attach(handle) : null;
+    return handle ? this.attach(handle, adopt) : null;
   }
 
   /**
@@ -151,18 +154,35 @@ export class DiskFile {
     return true;
   }
 
-  /** Attaches a handle and returns what the file holds. */
-  async attach(handle: FileHandleLike): Promise<string> {
-    this.useHandle(handle, await this.askToWrite(handle));
-    return this.readText();
+  /**
+   * Attaches a handle and returns what the file holds.
+   *
+   * The file is linked last, once it has been read and `adopt` has taken its
+   * text: linked any sooner, a file that turns out to be unusable would get the
+   * drawing still on screen at the next autosave. When either throws, the file
+   * linked before stays linked as it was.
+   */
+  async attach(handle: FileHandleLike, adopt: Adopt = () => ""): Promise<string> {
+    const writable = await this.askToWrite(handle);
+    return this.exclusive(async () => {
+      const file = await handle.getFile();
+      const text = await file.text();
+      const docText = adopt(text);
+      this.useHandle(handle, writable);
+      this.stamp = stampOf(file);
+      this.fileText = text;
+      this.docText = docText;
+      return text;
+    });
   }
 
   /**
    * Takes back the file the drawing on screen already belongs to, after the page
    * has been loaded again. It is not read into the drawing: `seen` is what tells
-   * whether the file has been changed since.
+   * whether the file has been changed since. `wanted` is asked right before the
+   * file is linked, as the drawing may have been replaced in the meantime.
    */
-  async restore(handle: FileHandleLike, seen: string): Promise<void> {
+  async restore(handle: FileHandleLike, seen: string, wanted: () => boolean): Promise<void> {
     let writable = false;
     try {
       // asking would need a click, and nobody has clicked anything yet
@@ -170,6 +190,7 @@ export class DiskFile {
     } catch {
       /* not known: Save will ask */
     }
+    if (!wanted()) return;
     this.useHandle(handle, writable);
     this.seenBefore = seen;
     await this.check();
