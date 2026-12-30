@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppContext, ConfirmOptions } from "@/app/context";
-import { segmentsOf } from "@/core/doc";
+import { findNode, segmentsOf } from "@/core/doc";
 import { connectNet } from "@/core/netconnect";
+import { junctionSite } from "@/core/spliceplace";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
 import { connectNetFlow } from "@/ui/nets";
+import { spliceSection } from "@/ui/splicepreview";
 import { askWireDetails } from "@/ui/wireto";
 import { star } from "./nethelpers";
 
@@ -61,6 +63,37 @@ describe("the question before a net gets a new splice", () => {
         [t("splicePreview.stub", { name: "S1" }), t("splicePreview.stubLength", { len: "0 mm" })],
       ],
     });
+  });
+
+  it("names the connector it goes on when the bundle runs on through one", async () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin] }, net());
+    doc.nodes = doc.nodes.filter((n) => n.id !== "J");
+    doc.segments = [
+      { id: "1", a: "nA", b: "nB", len: "100 mm", refs: "" },
+      { id: "2", a: "nB", b: "nC", len: "100 mm", refs: "" },
+    ];
+    const { app, asked } = open(doc, () => false);
+    await connectNetFlow(app, "N");
+    expect(asked.mock.calls[0]![0].section!.body).toBe(t("splicePreview.named", { name: "S1", list: "B" }));
+  });
+
+  it("has a sentence for a junction with nothing named round it", () => {
+    const doc = star({ A: [pin], B: [pin] }, net());
+    for (const n of doc.nodes) n.name = "";
+    const site = junctionSite(doc, findNode(doc, "J")!);
+    expect(spliceSection(t, [{ name: "S1", ...site }]).body).toBe(
+      t("splicePreview.junctionAlone", { name: "S1" }),
+    );
+  });
+
+  it("has a sentence for pin tables with no connector on the sheet", async () => {
+    const doc = star({ A: [pin], B: [pin], C: [pin] }, net());
+    doc.nodes = [];
+    doc.segments = [];
+    for (const table of doc.tables) delete table.node;
+    const { app, asked } = open(doc, () => false);
+    await connectNetFlow(app, "N");
+    expect(asked.mock.calls[0]![0].section!.body).toBe(t("splicePreview.nowhereAlone", { name: "S1" }));
   });
 
   it("follows a branch past junctions with no name to what it leads to", () => {
@@ -128,6 +161,17 @@ describe("the question before a net gets a new splice", () => {
     expect(p.store.canUndo).toBe(false);
   });
 
+  it.each([
+    ["1000 mm", t("toast.netSplit", { list: "1000 mm" })],
+    ["to be defined", t("toast.branchSplit", { len: "to be defined" })],
+    ["", ""],
+  ])("says afterwards what to do about the lengths of a branch written “%s”", async (len, note) => {
+    const p = open(oneBranch(len), () => true);
+    await connectNetFlow(p.app, "N");
+    const said = [t("toast.netWired", { net: "N", n: 3 }), t("toast.netSplice", { list: "S1" }), note];
+    expect(vi.mocked(p.app.toast.show).mock.calls[0]![0]).toBe(said.filter(Boolean).join(" "));
+  });
+
   it("asks again when the drawing changed while it was open", async () => {
     const p = open(oneBranch("1000 mm"), () => {
       if (p.asked.mock.calls.length === 1) p.store.edit((doc) => void (doc.segments[0]!.len = "600 mm"));
@@ -178,7 +222,7 @@ describe("the question about two cavities that differ", () => {
     const choose = vi.fn<(options: object) => Promise<null>>().mockResolvedValue(null);
     const app = { t, dialogs: { choose } } as unknown as AppContext;
     const conflict = { start: "A.1", target: "B.1", differences: [] };
-    const splice = { name: "S1", at: "junction" as const, ends: ["A", "B"], stub: "" };
+    const splice = { name: "S1", at: "junction" as const, ends: ["A", "B"], stub: "0 mm" };
     await askWireDetails(app, conflict, splice);
     await askWireDetails(app, conflict);
     expect(choose.mock.calls[0]![0]).toMatchObject({

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { findNode } from "@/core/doc";
-import { chainOrder, connectNet, halfLength } from "@/core/netconnect";
+import { chainOrder, connectNet } from "@/core/netconnect";
 import { netState } from "@/core/nets";
 import { routeWires, wireRowsWithLength } from "@/core/routing";
 import type { HarnessDoc } from "@/core/types";
+import { halfLength } from "@/core/spliceplace";
 import { validateDoc } from "@/core/validate";
 import { at, goes, star } from "./nethelpers";
 

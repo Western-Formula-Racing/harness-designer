@@ -27,6 +27,7 @@ import { t } from "@/i18n";
 import type { SchematicRenderer } from "@/render/schematic";
 import { openColorPicker } from "./colorpicker";
 import { openMenu } from "./menu";
+import { splitNotes } from "./splicepreview";
 import { settleSchematicDrop } from "./separate";
 import type { MenuItem } from "./menu";
 
@@ -271,10 +272,8 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       return;
     }
     const joined = connectViaSplice(cloneDoc(store.doc), op, to);
-    const asked = JSON.stringify(store.doc);
     void opts.askDetails?.(conflict, joined.splice).then((choice) => {
-      // what was agreed to is what the question said, and nothing that has changed since
-      if (choice && JSON.stringify(store.doc) === asked) commitWire(op, to, choice);
+      if (choice) commitWire(op, to, choice);
     });
   };
 
@@ -297,10 +296,10 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     }
     const kept = op.kind === "move" ? op.ends[op.moving === 0 ? 1 : 0] : op.from;
     if (outcome.splice) {
-      const { name, split } = outcome.splice;
       focusWire(null);
-      opts.notify?.(t("toast.rewire.splice", { from: kept, to, splice: name }), "info");
-      if (split?.len) opts.notify?.(t("toast.branchSplit", { len: split.len }), "info");
+      const said = [t("toast.rewire.splice", { from: kept, to, splice: outcome.splice.name })];
+      said.push(...splitNotes(t, [outcome.splice]));
+      opts.notify?.(said.join(". "), "info");
       return;
     }
     const made = schematic

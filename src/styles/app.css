@@ -1320,9 +1320,13 @@ body {
 }
 
 /* Fluid between a comfortable minimum and a readable maximum: a line of prose
-   past ~60 characters is harder to scan, so the ceiling stays deliberate. */
+   past ~60 characters is harder to scan, so the ceiling stays deliberate.
+   Only the middle scrolls: the buttons stay in reach on a short screen. */
 .dialog {
+  display: flex;
+  flex-direction: column;
   width: min(560px, 100%);
+  max-height: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -1335,9 +1339,14 @@ body {
   font-weight: 600;
 }
 .dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   color: var(--txt);
   line-height: 1.6;
-  margin-bottom: 16px;
+  /* room for the outline of a field at the edge */
+  margin: -2px -2px 14px;
+  padding: 2px;
   /* a message may be several lines, e.g. the list of sizes a conversion changes */
   white-space: pre-line;
 }
@@ -1367,20 +1376,12 @@ body {
 
 /* ---------------- modules ---------------- */
 
-/* wide, because it holds pin tables, and only its middle scrolls: Done stays in reach */
+/* wide, because it holds pin tables */
 .dialog--module {
-  display: flex;
-  flex-direction: column;
   width: min(980px, 100%);
-  max-height: 100%;
 }
 .dialog--module .dialog__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
   white-space: normal;
-  /* room for the outline of a field at the edge */
-  padding: 2px;
   outline: none;
 }
 .module__top {

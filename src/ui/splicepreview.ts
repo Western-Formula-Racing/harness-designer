@@ -16,7 +16,12 @@ export function spliceSection(t: Translate, splices: readonly SplicePlacement[])
   const rows = [[t("splicePreview.branchHead"), t("splicePreview.length")]];
   for (const { name, at, ends, split, stub } of splices) {
     const named = ends.map((end) => end || t("props.linkedNode.unnamed"));
-    text.push(t(`splicePreview.${at}`, { name, list: named.join(at === "branch" ? " – " : ", ") }));
+    text.push(
+      t(`splicePreview.${at}${ends.length ? "" : "Alone"}`, {
+        name,
+        list: named.join(at === "branch" ? " – " : ", "),
+      }),
+    );
     if (split) {
       const [a = "", b = ""] = named;
       const estimate = (len: string): string =>
@@ -36,4 +41,15 @@ export function spliceSection(t: Translate, splices: readonly SplicePlacement[])
     }
   }
   return { body: text.join("\n"), rows };
+}
+
+/** What to say of the branches that were split, once they have been: which lengths to correct, and which to write. */
+export function splitNotes(t: Translate, splices: readonly SplicePlacement[]): string[] {
+  const split = splices.flatMap((s) => s.split ?? []);
+  const halved = split.filter((s) => s.pieces.some(Boolean)).map((s) => s.len);
+  const lost = split.filter((s) => s.len && !s.pieces.some(Boolean));
+  return [
+    ...(halved.length ? [t("toast.netSplit", { list: halved.join(", ") })] : []),
+    ...lost.map(({ len }) => t("toast.branchSplit", { len })),
+  ];
 }

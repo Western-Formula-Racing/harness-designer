@@ -177,6 +177,8 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     dialog.append(title, body, actions);
     backdrop.append(dialog);
     document.body.append(backdrop);
+    // text too long for the screen has to scroll from the keyboard too
+    if (!focusableInside(body).length && body.scrollHeight > body.clientHeight) body.tabIndex = 0;
 
     const toFocus = initialFocus ?? (config.cautious && cancel ? cancel : confirmButton);
     toFocus.focus();

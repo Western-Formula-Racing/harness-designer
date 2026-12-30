@@ -507,6 +507,7 @@ export const en = {
   "toast.pinMovedMate": "{name} is now on pin {pin}, and {mate} moved with it",
   "toast.rewire.splice": "{from} and {to} joined through the new splice {splice}",
   "toast.branchSplit": "The {len} branch was split: type the length of the two pieces",
+  "toast.drawingChanged": "The drawing changed while the question was open, so nothing was done. Try again.",
   "toast.rewire.moved": "Wire {from} moved to {to}",
   "toast.rewire.made": "Connected {from} to {to}",
   "toast.rewire.occupied": "{to} already has a wire, to {other}",
@@ -789,7 +790,7 @@ export const en = {
   "toast.netWired": "{net}: wires added: {n}.",
   "toast.netSplice": "New splice: {list}.",
   "toast.netSplit":
-    "A branch was divided in half for it ({list}). If the splice goes somewhere else, correct the two lengths.",
+    "A branch was divided in half for it ({list}). The two lengths are estimates: measure them and correct them.",
   "toast.netLeft":
     "Still {n} separate groups: no branch joins those parts of the drawing. Draw the branch, or put mated connectors on the net.",
   "toast.netDone": "{net} is already fully connected",
@@ -800,8 +801,13 @@ export const en = {
   "dialog.connectNet.body":
     "Wires made: {added}. Nothing changes until you accept, and one undo takes it all back.",
   "splicePreview.junction": "{name} goes on the junction whose branches lead to {list}. No branch is split.",
+  "splicePreview.junctionAlone": "{name} goes on a junction already drawn. No branch is split.",
+  "splicePreview.named":
+    "{name} goes on {list}, where the bundle already branches or runs on. No branch is split.",
   "splicePreview.branch": "{name} goes in the middle of the branch {list}, which is split in two.",
   "splicePreview.nowhere": "{name} goes beside {list}, with no branch to it yet.",
+  "splicePreview.nowhereAlone":
+    "{name} goes on the sheet with no branch to it yet: the connectors it joins are not there.",
   "splicePreview.halved":
     "The two new lengths are estimates, half of the old one each. Measure them and correct them.",
   "splicePreview.unmeasured":

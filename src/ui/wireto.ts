@@ -21,16 +21,18 @@ import { spliceSection } from "./splicepreview";
 
 /**
  * Asks which details a wire takes when its two cavities describe it differently,
- * or whether to join them at a splice, given where that would go.
+ * or whether to join them at a splice, given where that would go. What is agreed
+ * to is what the question said: on a drawing changed since, it counts for nothing.
  */
-export const askWireDetails = (
-  app: Pick<AppContext, "dialogs" | "t">,
+export const askWireDetails = async (
+  app: Pick<AppContext, "dialogs" | "doc" | "t" | "toast">,
   conflict: DetailsConflict,
   splice?: SplicePlacement,
 ): Promise<Prefer | "splice" | null> => {
   const { t } = app;
   const section = splice && spliceSection(t, [splice]);
-  return app.dialogs.choose<Prefer | "splice">({
+  const asked = JSON.stringify(app.doc);
+  const choice = await app.dialogs.choose<Prefer | "splice">({
     title: t("dialog.wireDetails.title"),
     body: t("dialog.wireDetails.body", { start: conflict.start, target: conflict.target }),
     rows: [
@@ -46,6 +48,9 @@ export const askWireDetails = (
       ...(splice ? [{ label: t("dialog.wireDetails.splice"), value: "splice" as const }] : []),
     ],
   });
+  if (!choice || JSON.stringify(app.doc) === asked) return choice;
+  app.toast.error(t("toast.drawingChanged"));
+  return null;
 };
 
 /** The cell a list was opened from. */
@@ -228,10 +233,8 @@ export async function wireRow(
   const conflict = row && detailsConflict(asIs, op, to, row);
   let prefer: Prefer | undefined;
   if (conflict) {
-    const asked = JSON.stringify(app.doc);
     const choice = await askWireDetails(app, conflict);
-    // what was agreed to is what the question said, and nothing that has changed since
-    if (!choice || choice === "splice" || JSON.stringify(app.doc) !== asked) return;
+    if (!choice || choice === "splice") return;
     prefer = choice;
   }
   app.store.edit((doc) => void change(doc, prefer), "rewire");

@@ -13,11 +13,11 @@ import {
   writeDest,
   type CavityTable,
 } from "./cavity";
-import { connectNodes, deleteEntity, nextSpliceName } from "./graphedit";
+import { deleteEntity, nextSpliceName } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
-import { junctionSite, splitForSplice } from "./spliceplace";
+import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
 import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
 import { wireKey } from "./wirekey";
@@ -651,7 +651,7 @@ export function moveWireEnd(
  * their own colour and size and each send a wire to the splice. The splice is
  * put on the sheet where it is on the way, at the nearest junction between
  * the two connectors, so that both wires can be followed to it. A branch split
- * for that junction leaves the length of each half for the person to write.
+ * for that junction gives half its length to each piece, to be corrected.
  */
 export function connectViaSplice(
   doc: HarnessDoc,
@@ -701,7 +701,7 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlac
   const a = names.get(from);
   const b = names.get(to);
   let anchor: HNode | undefined;
-  let site: SpliceSite = { at: "nowhere", ends: [from] };
+  let site: SpliceSite = { at: "nowhere", ends: a ? [from] : [] };
   const path = a && b ? findPath(doc, a.id, b.id) : null;
   if (a && path?.length) {
     const along = pathNodes(doc, a.id, path).slice(1, -1);
@@ -709,7 +709,7 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlac
     const first = findSegment(doc, path[0] ?? "");
     if (anchor) site = junctionSite(doc, anchor);
     else {
-      const split = first && splitForSplice(doc, first, () => "");
+      const split = first && splitForSplice(doc, first);
       if (split) ({ anchor, site } = split);
     }
   }
@@ -725,8 +725,7 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlac
     refs: "",
   };
   doc.nodes.push(node);
-  const stub = anchor && connectNodes(doc, anchor.id, node.id);
-  return stub ? { name, ...site, stub: stub.len } : { name, ...site };
+  return { name, ...site, ...(anchor ? { stub: drawStub(doc, anchor, node) } : {}) };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AppContext } from "@/app/context";
 import { connectViaSplice, moveWireEnd } from "@/core/rewire";
 import { buildSchematic, portOffset } from "@/core/schematic";
 import { Store } from "@/core/store";
@@ -6,6 +7,7 @@ import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
 import type { SchematicRenderer } from "@/render/schematic";
 import { attachSchematicInteraction, type SchematicInteractionOptions } from "@/ui/schematic";
+import { askWireDetails } from "@/ui/wireto";
 import { goes, star, type PinRow } from "./nethelpers";
 
 /** SB.1 goes to ECU.12, which only SB says; `ecu` is what the pin has written at its own end. */
@@ -168,8 +170,8 @@ describe("a wire dropped where the details differ", () => {
       name: "S1",
       at: "branch",
       ends: ["A", "C"],
-      split: { len: "500 mm", pieces: ["", ""] },
-      stub: "",
+      split: { len: "500 mm", pieces: ["250 mm", "250 mm"] },
+      stub: "0 mm",
     };
     expect(ask.mock.calls).toEqual([[expect.anything(), splice]]);
     expect(goes(store.doc, "A")).toEqual([answer ? "S1" : "B.1"]);
@@ -178,13 +180,28 @@ describe("a wire dropped where the details differ", () => {
     expect(store.historyPosition).toBe(position);
   });
 
-  it("does nothing when the drawing changed while the question was open", async () => {
-    const store = setUp();
-    dropEnd(store, ["A.1", "B.1"], ["C", 0], () => {
-      store.edit((doc) => void (doc.segments[0]!.len = "900 mm"));
-      return Promise.resolve("splice");
-    });
-    await settled();
-    expect(goes(store.doc, "A")).toEqual(["B.1"]);
-  });
+  it.each(["splice", null] as const)(
+    "does nothing to a drawing changed meanwhile, answered %s",
+    async (answer) => {
+      const store = setUp();
+      const error = vi.fn();
+      const choose = (): Promise<typeof answer> => {
+        store.edit((doc) => void (doc.segments[0]!.len = "900 mm"));
+        return Promise.resolve(answer);
+      };
+      const app = {
+        t,
+        get doc() {
+          return store.doc;
+        },
+        dialogs: { choose },
+        toast: { error },
+      } as unknown as AppContext;
+      dropEnd(store, ["A.1", "B.1"], ["C", 0], (conflict, splice) => askWireDetails(app, conflict, splice));
+      await settled();
+      expect(goes(store.doc, "A")).toEqual(["B.1"]);
+      // cancelled, there is nothing to say
+      expect(error.mock.calls).toEqual(answer ? [[t("toast.drawingChanged")]] : []);
+    },
+  );
 });

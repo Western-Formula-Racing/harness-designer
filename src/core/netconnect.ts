@@ -12,7 +12,7 @@ import { applyBirthDefaults, autoLinkRow } from "./autolink";
 import { wireColorKey } from "./colors";
 import { cloneDoc, nodeDegree, segmentsOf } from "./doc";
 import { DEST_RE, cell, destLabel, isBlankCell, roomForWire, setCell } from "./cavity";
-import { connectNodes, deleteEntity, nextSpliceName } from "./graphedit";
+import { deleteEntity, nextSpliceName } from "./graphedit";
 import { segmentPath } from "./branchpath";
 import { dist } from "./geometry";
 import { uid } from "./ids";
@@ -21,7 +21,7 @@ import { buildNetGraph, netIslands, netKey, physicalRegions, pinsOnNet, rowNet, 
 import type { NetGraph, NetPin } from "./netgraph";
 import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
 import { namedNodes } from "./routing";
-import { junctionSite, splitForSplice } from "./spliceplace";
+import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
 import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
 import { wireKey } from "./wirekey";
@@ -166,15 +166,6 @@ function distancesFrom(doc: HarnessDoc, start: string): Map<string, number> {
   return out;
 }
 
-/** Half of a length, in the unit it was written in. Text that is not a length has no half. */
-export function halfLength(len: string): string {
-  if (parseLengthMm(len) === null) return "";
-  return len.trim().replace(/^[0-9]+(?:[.,][0-9]+)?/, (n) => {
-    const half = String(Number((Number(n.replace(",", ".")) / 2).toFixed(4)));
-    return n.includes(",") ? half.replace(".", ",") : half;
-  });
-}
-
 /** How far off the bundle a new splice is drawn. */
 const SPLICE_OFF = 60;
 
@@ -224,10 +215,6 @@ function toLine(p: Point, a: Point, b: Point): number {
  * Puts a splice on the sheet for the given connectors, at the junction that
  * asks for the least wire between them. With no junction on the way the longest
  * branch is divided in the middle, and its length with it.
- *
- * The splice sits in the bundle: the short branch that shows it is drawn to be
- * seen and is no wire at all, so its length is zero and the cut lengths end at
- * the junction.
  */
 function placeSplice(doc: HarnessDoc, connectors: readonly string[]): SplicePlacement {
   const byName = namedNodes(doc);
@@ -246,7 +233,7 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): SplicePlac
     const longest = doc.segments
       .filter((s) => from.some((d) => d.has(s.a)))
       .sort((p, q) => (parseLengthMm(q.len) ?? 0) - (parseLengthMm(p.len) ?? 0))[0];
-    const split = longest && splitForSplice(doc, longest, halfLength);
+    const split = longest && splitForSplice(doc, longest);
     if (split) ({ anchor, site } = split);
   }
 
@@ -261,10 +248,7 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): SplicePlac
     refs: "",
   };
   doc.nodes.push(node);
-  const stub = anchor && connectNodes(doc, anchor.id, node.id);
-  if (!stub) return { name, ...site };
-  stub.len = "0 mm";
-  return { name, ...site, stub: stub.len };
+  return { name, ...site, ...(anchor ? { stub: drawStub(doc, anchor, node) } : {}) };
 }
 
 /* ---------------- taking the wires out ---------------- */

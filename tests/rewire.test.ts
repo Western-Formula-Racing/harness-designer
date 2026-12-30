@@ -490,6 +490,8 @@ describe("a wire joining cavities that disagree about it", () => {
     const routed = routeWires(doc).filter((w) => `${w.wire.from} ${w.wire.to}`.includes("S2"));
     expect(routed.length).toBeGreaterThan(0);
     expect(routed.every((w) => !w.unreachable)).toBe(true);
+    // and is cut there
+    expect(routed.map((w) => w.lengthMm)).toEqual([300, 300]);
   });
 
   it("puts a junction in the first branch when there is none on the way", () => {
@@ -502,14 +504,13 @@ describe("a wire joining cavities that disagree about it", () => {
         name: "S1",
         at: "branch",
         ends: ["A", "C"],
-        split: { len: "500 mm", pieces: ["", ""] },
-        stub: "",
+        split: { len: "500 mm", pieces: ["250 mm", "250 mm"] },
+        stub: "0 mm",
       },
     });
     expect(doc.nodes.filter((n) => n.kind === "junction")).toHaveLength(1);
     expect(doc.segments).toHaveLength(3);
-    // the junction is in the middle only on paper: the length is left to be written again
-    expect(doc.segments.map((s) => s.len)).toEqual(["", "", ""]);
+    expect(doc.segments.map((s) => s.len)).toEqual(["250 mm", "250 mm", "0 mm"]);
   });
 
   it("says nothing of a length when the branch it splits has none", () => {
@@ -518,7 +519,7 @@ describe("a wire joining cavities that disagree about it", () => {
     doc.nodes = doc.nodes.filter((n) => n.id !== "j" && n.id !== "s" && n.id !== "b");
     expect(connectViaSplice(doc, made, "C.1")).toMatchObject({
       ok: true,
-      splice: { name: "S1", split: { len: "" } },
+      splice: { name: "S1", split: { len: "", pieces: ["", ""] } },
     });
   });
 

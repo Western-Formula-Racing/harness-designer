@@ -44,7 +44,7 @@ import { datalist, iconButton, line, nameField, select, smallButton, suggested }
 import type { MenuItem } from "./menu";
 import { followDocument, isPanelOpen, openPanel, refreshPanel } from "./panel";
 import { editDefaults, widenTables } from "./separate";
-import { spliceSection } from "./splicepreview";
+import { spliceSection, splitNotes } from "./splicepreview";
 import { setTip } from "./tooltip";
 
 const PANEL_ID = "nets";
@@ -156,8 +156,7 @@ function report(app: AppContext, name: string, result: ConnectResult): void {
   if (result.splices.length) {
     parts.push(t("toast.netSplice", { list: result.splices.map((s) => s.name).join(", ") }));
   }
-  const split = result.splices.flatMap((s) => s.split?.len || []);
-  if (split.length) parts.push(t("toast.netSplit", { list: split.join(", ") }));
+  parts.push(...splitNotes(t, result.splices));
   if (result.differ.length) parts.push(t("toast.netDiffer", { list: result.differ.join(", ") }));
   if (result.unwritable.length) parts.push(t("toast.netUnwritable", { list: result.unwritable.join(", ") }));
   else if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));
