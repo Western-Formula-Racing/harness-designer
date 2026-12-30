@@ -289,6 +289,9 @@ A CAN bus is one trunk with short branches to its nodes. To add a node, cut into
 
 - H and L are cut together and joined in one **CAN splice**. Its table, folded away beside it, has a row for each wire in `H`
   and in `L`, and a wire from one splice to the next is `S1.H → S2.H`. One undo takes it all back.
+- **Several splices at once**: right-click the branch, or a CAN splice → **CAN splice points…**. One line for each splice, with its
+  distance from the end of the bus, the connector it goes to and the length of the stub. The distances become the lengths of
+  the wires between the splices.
 - **Another node** on the same splice: right-click the splice → **Add CAN node…**.
 - **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
   `CAN1-3`, of the same kind. A grounded shield is carried through the splice.

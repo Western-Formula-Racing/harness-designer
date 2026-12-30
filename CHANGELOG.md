@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Several CAN splices at once.** Right-click a branch the bus runs through, or a CAN splice → **CAN splice points…** lists every
+  splice of the trunk from one end to the other, with how far along it is, the connector and pins it goes to, and the length of its stub.
+  Add as many as the bus has, and they are cut in together, each where its connector leaves the bundle. The same window changes the lengths later.
 - **Wire lengths by hand.** Lengths in the top bar lists the wires with one line for those between the same two places:
   type a length, press Enter, and it is written at both ends of all of them. Pin tables have a **Length** column where one wire can
   be written, at either end. What is written goes before the sum of the branches, in the wire list, the cables and the exports. Lengths kept

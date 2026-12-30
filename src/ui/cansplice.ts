@@ -85,6 +85,25 @@ const nodeOf = ({ connector, high, low, stub }: Answers): CanNode | undefined =>
     ? { connector: connector.trim(), pins: { H: high.trim(), L: low.trim() }, stub }
     : undefined;
 
+/** Finds room for a connector made for a node, and puts its table by it. */
+export function settleMade(app: AppContext, doc: HarnessDoc, made: { node: string; table: string }): void {
+  const snap = app.store.snapEnabled;
+  settleNewNode(doc, app.renderer, snap, made.node);
+  const node = findNode(doc, made.node);
+  const table = findTable(doc, made.table);
+  if (node && table) Object.assign(table, { x: node.x, y: node.y + 40 });
+  settleNewTable(doc, app.renderer, snap, made.table);
+}
+
+/** The connectors a bus can be joined to: those drawn, with a pin table. */
+export const joinable = (app: AppContext): string[] => [
+  ...new Set(
+    cavityTables(app.doc)
+      .map((ct) => ct.owner)
+      .filter((name) => app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n))),
+  ),
+];
+
 /** Asks until what was answered can be done or the window is closed, and does it as one undo step. */
 async function ask(
   app: AppContext,
@@ -101,13 +120,7 @@ async function ask(
     let result: CanOutcome = { ok: false, reason: "gone" };
     app.store.edit((doc) => {
       result = make(doc, given);
-      if (!result.ok || !result.made) return;
-      const snap = app.store.snapEnabled;
-      settleNewNode(doc, app.renderer, snap, result.made.node);
-      const node = findNode(doc, result.made.node);
-      const table = findTable(doc, result.made.table);
-      if (node && table) Object.assign(table, { x: node.x, y: node.y + 40 });
-      settleNewTable(doc, app.renderer, snap, result.made.table);
+      if (result.ok && result.made) settleMade(app, doc, result.made);
     }, "can-splice");
     // the edit is a callback, so the compiler does not see that it wrote the result
     const done = result as CanOutcome;
@@ -169,9 +182,6 @@ function form(
     confirmLabel: t("dialog.canSplice.confirm"),
     cancelLabel: t("dialog.cancel"),
     fillBody: (body) => {
-      const names = cavityTables(app.doc)
-        .map((ct) => ct.owner)
-        .filter((name) => app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n)));
       const connector = field("connector", t("dialog.canSplice.connector"));
       inputs.connector.setAttribute("list", "can-connectors");
       const note = document.createElement("p");
@@ -180,7 +190,7 @@ function form(
       const stub = field("stub", t("dialog.canSplice.stub"));
       body.append(
         connector,
-        datalist("can-connectors", [...new Set(names)]),
+        datalist("can-connectors", joinable(app)),
         note,
         pair(field("high", t("dialog.canSplice.high")), field("low", t("dialog.canSplice.low"))),
         stub,

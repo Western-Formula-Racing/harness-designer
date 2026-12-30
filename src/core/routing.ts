@@ -195,7 +195,8 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
     return {
       wire,
       path,
-      lengthMm: written ?? (jointed || wire.lengthClash ? null : sumLengths(index, path)),
+      // two splices drawn at one junction have only branches of no length between them, and a wire all the same
+      lengthMm: written ?? (jointed || wire.lengthClash ? null : sumLengths(index, path) || null),
       unreachable: false,
       jointed,
     };

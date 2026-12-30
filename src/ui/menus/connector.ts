@@ -26,6 +26,7 @@ import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
+import { canPointsOfSplice } from "../canpoints";
 import { addCanNodeFlow } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
@@ -233,6 +234,7 @@ function canSpliceNodeItems(app: AppContext, id: string): MenuItem[] {
   const table = tableForNode(app.doc, id);
   return [
     { label: app.t("menu.canNode"), run: () => void addCanNodeFlow(app, id) },
+    ...canPointsOfSplice(app, id),
     { label: app.t("menu.rename"), run: () => void renameFlow(app, id) },
     noteRefsItem(app, id),
     ...(table ? [collapseItem(app, table)] : []),

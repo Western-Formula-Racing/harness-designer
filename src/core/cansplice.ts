@@ -41,7 +41,7 @@ import { usesLengths } from "./wirelengths";
 import type { Translate } from "@/i18n";
 
 export type CanConductor = "H" | "L";
-const CONDUCTORS: readonly CanConductor[] = ["H", "L"];
+export const CONDUCTORS: readonly CanConductor[] = ["H", "L"];
 
 const CAN_WORD = /\bcan ?(\d*) ?(high|low|h|l)\b/;
 
@@ -260,7 +260,7 @@ export function cutLength(len: string, share: number): [string, string] {
 }
 
 /** What a trunk is called at each of its wires now, or null when a wire is no longer in the tables. */
-function readTrunk(tables: readonly CavityTable[], trunk: CanTrunk) {
+function readTrunk(tables: readonly CavityTable[], trunk: Pick<CanTrunk, "wires">) {
   const read = (c: CanConductor) => {
     const [a, b] = trunk.wires[c];
     const near = rowBetween(tables, a, b);
@@ -277,24 +277,32 @@ const said = (at: { ct: CavityTable; row: string[] } | null, prop: "net" | "cabl
 };
 
 /**
+ * Where a splice goes: part of the way along a branch, with what its two halves
+ * measure in the order it is drawn, or at a junction of the bundle.
+ */
+export type SplicePlace =
+  { segment: string; share: number; lengths: readonly [string, string] } | { node: string };
+
+/**
  * Cuts a trunk where a branch is cut and joins it again through a CAN splice,
  * with the wires of a node when one is given. A cable is cut with its wires: the
  * piece past the splice, and the one to the node, are cables of their own.
  *
  * The splice is drawn beside the bundle on a branch of no length, like any
- * other. `lengths` are what the two halves of the branch measure, in the order
- * the branch is drawn. Mutates the document only when it can all be done.
+ * other: where a branch is cut, or at a junction that is there. Mutates the
+ * document only when it can all be done.
  */
 export function spliceCan(
   doc: HarnessDoc,
   t: Translate,
-  at: { segment: string; share: number; lengths: readonly [string, string] },
-  trunk: CanTrunk,
+  at: SplicePlace,
+  trunk: Pick<CanTrunk, "wires">,
   node?: CanNode,
 ): CanOutcome {
-  const seg = findSegment(doc, at.segment);
+  const seg = "segment" in at ? findSegment(doc, at.segment) : undefined;
+  const junction = "node" in at ? findNode(doc, at.node) : undefined;
   const cut = readTrunk(cavityTables(doc), trunk);
-  if (!seg || !cut) return { ok: false, reason: "gone" };
+  if (!(seg ?? junction) || !cut) return { ok: false, reason: "gone" };
   const nets = {
     H: said(cut.H.near, "net") || said(cut.H.far, "net"),
     L: said(cut.L.near, "net") || said(cut.L.far, "net"),
@@ -303,10 +311,12 @@ export function spliceCan(
   if (no) return no;
 
   const tail = doc.segments.length;
-  const anchor = splitSegment(doc, seg, at.share);
+  const anchor = seg && "segment" in at ? splitSegment(doc, seg, at.share) : junction;
   if (!anchor) return { ok: false, reason: "gone" };
-  seg.len = at.lengths[0].trim();
-  doc.segments[tail]!.len = at.lengths[1].trim();
+  if (seg && "segment" in at) {
+    seg.len = at.lengths[0].trim();
+    doc.segments[tail]!.len = at.lengths[1].trim();
+  }
 
   const splice: HNode = {
     id: uid("n"),
