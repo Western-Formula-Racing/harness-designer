@@ -37,8 +37,7 @@ import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
 import { connectorOfRow, openWirePinMenu, openWireToMenu, unwireRow } from "./wireto";
 import { openMenu } from "./menu";
-import type { MenuSearch } from "./menu";
-import type { MenuItem } from "./menu";
+import type { MenuItem, MenuSearch } from "./menu";
 
 /**
  * Editing straight on the sheet.
