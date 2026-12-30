@@ -1,11 +1,14 @@
 import type { AppContext } from "@/app/context";
-import { nodeForTable, segmentsOf } from "@/core/doc";
+import { collapseTable, isCollapsed } from "@/core/collapse";
+import { findNode, mateConnectors, nodeForTable, segmentsOf, tableForNode } from "@/core/doc";
+import { copyPins, facingTowards, mateName, noseOf } from "@/core/mates";
 import { cavityTableFor } from "@/core/factories";
 import { uid } from "@/core/ids";
-import { snapTo } from "@/core/geometry";
+import { GRID, snapTo } from "@/core/geometry";
+import { connectorSymbol } from "@/render/connectors";
 import type { HarnessDoc, HNode, Point, Table } from "@/core/types";
 import { tableSize } from "@/render/tables";
-import { settleNewNode, settleNewTable } from "./separate";
+import { settleNewMate, settleNewNode, settleNewTable } from "./separate";
 
 /** Centre of the drawing area in document coordinates: new items are born there. */
 export function viewCenter(app: AppContext): Point {
@@ -105,4 +108,53 @@ export function addConnector(app: AppContext): string {
     id = table.id;
   }, "add-connector");
   return id;
+}
+
+/**
+ * Makes the other half of a connector: plugged into it nose to nose, with its
+ * pins on the same nets, and of the type that goes into it when that is known.
+ * One undo takes it all back.
+ */
+export function addMate(
+  app: AppContext,
+  nodeId: string,
+): { node: string; table: string; pins: number } | null {
+  let made: { node: string; table: string; pins: number } | null = null;
+  app.store.edit((doc) => {
+    const own = findNode(doc, nodeId);
+    if (!own) return;
+    const snap = app.store.snapEnabled;
+    const nose = noseOf(doc, own);
+    // nose to nose, in whole steps so that it is on the grid when the first one is
+    const tip = connectorSymbol(own.style)?.tip ?? 40;
+    const reach = Math.ceil((tip * 2) / GRID) * GRID;
+    const node: HNode = {
+      id: uid("n"),
+      x: Math.round(own.x + nose.x * reach),
+      y: Math.round(own.y + nose.y * reach),
+      kind: "connector",
+      name: mateName(doc, own.name),
+      style: own.style,
+      refs: "",
+      facing: facingTowards({ x: -nose.x, y: -nose.y }),
+    };
+    doc.nodes.push(node);
+    if (!mateConnectors(doc, own.id, node.id)) {
+      doc.nodes.pop();
+      return;
+    }
+    settleNewMate(doc, app.renderer, snap, node.id);
+    made = { node: node.id, table: "", pins: 0 };
+
+    const from = tableForNode(doc, own.id);
+    if (!from) return;
+    const table = cavityTableFor(app.t, node, doc.wireUnit);
+    const pins = copyPins(from, table);
+    table.x = snapTo(node.x, snap);
+    table.y = snapTo(node.y + 40, snap);
+    placeTable(app, doc, table);
+    if (isCollapsed(from)) collapseTable(doc, table);
+    made = { node: node.id, table: table.id, pins };
+  }, "add-mate");
+  return made;
 }

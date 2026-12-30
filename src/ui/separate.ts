@@ -230,6 +230,25 @@ export function settleNewNode(
   return place.result;
 }
 
+/**
+ * Room for a connector put in front of the one it mates with. A table it lies
+ * on gives way, and it stays plugged in; on another connector or a module it
+ * goes to the nearest free place itself, and the joint is drawn as an arrow.
+ */
+export function settleNewMate(doc: HarnessDoc, renderer: RendererApi, snap: boolean, nodeId: string): void {
+  const items = sheetItems(doc, renderer, snap);
+  const own = items.find((i) => i.kind === "node" && i.ref === nodeId);
+  if (!own) return;
+  const mate = mateOf(doc, nodeId)?.id;
+  const under = items.filter((i) => i !== own && i.ref !== mate && overlaps(own.rect, i.rect));
+  if (under.some((i) => i.kind !== "table")) {
+    const place = placeOnSheet(doc, renderer, snap, "node", nodeId, true, true);
+    if ("spot" in place) moveSheetObject(doc, place.item, place.spot);
+    return;
+  }
+  for (const table of under) settleNewTable(doc, renderer, snap, table.ref);
+}
+
 /** The same for a module that has just been put on the sheet. */
 export function settleNewModule(
   doc: HarnessDoc,

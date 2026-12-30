@@ -3,12 +3,14 @@
  * of its pins is for, putting one on the sheet, the ones kept for other drawings,
  * and what is wrong with a connector plugged into one.
  */
+import { checkMateOf } from "@/core/mates";
+import type { MateCheck } from "@/core/mates";
 import type { AppContext } from "@/app/context";
 import { colorsOf, isLightColor } from "@/core/colors";
 import { isCollapsed } from "@/core/collapse";
 import { connectorType, connectorTypes } from "@/core/connectortypes";
 import type { ConnectorType } from "@/core/connectortypes";
-import { findNode } from "@/core/doc";
+import { findNode, mateOf } from "@/core/doc";
 import { snapTo } from "@/core/geometry";
 import {
   addSocket,
@@ -996,13 +998,15 @@ function verdictText(app: AppContext, check: PinCheck | undefined): string {
 
 const CHECK_ID = "module-check";
 
-/** The pins of a plugged connector that are not as its module needs, next to the mark that was pressed. */
+/** The pins of a plugged or mated connector that are not as the module or the other half has them, next to the mark that was pressed. */
 export function openPlugCheck(app: AppContext, nodeId: string, at: { x: number; y: number }): void {
   const node = findNode(app.doc, nodeId);
   if (!node) return;
   openPanel({
     id: CHECK_ID,
-    title: node.name || app.t("validate.nodeUnnamed"),
+    title: [node, mateOf(app.doc, nodeId)]
+      .flatMap((n) => (n ? [n.name || app.t("validate.nodeUnnamed")] : []))
+      .join(" ⟷ "),
     width: 360,
     at,
     render: (body) => {
@@ -1016,6 +1020,11 @@ export function openPlugCheck(app: AppContext, nodeId: string, at: { x: number; 
 function renderPlugCheck(app: AppContext, nodeId: string, body: HTMLElement): void {
   const { t } = app;
   const check = checkModules(app.doc).find((c) => c.node.id === nodeId);
+  const mated = check ? undefined : checkMateOf(app.doc, nodeId);
+  if (mated) {
+    renderMateCheck(app, nodeId, mated, body);
+    return;
+  }
   if (!check) {
     body.append(words("p", "small", t("module.notPlugged")));
     return;
@@ -1075,8 +1084,46 @@ function renderPlugCheck(app: AppContext, nodeId: string, body: HTMLElement): vo
   );
 }
 
+/** The pins of a mated pair that are not on the same net on both halves. */
+function renderMateCheck(app: AppContext, nodeId: string, check: MateCheck, body: HTMLElement): void {
+  const { t } = app;
+  const [a, b] = check.nodes;
+  const names = { a: a.name, b: b.name };
+  const n = check.wrong.length;
+  if (check.wrongType) body.append(words("p", "netcard__open", t("mate.wrongType", names)));
+  body.append(
+    words(
+      "p",
+      "",
+      n ? t(n === 1 ? "mate.warn.one" : "mate.warn.many", { n, ...names }) : t("mate.allMatch", names),
+    ),
+  );
+  for (const { pin, sides } of check.wrong) {
+    const card = document.createElement("section");
+    card.className = "netcard module__problem";
+    card.setAttribute("aria-label", t("connector.pin", { pin }));
+    card.append(words("b", "", t("connector.pin", { pin })));
+    for (const { node, rows, nets } of sides) {
+      const has = nets.join(" + ") || t(rows.length ? "mate.noNet" : "mate.noPin");
+      card.append(div("module__pair", words("span", "muted", node.name), words("b", "", has)));
+    }
+    const line = div("netcard__line");
+    for (const { node, table, rows } of sides) {
+      if (!rows.length) continue;
+      line.append(
+        smallButton(t("mate.goTo", { name: node.name, pin }), () => {
+          openPlugCheck(app, nodeId, { x: window.innerWidth, y: 130 });
+          goToPin(app, table.id, { pin, rows });
+        }),
+      );
+    }
+    card.append(line);
+    body.append(card);
+  }
+}
+
 /** Brings the row of a pin into view, opening its table if it is folded, and marks it. */
-function goToPin(app: AppContext, tableId: string, pin: PinCheck): void {
+function goToPin(app: AppContext, tableId: string, pin: Pick<PinCheck, "pin" | "rows">): void {
   const table = app.doc.tables.find((x) => x.id === tableId);
   if (!table) return;
   if (isCollapsed(table)) expand(app, tableId);

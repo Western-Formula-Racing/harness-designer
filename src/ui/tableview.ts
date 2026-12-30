@@ -12,6 +12,7 @@ import { connectorType } from "@/core/connectortypes";
 import { colorsOf } from "@/core/colors";
 import { cavityTables, cell, findTable, isCavityTable, isOrphanTable, tableColumns } from "@/core/doc";
 import type { TableColumns } from "@/core/doc";
+import { checkMates, mateNeeds } from "@/core/mates";
 import { checkModules, neededNets } from "@/core/modules";
 import { findNet, overrideRows, rowNet } from "@/core/nets";
 import { pinInfo } from "@/core/pininfo";
@@ -19,7 +20,7 @@ import type { Table } from "@/core/types";
 import { checkWireEnds } from "@/core/wireends";
 import { otherSizeRows } from "@/core/filldefaults";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
-import { beyondText, HEAD_ROW, TITLE_ROW, TYPE_ROW } from "@/render/tables";
+import { beyondText, HEAD_ROW, needText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
 import { swatch } from "./colorpicker";
@@ -117,7 +118,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     const overrides = overrideRows(doc);
     const sizes = otherSizeRows(doc);
     const errors = checkWireEnds(doc).rowsByTable;
-    const needs = neededNets(checkModules(doc));
+    const needs = new Map([...neededNets(checkModules(doc)), ...mateNeeds(checkMates(doc))]);
     const info = pinInfo(doc);
 
     const nav = make("nav", "tv__nav");
@@ -244,7 +245,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
       if (errorRows?.has(r)) tr.className = "is-error";
       else if (need !== undefined) tr.className = "is-needed";
       if (marks.lit?.has(r)) tr.classList.add("is-lit");
-      if (need !== undefined) tr.dataset["tip"] = t("module.needs", { net: need });
+      if (need !== undefined) tr.dataset["tip"] = needText(need, t);
       for (let c = 0; c < count; c++) {
         const td = make("td");
         at(td, table.id, r, c);

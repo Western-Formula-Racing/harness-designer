@@ -105,8 +105,11 @@ export function rowTarget(
   return hubs.has(name) ? name : null;
 }
 
-/** Builds the graph. An isolated table is a note and takes no part in it. */
-export function buildNetGraph(doc: HarnessDoc): NetGraph {
+/**
+ * Builds the graph. An isolated table is a note and takes no part in it. With
+ * `mated` false connectors are taken apart, and only the wires join anything.
+ */
+export function buildNetGraph(doc: HarnessDoc, mated = true): NetGraph {
   const tables = cavityTables(doc).filter((ct) => isAutoLinkEnabled(ct.table));
   const hubs = joiningNames(doc, tables);
   const pins = new Map<string, NetPin>();
@@ -141,7 +144,7 @@ export function buildNetGraph(doc: HarnessDoc): NetGraph {
   // plugged together, a cavity is one point with the same cavity of the other half
   const byId = new Map(doc.nodes.map((n) => [n.id, n]));
   for (const node of doc.nodes) {
-    const mate = node.mate ? byId.get(node.mate) : undefined;
+    const mate = mated && node.mate ? byId.get(node.mate) : undefined;
     if (!mate || node.id > mate.id) continue;
     for (const pin of pins.values()) {
       if (pin.connector !== node.name.trim()) continue;

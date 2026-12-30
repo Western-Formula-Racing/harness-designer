@@ -16,6 +16,7 @@ import {
   NOT_CONNECTED_RE,
 } from "./doc";
 import type { CavityTable } from "./doc";
+import { checkMates } from "./mates";
 import { checkModules, hasText } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
@@ -425,9 +426,27 @@ const nets: ValidationRule = {
     const at = (pin: NetPin | undefined): Pick<Issue, "target"> =>
       pin ? { target: { type: "table", id: pin.ct.table.id } } : {};
 
+    // nets that only meet where two connectors are mated are told by the check of
+    // the mate, which says which pin; told here as well, one fault would be two
+    const mated = new Set(
+      checkMates(doc).flatMap((c) =>
+        c.wrong.flatMap(({ pin, sides }) => sides.map(({ node }) => `${node.name.trim()}.${pin}`)),
+      ),
+    );
+    const apart = mated.size ? buildNetGraph(doc, false) : graph;
+    const atMate = (pins: readonly NetPin[]): boolean => {
+      if (!pins.some((p) => mated.has(p.id))) return false;
+      const sides = new Map<string, NetPin[]>();
+      for (const p of pins) {
+        const root = apart.rootOf(p.id);
+        sides.set(root, [...(sides.get(root) ?? []), p]);
+      }
+      return [...sides.values()].every((side) => netsOf(side).length < 2);
+    };
+
     for (const pins of groupPins(graph).values()) {
       const names = netsOf(pins);
-      if (names.length < 2) continue;
+      if (names.length < 2 || atMate(pins)) continue;
       const parts = names.map((name) => {
         const on = pins.filter((p) => p.rows.some((r) => netKey(rowNet(r, p.ct.cols.net)) === netKey(name)));
         return `${name} (${listPins(on)})`;
@@ -742,6 +761,28 @@ const connectorTypes: ValidationRule = {
   },
 };
 
+/** Two mated connectors, which have to be on the same net pin by pin. */
+const mates: ValidationRule = {
+  id: "mates",
+  run({ doc, t }) {
+    return checkMates(doc).flatMap(({ wrong }) =>
+      wrong.map(({ pin, sides: [a, b] }): Issue => {
+        const has = (side: typeof a): string => side.nets.join(" + ") || t("mate.noNet");
+        const absent = [a, b].find((side) => !side.rows.length);
+        const there = absent === a ? b : a;
+        return {
+          rule: "mates",
+          severity: "error",
+          message: absent
+            ? t("validate.matePinMissing", { a: there.node.name, b: absent.node.name, pin, net: has(there) })
+            : t("validate.matePin", { a: a.node.name, b: b.node.name, pin, netA: has(a), netB: has(b) }),
+          target: { type: "node", id: there.node.id },
+        };
+      }),
+    );
+  },
+};
+
 /** Connectors plugged into a module, against the net it needs on each pin. */
 const modules: ValidationRule = {
   id: "modules",
@@ -796,6 +837,7 @@ export const builtinRules: ValidationRule[] = [
   jointCavities,
   housings,
   connectorTypes,
+  mates,
   modules,
   drawingHygiene,
 ];

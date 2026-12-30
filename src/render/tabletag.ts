@@ -20,6 +20,8 @@ export interface TagPlace {
   tip: number;
   /** the body of a connector that is plugged into a module: the tag goes on it */
   plug?: Rect;
+  /** right up against the connector it is mated with, whose own tag is next to this one */
+  mated?: boolean;
 }
 
 const labelOf = (table: Table, node: HNode | undefined): string =>
@@ -32,10 +34,12 @@ const labelOf = (table: Table, node: HNode | undefined): string =>
 export function tagBox(table: Table, place: TagPlace | null): Rect {
   const w = Math.max(44, textWidth(labelOf(table, place?.node), FONT, true) + PAD * 2 + ARROW);
   if (!place) return { x: table.x, y: table.y, w, h: H };
-  const { node, cable, tip, plug } = place;
+  const { node, cable, tip, plug, mated } = place;
   if (plug) return { x: plug.x + (plug.w - w) / 2, y: plug.y + (plug.h - H) / 2 + 1, w, h: H };
   const nose = { x: node.x - cable.x * tip, y: node.y - cable.y * tip };
-  const x = (node.x + nose.x) / 2 - w / 2;
+  if (mated && Math.abs(cable.y) > 0.5) return { x: node.x + 18, y: (node.y + nose.y - H) / 2, w, h: H };
+  const middle = (node.x + nose.x) / 2 - w / 2;
+  const x = !mated ? middle : cable.x > 0 ? Math.max(middle, nose.x + 3) : Math.min(middle, nose.x - 3 - w);
   if (cable.y > 0.5) return { x, y: nose.y - 6 - H, w, h: H };
   return { x, y: Math.max(node.y + CLEAR * (1 - Math.abs(cable.y)), nose.y + 6), w, h: H };
 }

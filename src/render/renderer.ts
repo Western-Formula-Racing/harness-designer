@@ -19,6 +19,8 @@ import {
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { otherSizeRows } from "@/core/filldefaults";
+import { checkMates, mateHasProblem, mateNeeds } from "@/core/mates";
+import type { MateCheck } from "@/core/mates";
 import {
   checkModules,
   findModule,
@@ -79,6 +81,8 @@ const JOINT_ARROW = 7;
 const JOINT_GAP = 4;
 /** How far above its connector the name of a mated one sits. */
 const LABEL_LIFT = 20;
+/** What the name of a plugged connector leaves free before the point where the two meet. */
+const NAME_CLEAR = 4;
 /** The buttons that point a connector: how far past its nose, and how big. */
 const FACE_PICK_OUT = 26;
 const FACE_PICK_R = 11;
@@ -280,8 +284,9 @@ export class Renderer implements RendererApi {
     const info = exporting ? undefined : pinInfo(doc);
     // like the other marks of the check, what is wrong with a plugged connector is not part of the drawing
     const plugged = exporting ? [] : checkModules(doc);
-    /** by table, the rows that are not what the module needs, with what it does need */
-    const needs = neededNets(plugged);
+    /** by table, the rows that are not what the module needs, or the other half of the mate, has there, with what that is */
+    const matings = exporting ? [] : checkMates(doc);
+    const needs = new Map([...neededNets(plugged), ...mateNeeds(matings)]);
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
@@ -344,6 +349,7 @@ export class Renderer implements RendererApi {
     }
 
     for (const check of plugged) if (hasProblem(check)) this.drawPlugWarning(doc, check, gConnectors);
+    for (const check of matings) if (mateHasProblem(check)) this.drawMateWarning(doc, check, gConnectors);
 
     // the four ways to point a connector, offered only on the one selected and
     // never in an export: it is a control, not part of the drawing
@@ -648,7 +654,13 @@ export class Renderer implements RendererApi {
     const angle = this.attachAngle(doc, node);
     const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
     const plug = this.plugOf(doc, node.id)?.plug;
-    return { node, cable: { x: Math.cos(angle), y: Math.sin(angle) }, tip, ...(plug ? { plug } : {}) };
+    return {
+      node,
+      cable: { x: Math.cos(angle), y: Math.sin(angle) },
+      tip,
+      ...(plug ? { plug } : {}),
+      ...(this.isPluggedTogether(doc, node) ? { mated: true } : {}),
+    };
   }
 
   /** The place a connector has in the module it is plugged into, if it is and is not being pulled out of it. */
@@ -777,15 +789,8 @@ export class Renderer implements RendererApi {
       // arrow cutting diagonally across from one body to the other says the two
       // are near each other, which is not what a joint is. Where the two axes
       // do not line up the curve takes up the difference.
-      const mouth = (n: HNode): { at: Point; away: Point } => {
-        const angle = this.attachAngle(doc, n) + Math.PI; // away from the bundle
-        const away = { x: Math.cos(angle), y: Math.sin(angle) };
-        const nose = (connectorSymbol(n.style)?.tip ?? 40) + JOINT_GAP;
-        return { at: { x: n.x + away.x * nose, y: n.y + away.y * nose }, away };
-      };
-
-      const a = mouth(node);
-      const b = mouth(other);
+      const a = this.mouthOf(doc, node);
+      const b = this.mouthOf(doc, other);
       const span = dist(a.at, b.at);
       if (span <= JOINT_ARROW * 2.5) continue; // nose to nose: the pairing is plain to see
 
@@ -829,6 +834,46 @@ export class Renderer implements RendererApi {
         );
       }
     }
+  }
+
+  /** Whether a connector is right up against the one it is mated with, and no arrow is needed to say so. */
+  private isPluggedTogether(doc: HarnessDoc, node: HNode): boolean {
+    const other = mateOf(doc, node.id);
+    return !!other && dist(this.mouthOf(doc, node).at, this.mouthOf(doc, other).at) <= JOINT_ARROW * 2.5;
+  }
+
+  /** Just past the nose of a connector, and the way it points. */
+  private mouthOf(doc: HarnessDoc, n: HNode): { at: Point; away: Point } {
+    const angle = this.attachAngle(doc, n) + Math.PI; // away from the bundle
+    const away = { x: Math.cos(angle), y: Math.sin(angle) };
+    const nose = (connectorSymbol(n.style)?.tip ?? 40) + JOINT_GAP;
+    return { at: { x: n.x + away.x * nose, y: n.y + away.y * nose }, away };
+  }
+
+  /** The same yellow mark where two mated connectors meet, when they are not on the same nets. */
+  private drawMateWarning(doc: HarnessDoc, check: MateCheck, parent: SVGGElement): void {
+    const [a, b] = check.nodes;
+    const [from, to] = [this.mouthOf(doc, a), this.mouthOf(doc, b)];
+    // on the arrow between them, whichever way it bends; plugged together there is no arrow
+    const span = dist(from.at, to.at);
+    const bend = span <= JOINT_ARROW * 2.5 ? 0 : clamp(span * 0.45, JOINT_ARROW * 2, 90) * 0.375;
+    const n = check.wrong.length;
+    const g = drawWarning(
+      (from.at.x + to.at.x) / 2 + (from.away.x + to.away.x) * bend,
+      (from.at.y + to.at.y) / 2 + (from.away.y + to.away.y) * bend,
+      10,
+      parent,
+    );
+    const attrs = {
+      "data-ent": "node",
+      "data-id": a.id,
+      "data-plugwarn": a.id,
+      "data-tip": n
+        ? this.t(n === 1 ? "mate.warn.one" : "mate.warn.many", { n, a: a.name, b: b.name })
+        : this.t("mate.wrongType", { a: a.name, b: b.name }),
+      style: "cursor:pointer",
+    };
+    for (const [name, value] of Object.entries(attrs)) g.setAttribute(name, value);
   }
 
   private drawConnector(doc: HarnessDoc, node: HNode, parent: SVGGElement): void {
@@ -893,6 +938,15 @@ export class Renderer implements RendererApi {
     if (plug) return { x: plug.x + plug.w / 2, y: plug.y + plug.h / 2 + 1 };
     const angle = this.attachAngle(doc, node);
     const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
+    if (this.isPluggedTogether(doc, node)) {
+      const w = textWidth([node.name, node.refs].filter(Boolean).join(" "), 12.5, true);
+      const nose = { x: -Math.cos(angle), y: -Math.sin(angle) };
+      // one over the other: beside its own body, clear of the one it is plugged into
+      if (Math.abs(nose.y) > 0.5) return { x: node.x + 18 + w / 2, y: node.y + nose.y * tip * 0.4 };
+      // side by side: not past the point where the two meet, or it runs into the other name
+      const along = Math.min(tip * 0.4, tip - NAME_CLEAR - w / 2);
+      return { x: node.x + Math.sign(nose.x) * along, y: node.y + nose.y * tip * 0.4 - LABEL_LIFT };
+    }
     if (busy)
       return {
         x: node.x - Math.cos(angle) * tip * 0.4,

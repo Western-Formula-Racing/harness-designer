@@ -242,6 +242,22 @@ disegno, con i nomi e i colori che gli dai tu.
   diviso a metà, e la lunghezza con lui: correggi le due misure se la giunzione va altrove. Il rametto che la
   mostra è `0 mm`, perché la giunzione sta dentro il fascio.
 
+### Connettori accoppiati
+
+Due connettori che si innestano uno nell'altro, come un passaparete o la spina di un sensore.
+
+- **Clic destro su un connettore → Aggiungi la controparte** crea l'altra metà: innestata, con gli stessi pin sulle stesse
+  reti, e del tipo che vi entra quando è noto (una spina DTM 12 riceve una presa DTM 12). Si chiama `BSPD_MATE` finché non
+  la rinomini. Fili, cavi e note non vengono copiati, perché sono dell'altro lato.
+- **Accoppia con…** ne sceglie uno già nel disegno, prima quelli del tipo giusto. Oppure `Ctrl+clic` sui due e clic destro
+  → **Accoppia i due connettori**. Restano dove sono, con una freccia fra loro finché non li avvicini.
+- **Ogni pin deve essere sulla stessa rete sulle due metà.** Dove non lo è, sull'accoppiamento c'è il segno giallo dei
+  moduli: clic per vedere ogni pin con la rete dei due lati e andare alla sua riga. La **Verifica** elenca gli stessi pin
+  come errori.
+- Un pin senza rete prende da sé quella che ha di fronte. Due reti diverse non vengono mai cambiate: quale sia giusta lo
+  dici tu.
+- Le stesse voci sono nella vista tabelle, e **Separa** li divide.
+
 ### Moduli
 
 Un modulo è una scatola in cui il cablaggio si innesta: una centralina, un display, un inverter. Dice che cosa accetta ogni suo pin, e il connettore che vi innesti viene confrontato con quello.
