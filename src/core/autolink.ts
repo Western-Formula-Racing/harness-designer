@@ -5,9 +5,11 @@ import { columnUnit, sameSize, sizeAcross, wireUnitOf } from "./wiresize";
 import {
   cavityTables,
   cell,
+  destLabel,
   isAutoLinkEnabled,
   isBlankCell,
   resolveDest,
+  rowDest,
   rowTowards,
   tableColumns,
   writeDest,
@@ -38,7 +40,7 @@ export type AutoLinkStatus =
   | "already"
   /** the link already existed and colour, section or type were updated at the other end */
   | "updated"
-  /** the target cavity points at another connector: left untouched */
+  /** the target cavity points at another connector or a splice: left untouched */
   | "conflict"
   /** the row states no usable destination */
   | "no-destination"
@@ -169,19 +171,24 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
     created = true;
   }
 
-  const existing = resolveDest(targetRow, target.cols);
-  if (existing && (existing.connector !== source.owner || existing.cavity !== cavity)) {
+  const existing = rowDest(targetRow, target.cols);
+  // the source's own name with no cavity is this link half written, and is completed
+  const elsewhere =
+    existing.kind === "cavity"
+      ? existing.connector !== source.owner || existing.cavity !== cavity
+      : existing.kind === "name" && existing.name !== source.owner;
+  if (elsewhere) {
     return {
       status: "conflict",
       from,
       to,
       targetTableId: target.table.id,
-      conflictWith: label(existing.connector, existing.cavity),
+      conflictWith: destLabel(targetRow, target.cols),
     };
   }
 
   // link confirmed by both ends: from here on they describe the same wire
-  const already = !!existing;
+  const already = existing.kind === "cavity";
   if (!already) writeDest(targetRow, target.cols, { connector: source.owner, cavity });
 
   const updatedFields: ("color" | "section" | "type")[] = [];
