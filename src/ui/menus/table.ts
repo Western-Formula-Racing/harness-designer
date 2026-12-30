@@ -1,0 +1,318 @@
+/**
+ * Menus of a table, on the sheet and in the table view. The menu of a pin, which
+ * is a row of a cavity table, is built in `tableItems`; the housing and
+ * termination lists have their own in `catalogItems`.
+ */
+import { findTable, nodeForTable } from "@/core/doc";
+import { tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
+import { isCatalog, isDerivedColumn } from "@/core/catalog";
+import { clearRow } from "@/core/rewire";
+import {
+  addTableRow,
+  canDeleteRow,
+  deleteTableColumn,
+  deleteTableRow,
+  importTableRows,
+  insertTableColumn,
+  insertTableRow,
+  moveTableRow,
+} from "@/core/tableops";
+import { isPictureOnly } from "@/core/connectorpins";
+import { parseCsv } from "@/core/wirelist";
+import { TITLE_ROW, TYPE_ROW } from "@/render/tables";
+import {
+  assignHousing,
+  assignTermination,
+  createEntry,
+  deleteCatalogFlow,
+  deleteEntryFlow,
+} from "../catalog";
+import { connectorTypeItems } from "../connectortype";
+import { openMenu } from "../menu";
+import type { MenuItem } from "../menu";
+import { netMenuItems } from "../nets";
+import { editOnSheet } from "../sheet-edit";
+import { collapseItem, deleteConnectorFlow, mateItems } from "./connector";
+import { editDoc, removeEntity } from "./edit";
+import type { AppContext } from "@/app/context";
+
+/**
+ * The housing and termination tables are lists of things, not grids: a row is
+ * an entry, added through the form and deleted with a question when anything
+ * uses it; there are no columns to add and no connector to tie them to.
+ */
+function catalogItems(app: AppContext, id: string, row?: number, col?: number): MenuItem[] {
+  const t = app.t;
+  const table = findTable(app.doc, id);
+  if (!table || !isCatalog(table)) return [];
+  const items: MenuItem[] = [];
+  const kind = table.kind;
+
+  if (row !== undefined && col !== undefined) {
+    if (row < 0 || !isDerivedColumn(kind, col)) {
+      items.push({
+        label: t("menu.editCell"),
+        run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+      });
+    }
+    if (row >= 0) {
+      items.push({ header: t("props.table.rowMenu", { n: row + 1 }) });
+      items.push({
+        label: t("props.table.moveUp"),
+        disabled: row === 0,
+        run: () => moveRow(app, id, row, -1),
+      });
+      items.push({
+        label: t("props.table.moveDown"),
+        disabled: row >= table.rows.length - 1,
+        run: () => moveRow(app, id, row, 1),
+      });
+      items.push({
+        label: t("props.table.deleteRow"),
+        danger: true,
+        run: () => void deleteEntryFlow(app, id, row),
+      });
+    }
+    items.push({ separator: true });
+  }
+  items.push({
+    label: t(kind === "housings" ? "catalog.new.housing" : "catalog.new.termination"),
+    run: () => void createEntry(app, kind),
+  });
+  items.push({
+    label: t("menu.renameTitle"),
+    run: () => editOnSheet(app, { selection: { type: "table", id }, row: TITLE_ROW, col: 0 }),
+  });
+  items.push({ separator: true });
+  items.push({ label: t("menu.deleteTable"), danger: true, run: () => void deleteCatalogFlow(app, id) });
+  return items;
+}
+
+/**
+ * The same menu in the table view. What is about the sheet (folding, showing the
+ * picture alone, picking the connector there) is left out, and it is the
+ * connector that is deleted: a table alone would leave it on the sheet unseen.
+ */
+export function tableViewItems(app: AppContext, id: string, hit: { row: number; col: number }): MenuItem[] {
+  return hit.row === TYPE_ROW
+    ? tableItems(app, id, undefined, undefined, true)
+    : tableItems(app, id, hit.row, hit.col, true);
+}
+
+export function tableItems(
+  app: AppContext,
+  id: string,
+  row?: number,
+  col?: number,
+  alone = false,
+): MenuItem[] {
+  const t = app.t;
+  const table = findTable(app.doc, id);
+  const items: MenuItem[] = [];
+  if (table && isCatalog(table)) return catalogItems(app, id, row, col);
+
+  if (table && table.kind !== "title") {
+    if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
+    if (row !== undefined && row >= 0 && isCavityTable(table)) {
+      const cavity = tableColumns(table).cavity;
+      const written = (table.rows[row] ?? []).some((value, at) => at !== cavity && value.trim() !== "");
+      items.push({
+        label: t("menu.clearRow"),
+        disabled: !written,
+        run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
+      });
+    }
+    // actions on the cell that was hit: these used to live in the side grid.
+    // A pin of a connector shown alone has a row, but not one to be seen moving
+    if (row !== undefined && (alone || !isPictureOnly(table))) {
+      if (col !== undefined) {
+        items.push({
+          label: t("menu.editCell"),
+          run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+        });
+      }
+      if (row >= 0) {
+        items.push({ header: t("props.table.rowMenu", { n: row + 1 }) });
+        items.push({ label: t("props.table.insertAbove"), run: () => insertRow(app, id, row) });
+        items.push({ label: t("props.table.insertBelow"), run: () => insertRow(app, id, row + 1) });
+        items.push({
+          label: t("props.table.moveUp"),
+          disabled: row === 0,
+          run: () => moveRow(app, id, row, -1),
+        });
+        items.push({
+          label: t("props.table.moveDown"),
+          disabled: row >= (table.rows.length ?? 1) - 1,
+          run: () => moveRow(app, id, row, 1),
+        });
+        items.push({
+          label: t("props.table.deleteRow"),
+          danger: true,
+          disabled: !canDeleteRow(table),
+          run: () => deleteRow(app, id, row),
+        });
+      }
+      if (col !== undefined) {
+        items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
+        items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
+        items.push({
+          label: t("props.table.deleteColumn", { n: col + 1 }),
+          danger: true,
+          run: () => deleteColumn(app, id, col),
+        });
+      }
+      items.push({ separator: true });
+    }
+
+    if (isCavityTable(table)) {
+      if (alone) items.push(...connectorTypeItems(app, table).slice(0, 1));
+      else items.push(collapseItem(app, table), ...connectorTypeItems(app, table));
+    }
+    // what a connector is made of is picked from the catalogues, not typed
+    if (isCavityTable(table)) {
+      items.push({
+        label: table.housing ? t("menu.housingIs", { name: table.housing }) : t("menu.housing"),
+        run: () => void assignHousing(app, id),
+      });
+      const termination = tableColumns(table).termination;
+      if (termination !== undefined && row !== undefined && row >= 0 && col === termination) {
+        items.push({ label: t("menu.termination"), run: () => void assignTermination(app, id, row) });
+      }
+      items.push({ separator: true });
+    }
+
+    if (alone || !isPictureOnly(table)) items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
+    items.push({
+      label: t("menu.renameTitle"),
+      run: () => editOnSheet(app, { selection: { type: "table", id }, row: TITLE_ROW, col: 0 }),
+    });
+    items.push({ label: t("props.table.importCsv"), run: () => void importCsvFlow(app, id) });
+    const linked = nodeForTable(app.doc, table);
+    if (linked && !alone) {
+      items.push({
+        label: t("menu.selectLinkedNode"),
+        run: () => app.store.select({ type: "node", id: linked.id }),
+      });
+    }
+    items.push({ label: t("menu.linkToConnector"), run: () => linkTableMenu(app, id) });
+    const tracking = isAutoLinkEnabled(table);
+    items.push({
+      label: t(tracking ? "menu.autoLinkOff" : "menu.autoLinkOn"),
+      run: () => {
+        app.store.edit((doc) => {
+          const target = findTable(doc, id);
+          if (!target) return;
+          if (tracking) target.autoLink = false;
+          else delete target.autoLink;
+        }, "table.autolink");
+      },
+    });
+    items.push({ separator: true });
+  }
+
+  const node = alone && table ? nodeForTable(app.doc, table) : undefined;
+  if (node) items.push(...mateItems(app, node.id), { separator: true });
+  items.push(
+    node
+      ? {
+          label: t("menu.deleteConnector"),
+          danger: true,
+          run: () => void deleteConnectorFlow(app, node.name, node.id, false, true),
+        }
+      : { label: t("menu.deleteTable"), danger: true, run: () => void deleteTableFlow(app, id) },
+  );
+  return items;
+}
+
+/* ---------------- row and column operations ---------------- */
+
+function insertRow(app: AppContext, id: string, at: number): void {
+  editDoc(app, (doc) => insertTableRow(doc, id, at));
+}
+
+function moveRow(app: AppContext, id: string, from: number, delta: number): void {
+  editDoc(app, (doc) => moveTableRow(doc, id, from, delta));
+}
+
+function deleteRow(app: AppContext, id: string, at: number): void {
+  editDoc(app, (doc) => deleteTableRow(doc, id, at));
+}
+
+function insertColumn(app: AppContext, id: string, at: number): void {
+  editDoc(app, (doc) => insertTableColumn(doc, id, at, app.t("table.head.column")));
+}
+
+function deleteColumn(app: AppContext, id: string, at: number): void {
+  editDoc(app, (doc) => deleteTableColumn(doc, id, at));
+}
+
+/** CSV import: replaces the table's headers and rows. */
+async function importCsvFlow(app: AppContext, id: string): Promise<void> {
+  const text = await app.pickCsv();
+  if (text === null) return;
+  const rows = parseCsv(text);
+  if (!rows.length) {
+    app.toast.error(app.t("toast.csvEmpty"));
+    return;
+  }
+  app.store.edit((doc) => importTableRows(doc, id, rows), "table.csv");
+  app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
+}
+
+/** Choosing the connector to tie the cavity table to. */
+function linkTableMenu(app: AppContext, id: string): void {
+  const t = app.t;
+  // a splice takes no cavity table
+  const connectors = app.doc.nodes.filter((n) => n.kind === "connector" && n.style !== "splice");
+  const items: MenuItem[] = [
+    { header: t("props.field.linkedNode") },
+    {
+      label: t("props.linkedNode.none"),
+      run: () =>
+        editDoc(app, (doc) => {
+          const table = findTable(doc, id);
+          if (table) delete table.node;
+        }),
+    },
+  ];
+  for (const node of connectors) {
+    items.push({
+      label: node.name || t("props.linkedNode.unnamed"),
+      find: node.name || t("props.linkedNode.unnamed"),
+      run: () => {
+        editDoc(app, (doc) => {
+          const table = findTable(doc, id);
+          if (table) table.node = node.id;
+        });
+        app.toast.show(t("toast.tableLinked", { name: node.name || t("props.linkedNode.unnamed") }));
+      },
+    });
+  }
+  const box = { x: window.innerWidth / 2 - 110, y: window.innerHeight / 3 };
+  openMenu(box.x, box.y, items, connectors.length ? { query: "" } : undefined);
+}
+
+function addRow(app: AppContext, id: string): void {
+  editDoc(app, (doc) => addTableRow(doc, id), "add-row");
+}
+
+/** A table with data in it never disappears without an explicit confirmation. */
+async function deleteTableFlow(app: AppContext, id: string): Promise<void> {
+  const table = findTable(app.doc, id);
+  if (!table) return;
+  if (isCatalog(table)) {
+    await deleteCatalogFlow(app, id);
+    return;
+  }
+  const filled = table.rows.some((row) => row.some((c) => c.trim() !== ""));
+  if (filled) {
+    const ok = await app.dialogs.confirm({
+      title: app.t("menu.deleteTable"),
+      body: app.t("dialog.deleteTable.body", { title: table.title ?? app.t("props.table.title") }),
+      confirmLabel: app.t("props.delete"),
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  removeEntity(app, "table", id);
+}

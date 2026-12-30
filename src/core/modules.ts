@@ -9,17 +9,8 @@
  * compared with would always agree with it.
  */
 import { connectorType } from "./connectortypes";
-import {
-  FACINGS,
-  cell,
-  facingVector,
-  findNode,
-  isFreeRow,
-  nodeDegree,
-  tableColumns,
-  tableForNode,
-  unmateConnector,
-} from "./doc";
+import { FACINGS, facingVector, findNode, nodeDegree, tableForNode, unmateConnector } from "./doc";
+import { cell, isFreeRow, tableColumns } from "./cavity";
 import type { Facing } from "./doc";
 import { uid } from "./ids";
 import { netKey, rowNet } from "./netgraph";

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyWireDefaults, normalizeDefaults, setDefaults } from "@/core/defaults";
 import { applyBirthDefaults, autoLinkRow } from "@/core/autolink";
-import { normalizeDoc, tableColumns } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { tableColumns } from "@/core/cavity";
 import { connectEnds, connectViaSplice } from "@/core/rewire";
 import { validateDoc } from "@/core/validate";
 import { setWireUnit } from "@/core/wiresize";

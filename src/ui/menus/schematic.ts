@@ -1,0 +1,36 @@
+import { findNode } from "@/core/doc";
+import { deleteConnectorFlow } from "./connector";
+import type { MenuItem } from "../menu";
+import type { SchematicMenuTarget } from "../schematic";
+import type { AppContext } from "@/app/context";
+
+/**
+ * The right-click menu of the schematic for what is not a wire: the background
+ * offers the view, and a connector or a splice offers to be deleted.
+ */
+export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget): MenuItem[] {
+  const t = app.t;
+  if (target.kind === "background") {
+    return [{ label: t("menu.zoomToFit"), shortcut: "F", run: () => app.schematic.fitView() }];
+  }
+  const node = target.nodeId ? findNode(app.doc, target.nodeId) : undefined;
+  const net = target.net;
+  const netItems: MenuItem[] = net
+    ? [
+        { header: t("menu.netHeader", { net }) },
+        { label: t("menu.netHighlight"), run: () => app.focusNet(net) },
+        { separator: true },
+      ]
+    : [];
+  // a name with no node on the sheet is a splice unless it has a cavity table to be the connector's
+  const splice = node ? node.style === "splice" : !target.hasTable;
+  return [
+    ...netItems,
+    { header: target.name },
+    {
+      label: t(splice ? "menu.deleteSplice" : "menu.deleteConnector"),
+      danger: true,
+      run: () => void deleteConnectorFlow(app, target.name, target.nodeId, splice, target.hasTable === true),
+    },
+  ];
+}

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectNodes, normalizeDoc } from "@/core/doc";
+import { connectNodes } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import * as routing from "@/core/routing";
 import { sampleDoc } from "@/core/sample";
 import { allRules, registerRule, validateDoc } from "@/core/validate";

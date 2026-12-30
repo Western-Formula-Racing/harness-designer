@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { collapseTable, expandTable, isCollapsed } from "@/core/collapse";
-import { deleteEntity, findNode, findTable, moveNode, normalizeDoc } from "@/core/doc";
+import { findNode, findTable } from "@/core/doc";
+import { deleteEntity, moveNode } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import { Store } from "@/core/store";
 import { wireRowsWithLength } from "@/core/routing";
 import { tagBox } from "@/render/tabletag";

@@ -43,7 +43,11 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `ids.ts`            | `uid(prefisso)` genera identificativi univoci; `seedIds(n)` riparte oltre il massimo trovato in un documento aperto                                                                                                                                     |
 | `geometry.ts`       | Passo della griglia, `clamp`/`snapTo`, distanze, punto lungo un segmento, proiezione parametrica, angoli sempre leggibili, unione di riquadri                                                                                                           |
 | `colors.ts`         | Dai nomi colore italiani e inglesi (e dai `#hex`) ai campioni a fasce dei fili bicolore; i plugin registrano nomi nuovi                                                                                                                                 |
-| `doc.ts`            | Costruzione, **normalizzazione** e interrogazione del documento: creazione di nodi e rami, divisione di un ramo, rinomina propagata alle tabelle, riconoscimento delle colonne e delle tabelle cavità, eliminazione con le sue conseguenze              |
+| `doc.ts`            | Costruzione del documento e ricerche di base: elementi per id, estremi e rami di un nodo, il legame fra connettore e tabella                                                                                                                            |
+| `normalize.ts`      | `normalizeDoc` e le invarianti su accoppiamenti e connettori: la barriera per tutto ciò che entra                                                                                                                                                       |
+| `branchpath.ts`     | La forma di un ramo: angoli automatici del disegno squadrato, pieghe, percorso e direzione di uscita da un nodo                                                                                                                                         |
+| `cavity.ts`         | Le tabelle cavità: riconoscimento delle colonne, destinazioni, righe, celle e celle vuote                                                                                                                                                               |
+| `graphedit.ts`      | Le modifiche al grafo: rinomina propagata alle tabelle, splice, accoppiamento, giunzioni, pieghe, divisione e fusione, eliminazione con le sue conseguenze                                                                                              |
 | `catalog.ts`        | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
 | `nets.ts`           | Le **reti**: elenco, assegnazione dei pin, colori e colori diversi dalla rete, `syncNets` che dopo ogni modifica riempie le celle vuote                                                                                                                 |
 | `nettypes.ts`       | I tipi di rete e quello che dice un nome                                                                                                                                                                                                                |
@@ -74,49 +78,58 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/render/`: dal documento all'SVG
 
-| File               | Contenuto                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `svg.ts`           | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                   |
-| `connectors.ts`    | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                |
-| `tables.ts`        | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                       |
-| `connectorface.ts` | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                      |
-| `tabletag.ts`      | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                            |
-| `modules.ts`       | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                               |
-| `boot.ts`          | Il simbolo della giunzione (il «boot» del fascio)                                                                                                      |
-| `renderer.ts`      | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa |
-| `schematic.ts`     | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente          |
+| File                 | Contenuto                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svg.ts`             | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                    |
+| `connectors.ts`      | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                 |
+| `tables.ts`          | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                        |
+| `connectorface.ts`   | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                       |
+| `tabletag.ts`        | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                             |
+| `modules.ts`         | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                                |
+| `boot.ts`            | Il simbolo della giunzione (il «boot» del fascio)                                                                                                       |
+| `renderer.ts`        | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa  |
+| `connectorlayout.ts` | Dove vanno le cose intorno a un connettore: punta, nome, presa ed etichetta della tabella ridotta. Disegno, riquadri ed esportazione chiedono tutti qui |
+| `overlays.ts`        | Ciò che si sovrappone mentre si lavora e non si stampa: selezione, puntamento, rete accesa e anteprime                                                  |
+| `schematic.ts`       | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente           |
 
 ### `src/ui/`: interfaccia
 
-| File               | Contenuto                                                                                                                                                         |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `interaction.ts`   | Puntatore sul foglio: selezione, trascinamenti, panoramica, zoom, disegno del ramo. Usa i **Pointer Events**, quindi vale anche per dita e pennino                |
-| `schematic.ts`     | Puntatore sullo schema: scelta di riquadri e fili, trascinamento dei riquadri, panoramica e zoom                                                                  |
-| `menu.ts`          | Il menù a comparsa generico (voci, separatori, intestazioni) con navigazione da tastiera                                                                          |
-| `contextmenu.ts`   | Quali voci mostrare per il bersaglio del clic destro, comprese quelle dei plugin                                                                                  |
-| `commands.ts`      | Registro dei comandi e comandi di serie: sono l'unica definizione di ogni azione, e da lì li pescano barra, palette e tastiera                                    |
-| `keyboard.ts`      | Scorciatoie globali: confronta l'evento con le scorciatoie dichiarate dai comandi                                                                                 |
-| `palette.ts`       | La palette `Ctrl+K`: ricerca fra i comandi disponibili                                                                                                            |
-| `topbar.ts`        | Barra superiore: pulsanti, menù _Inserisci_ ed _Esporta_, lingua, plugin, stato annulla/ripristina                                                                |
-| `viewmode.ts`      | Quale vista è a schermo (foglio, schema, entrambe o le tabelle), ricordata come il tema e la lingua                                                               |
-| `tableview.ts`     | La vista tabelle: le tabelle cavità una sotto l'altra in HTML, il cursore di cella e la tastiera. Non tiene dati suoi: le celle si modificano con `sheet-edit.ts` |
-| `cellview.ts`      | Dove si trova una cella a schermo quando non è sul foglio: lo dice la vista tabelle, lo chiede `sheet-edit.ts`                                                    |
-| `props.ts`         | Pannello proprietà: ricostruito da zero a ogni cambio di selezione                                                                                                |
-| `report.ts`        | Rapporto della verifica nel pannello flottante; ogni voce porta al colpevole                                                                                      |
-| `catalog.ts`       | Scegliere un alloggiamento o un terminale dalla tabella (con «+ Nuovo»), aggiungerne uno, chiedere prima di eliminarne uno in uso                                 |
-| `dialogs.ts`       | Conferme, richieste di testo e avvisi dell'applicazione (mai `alert`/`confirm`/`prompt` nativi)                                                                   |
-| `toast.ts`         | Messaggi temporanei in basso                                                                                                                                      |
-| `nets.ts`          | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                                             |
-| `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                                        |
-| `wireto.ts`        | Scegliere da un elenco dove va un filo, connettore e pin                                                                                                          |
-| `modules.ts`       | La finestra di un modulo, i moduli tenuti per altri disegni e il pannello con ciò che non va in un connettore innestato                                           |
-| `config.ts`        | Salvare e importare la configurazione del progetto, con la scelta di che cosa vince dove è diversa                                                                |
-| `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                                        |
-| `scale.ts`         | Interruttore e pannello della scala                                                                                                                               |
-| `cables.ts`        | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                                           |
-| `controls.ts`      | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                                        |
-| `panel.ts`         | Pannelli flottanti. `followDocument` li ridisegna quando cambia il disegno senza perdere fuoco, clic e testo                                                      |
-| `pluginsPanel.ts`  | Elenco dei plugin installati con installazione, attivazione e rimozione                                                                                           |
+| File                 | Contenuto                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `interaction.ts`     | Puntatore sul foglio: selezione, trascinamenti, panoramica, zoom, disegno del ramo. Usa i **Pointer Events**, quindi vale anche per dita e pennino                |
+| `schematic.ts`       | Puntatore sullo schema: scelta di riquadri e fili, trascinamento dei riquadri, panoramica e zoom                                                                  |
+| `menu.ts`            | Il menù a comparsa generico (voci, separatori, intestazioni) con navigazione da tastiera                                                                          |
+| `menus/dispatch.ts`  | Quali voci mostrare per il bersaglio del clic destro, comprese quelle dei plugin                                                                                  |
+| `menus/table.ts`     | Menù delle tabelle: pin e righe, colonne, cataloghi                                                                                                               |
+| `menus/connector.ts` | Menù di un nodo: connettore, splice, giunzione e accoppiamenti                                                                                                    |
+| `menus/branch.ts`    | Menù del ramo e delle etichette in linea                                                                                                                          |
+| `menus/` (altri)     | Il resto: sfondo, schema, modulo, copia e incolla, e le modifiche comuni (`edit.ts`)                                                                              |
+| `commands.ts`        | Registro dei comandi e comandi di serie: sono l'unica definizione di ogni azione, e da lì li pescano barra, palette e tastiera                                    |
+| `keyboard.ts`        | Scorciatoie globali: confronta l'evento con le scorciatoie dichiarate dai comandi                                                                                 |
+| `palette.ts`         | La palette `Ctrl+K`: ricerca fra i comandi disponibili                                                                                                            |
+| `topbar.ts`          | Barra superiore: pulsanti, menù _Inserisci_ ed _Esporta_, lingua, plugin, stato annulla/ripristina                                                                |
+| `viewmode.ts`        | Quale vista è a schermo (foglio, schema, entrambe o le tabelle), ricordata come il tema e la lingua                                                               |
+| `tableview.ts`       | La vista tabelle: le tabelle cavità una sotto l'altra in HTML, il cursore di cella e la tastiera. Non tiene dati suoi: le celle si modificano con `sheet-edit.ts` |
+| `cellview.ts`        | Dove si trova una cella a schermo quando non è sul foglio: lo dice la vista tabelle, lo chiede `sheet-edit.ts`                                                    |
+| `props.ts`           | Pannello proprietà: ricostruito da zero a ogni cambio di selezione                                                                                                |
+| `report.ts`          | Rapporto della verifica nel pannello flottante; ogni voce porta al colpevole                                                                                      |
+| `catalog.ts`         | Scegliere un alloggiamento o un terminale dalla tabella (con «+ Nuovo»), aggiungerne uno, chiedere prima di eliminarne uno in uso                                 |
+| `dialogs.ts`         | Conferme, richieste di testo e avvisi dell'applicazione (mai `alert`/`confirm`/`prompt` nativi)                                                                   |
+| `toast.ts`           | Messaggi temporanei in basso                                                                                                                                      |
+| `nets.ts`            | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                                             |
+| `connectortype.ts`   | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                                        |
+| `wireto.ts`          | Scegliere da un elenco dove va un filo, connettore e pin                                                                                                          |
+| `modules.ts`         | Mettere un modulo sul foglio e ruotarlo                                                                                                                           |
+| `moduleLibrary.ts`   | I moduli tenuti per altri disegni e ciò che è stato detto delle parti di una scheda                                                                               |
+| `moduleWindow.ts`    | La finestra di un modulo                                                                                                                                          |
+| `plugCheck.ts`       | Il pannello con ciò che non va in un connettore innestato                                                                                                         |
+| `config.ts`          | Salvare e importare la configurazione del progetto, con la scelta di che cosa vince dove è diversa                                                                |
+| `collapse.ts`        | Ridurre e riaprire le tabelle, una o tutte                                                                                                                        |
+| `scale.ts`           | Interruttore e pannello della scala                                                                                                                               |
+| `cables.ts`          | Pannello dei cavi e menù per mettere un filo in un cavo                                                                                                           |
+| `controls.ts`        | I comandi con cui sono fatti i pannelli a schede: pulsanti, campi, elenchi                                                                                        |
+| `panel.ts`           | Pannelli flottanti. `followDocument` li ridisegna quando cambia il disegno senza perdere fuoco, clic e testo                                                      |
+| `pluginsPanel.ts`    | Elenco dei plugin installati con installazione, attivazione e rimozione                                                                                           |
 
 ### `src/io/`: mondo esterno
 
@@ -282,14 +295,14 @@ Nessuna libreria a runtime significa nessun aggiornamento di sicurezza da insegu
 
 ## 6. Dove intervenire
 
-| Voglio aggiungere…                           | Tocco…                                                                                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Una nuova azione (con scorciatoia e ricerca) | Un comando in `ui/commands.ts` + la chiave `cmd.*` in `i18n/it.ts` e `en.ts`                                 |
-| Una voce del menù contestuale                | `ui/contextmenu.ts` (o, da plugin, `menu.contribute`)                                                        |
-| Un controllo nella verifica                  | Una `ValidationRule` in `core/validate.ts` (o, da plugin, `validation.addRule`)                              |
-| Un formato di esportazione                   | Un `Exporter` in `io/exporters.ts` (o, da plugin, `exporters.register`)                                      |
-| Un simbolo di terminale                      | `render/connectors.ts` (o, da plugin, `symbols.registerConnector`)                                           |
-| Una modifica sul foglio                      | `ui/sheet-edit.ts` (quale editor aprire) + `ui/inline-edit.ts` (il campo)                                    |
-| Un campo nel modello dati                    | `core/types.ts` + il valore predefinito in `core/doc.ts` (`normalizeDoc`), poi disegno e modifica sul foglio |
-| Una lingua                                   | Un dizionario nuovo in `src/i18n/` (o, da plugin, `i18n.add`)                                                |
-| Uno stile                                    | Solo `src/styles/app.css`, riusando le classi già inventariate nella sua intestazione                        |
+| Voglio aggiungere…                           | Tocco…                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Una nuova azione (con scorciatoia e ricerca) | Un comando in `ui/commands.ts` + la chiave `cmd.*` in `i18n/it.ts` e `en.ts`                                       |
+| Una voce del menù contestuale                | `ui/menus/`, nel modulo del bersaglio (o, da plugin, `menu.contribute`)                                            |
+| Un controllo nella verifica                  | Una `ValidationRule` in `core/validate.ts` (o, da plugin, `validation.addRule`)                                    |
+| Un formato di esportazione                   | Un `Exporter` in `io/exporters.ts` (o, da plugin, `exporters.register`)                                            |
+| Un simbolo di terminale                      | `render/connectors.ts` (o, da plugin, `symbols.registerConnector`)                                                 |
+| Una modifica sul foglio                      | `ui/sheet-edit.ts` (quale editor aprire) + `ui/inline-edit.ts` (il campo)                                          |
+| Un campo nel modello dati                    | `core/types.ts` + il valore predefinito in `core/normalize.ts` (`normalizeDoc`), poi disegno e modifica sul foglio |
+| Una lingua                                   | Un dizionario nuovo in `src/i18n/` (o, da plugin, `i18n.add`)                                                      |
+| Uno stile                                    | Solo `src/styles/app.css`, riusando le classi già inventariate nella sua intestazione                              |

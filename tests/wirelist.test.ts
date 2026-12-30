@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { wireListHeadings } from "@/core/factories";
 import { validateDoc } from "@/core/validate";
 import { buildWireList, parseCsv, wireListCsv, wireListRows } from "@/core/wirelist";

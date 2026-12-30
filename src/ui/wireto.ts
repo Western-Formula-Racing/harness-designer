@@ -5,7 +5,8 @@
  * schematic would have, both ends included.
  */
 import type { AppContext } from "@/app/context";
-import { cloneDoc, cell, destLabel, findTable, ownerName, resolveDest, tableColumns } from "@/core/doc";
+import { cloneDoc, findTable } from "@/core/doc";
+import { cell, destLabel, ownerName, resolveDest, tableColumns } from "@/core/cavity";
 import { netsAt } from "@/core/nets";
 import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
 import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { findNode, findTable, normalizeDoc } from "@/core/doc";
+import { findNode, findTable } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { Store } from "@/core/store";
 import { t } from "@/i18n";
 import { TITLE_ROW } from "@/render/tables";
 import { setCellView } from "@/ui/cellview";
-import { contextMenuItems } from "@/ui/contextmenu";
+import { contextMenuItems } from "@/ui/menus/dispatch";
 import type { InlineEditOptions } from "@/ui/inline-edit";
 import { editOnSheet } from "@/ui/sheet-edit";
 

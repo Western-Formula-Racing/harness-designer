@@ -18,8 +18,8 @@ import {
   isBlankCell,
   setCell,
   tableColumns,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
 import { buildNetGraph } from "./netgraph";
 import { farRow } from "./nets";
 import { endpointConnector, routeWires } from "./routing";

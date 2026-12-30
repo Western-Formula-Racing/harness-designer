@@ -1,4 +1,4 @@
-import { cell, isAutoLinkEnabled, ownerName, tableColumns } from "./doc";
+import { cell, isAutoLinkEnabled, ownerName, tableColumns } from "./cavity";
 import { isGroundColor, wireColorKey } from "./colors";
 import { exemptColorKeys } from "./exempt";
 import { rowNet } from "./netgraph";

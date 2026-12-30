@@ -1,5 +1,5 @@
 import { catalogOf } from "./catalog";
-import { isBlankCell, isCavityTable, tableColumns } from "./doc";
+import { isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import type { HarnessDoc, Table } from "./types";
 
 /** Takes a column out of a table, heading and all. */

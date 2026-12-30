@@ -6,8 +6,15 @@
  * Put together, those three make groups of pins that are one point whatever
  * their net cells say, and that is what a net is checked and joined against.
  */
-import { cavityTables, cell, isAutoLinkEnabled, isBlankCell, isFreeRow, resolveDest } from "./doc";
-import type { CavityTable } from "./doc";
+import {
+  cavityTables,
+  cell,
+  isAutoLinkEnabled,
+  isBlankCell,
+  isFreeRow,
+  resolveDest,
+  type CavityTable,
+} from "./cavity";
 import { endpointConnector, namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
 import { wireKey } from "./wirekey";

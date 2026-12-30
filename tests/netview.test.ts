@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cavityTables, findNode, normalizeDoc } from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { cavityTables } from "@/core/cavity";
+import { normalizeDoc } from "@/core/normalize";
 import { wireListHeadings } from "@/core/factories";
 import { connectNet } from "@/core/netconnect";
 import { addNetColumn, adoptNets } from "@/core/nets";

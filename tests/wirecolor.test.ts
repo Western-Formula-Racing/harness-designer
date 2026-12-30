@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { buildSchematic } from "@/core/schematic";
 import { setWireColor } from "@/core/wirecolor";
 import type { HarnessDoc } from "@/core/types";

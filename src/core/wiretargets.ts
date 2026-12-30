@@ -3,17 +3,17 @@
  * those on the net of the wire first and then those its own connector is joined
  * to by branches, and the pins of one of them with what is already on each.
  */
+import { findTable } from "./doc";
 import {
   cavityTables,
   cell,
   destLabel,
-  findTable,
   isFreeRow,
   ownerName,
   resolveDest,
   tableColumns,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { parseEnd } from "./rewire";
 import { namedNodes } from "./routing";

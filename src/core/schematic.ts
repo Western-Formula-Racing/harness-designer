@@ -19,7 +19,8 @@
  * with the drawing.
  */
 
-import { cavityTables, cell, isOrphanTable, nodeForTable, DEST_RE } from "./doc";
+import { nodeForTable } from "./doc";
+import { cavityTables, cell, isOrphanTable, DEST_RE } from "./cavity";
 import { colorsOf } from "./colors";
 import { rowNet } from "./netgraph";
 import { findNet, isOverride } from "./nets";

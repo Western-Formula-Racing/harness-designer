@@ -8,7 +8,8 @@ import {
   insertTableRow,
   moveTableRow,
 } from "@/core/tableops";
-import { mateConnectors, normalizeDoc } from "@/core/doc";
+import { mateConnectors } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import { checkMateOf } from "@/core/mates";
 import { syncDerived } from "@/core/settle";
 import type { HarnessDoc, Table } from "@/core/types";

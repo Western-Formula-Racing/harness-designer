@@ -1,4 +1,4 @@
-import { tableColumns } from "./doc";
+import { tableColumns } from "./cavity";
 import type { HarnessDoc, Table, WireUnit } from "./types";
 
 /**

@@ -5,22 +5,24 @@ import { isCatalog, isDerivedColumn } from "@/core/catalog";
 import { writeCell } from "@/core/celledit";
 import type { CellWrite } from "@/core/celledit";
 import {
-  cell,
   findInline,
   findNode,
   findSegment,
   findTable,
+  nodeForTable,
+  segmentEnds,
+  titleProblem,
+} from "@/core/doc";
+import {
+  cell,
   isCavityTable,
   isFreeRow,
-  nodeForTable,
   ownerName,
   resolveDest,
-  segmentEnds,
   setCell,
   tableColumns,
-  titleProblem,
   isBlankCell,
-} from "@/core/doc";
+} from "@/core/cavity";
 import { lerpPoint } from "@/core/geometry";
 import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
 import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
@@ -30,7 +32,7 @@ import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { assignCable, openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
-import { openModule } from "./modules";
+import { openModule } from "./moduleWindow";
 import { assignNetTo, assignNewNet } from "./nets";
 import { cellView } from "./cellview";
 import { openColorPicker } from "./colorpicker";

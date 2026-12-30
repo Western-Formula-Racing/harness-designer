@@ -13,8 +13,8 @@ import {
   rowTowards,
   tableColumns,
   writeDest,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
 import type { HarnessDoc, Table, WireUnit } from "./types";
 
 /**

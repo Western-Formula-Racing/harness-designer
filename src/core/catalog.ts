@@ -1,5 +1,6 @@
 import { connectorType } from "./connectortypes";
-import { cell, ownerName, tableColumns, nodeForTable, tableForNode } from "./doc";
+import { nodeForTable, tableForNode } from "./doc";
+import { cell, ownerName, tableColumns } from "./cavity";
 import type { HarnessDoc, Table } from "./types";
 
 /**

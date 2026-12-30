@@ -20,8 +20,8 @@ import {
   resolveDest,
   rowTowards,
   setCell,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
 import { netKey, rowNet } from "./netgraph";
 import type { HarnessDoc, Net } from "./types";
 import { columnUnit, parseSize, sameSize, sizeAcross, sizeForCell, wireUnitOf } from "./wiresize";

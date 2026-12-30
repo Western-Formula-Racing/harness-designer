@@ -1,6 +1,7 @@
 import { dropEmptyTypeColumns, dropTerminations } from "./typecolumn";
 import { syncDerived } from "./settle";
-import { cloneDoc, emptyDoc, normalizeConnectors, normalizeDoc, normalizeMates } from "./doc";
+import { cloneDoc, emptyDoc } from "./doc";
+import { normalizeConnectors, normalizeDoc, normalizeMates } from "./normalize";
 import type { HarnessDoc, Selection, Viewport } from "./types";
 
 export type ToolName = "select" | "branch";

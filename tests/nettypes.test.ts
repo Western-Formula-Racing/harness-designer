@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { applyPinList, checkModules, hasText, newModule, addSocket, plugIn, wrongPins } from "@/core/modules";
 import { findNet, netType, netsWithoutType } from "@/core/nets";
 import { typeFromName } from "@/core/nettypes";

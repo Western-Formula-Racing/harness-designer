@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { autoLinkAll, autoLinkRow, rowHasDestination } from "@/core/autolink";
-import { findTable, normalizeDoc, resolveDest, tableColumns, writeDest } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { resolveDest, tableColumns, writeDest } from "@/core/cavity";
 import type { HarnessDoc, Table } from "@/core/types";
 
 /**

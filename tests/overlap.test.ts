@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RendererApi } from "@/app/context";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { freeSpot, overlaps, overlapsAny, separate } from "@/core/overlap";
 import type { Rect, Table } from "@/core/types";
 import { separateTables, widenTables } from "@/ui/separate";

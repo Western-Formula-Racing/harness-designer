@@ -18,7 +18,7 @@ import {
   unusedCableNames,
 } from "@/core/cables";
 import type { CableKind, CableNameProblem, CableState } from "@/core/cables";
-import { cavityTables, cell, tableColumns } from "@/core/doc";
+import { cavityTables, cell, tableColumns } from "@/core/cavity";
 import { formatLengthMm } from "@/core/length";
 import { routeWires } from "@/core/routing";
 import type { HarnessDoc, WireRow } from "@/core/types";

@@ -1,7 +1,8 @@
 import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "./autolink";
 import type { AutoLinkResult } from "./autolink";
 import { isCatalog, nameIsFree, renameEntry } from "./catalog";
-import { findTable, isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./doc";
+import { findTable } from "./doc";
+import { isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
 import { syncDerived } from "./settle";
 import type { HarnessDoc } from "./types";
 

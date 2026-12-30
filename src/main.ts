@@ -3,7 +3,8 @@ import "./styles/app.css";
 import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
 import { Store } from "./core/store";
-import { findTable, tableColumns } from "./core/doc";
+import { findTable } from "./core/doc";
+import { tableColumns } from "./core/cavity";
 import { findNet, rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
 import type { HarnessDoc, Issue, Point, Selection } from "./core/types";
@@ -24,7 +25,8 @@ import {
   showsTables,
 } from "./ui/viewmode";
 import { closeMenu, openMenu } from "./ui/menu";
-import { contextMenuItems, schematicMenuItems } from "./ui/contextmenu";
+import { contextMenuItems } from "./ui/menus/dispatch";
+import { schematicMenuItems } from "./ui/menus/schematic";
 import { createCommandRegistry, registerBuiltinCommands } from "./ui/commands";
 import { attachKeyboard } from "./ui/keyboard";
 import { renderTopbar } from "./ui/topbar";
@@ -49,7 +51,7 @@ import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
-import { openPlugCheck } from "@/ui/modules";
+import { openPlugCheck } from "@/ui/plugCheck";
 import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
 import { renderPluginGuide } from "./ui/pluginGuide";

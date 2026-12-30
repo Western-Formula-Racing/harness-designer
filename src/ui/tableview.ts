@@ -10,8 +10,15 @@ import type { AppContext } from "@/app/context";
 import { pinStates } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import { colorsOf } from "@/core/colors";
-import { cavityTables, cell, findTable, isCavityTable, isOrphanTable, tableColumns } from "@/core/doc";
-import type { TableColumns } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import {
+  cavityTables,
+  cell,
+  isCavityTable,
+  isOrphanTable,
+  tableColumns,
+  type TableColumns,
+} from "@/core/cavity";
 import { findNet, rowNet } from "@/core/nets";
 import type { Table } from "@/core/types";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
@@ -21,7 +28,7 @@ import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
 import { swatch } from "./colorpicker";
 import { assignConnectorType } from "./connectortype";
-import { tableViewItems } from "./contextmenu";
+import { tableViewItems } from "./menus/table";
 import { isDialogOpen } from "./dialogs";
 import { closeInlineEditor, isInlineEditing, repositionInlineEditor } from "./inline-edit";
 import { addConnector } from "./insert";

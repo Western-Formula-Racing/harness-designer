@@ -3,8 +3,15 @@
  * connector would use: `24V` to `ECU`. A splice on the way is not an answer to
  * that, so the wire is followed through it to the connectors on the other side.
  */
-import { cavityTables, cell, destLabel, isBlankCell, resolveDest, tableColumns } from "./doc";
-import type { TableColumns } from "./doc";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  isBlankCell,
+  resolveDest,
+  tableColumns,
+  type TableColumns,
+} from "./cavity";
 import { buildNetGraph, rowNet } from "./netgraph";
 import type { Beyond, HarnessDoc, Table } from "./types";
 import { columnUnit, parseSize, unitLabel, wireUnitOf } from "./wiresize";

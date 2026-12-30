@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findTable, normalizeDoc } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { changeDefaults, otherSizePins, otherSizeRows, resetNetSize, setNetSize } from "@/core/filldefaults";
 import { assignNet } from "@/core/nets";
 import { connectNet } from "@/core/netconnect";

@@ -7,7 +7,7 @@ import { unitLabel } from "@/core/wiresize";
 import { downloadBlob, fileNameOf, readDocFile } from "@/io/file";
 import { safeGet, safeSet } from "@/io/storage";
 import { openDialog } from "./dialogs";
-import { keepModules, keptModules } from "./modules";
+import { keepModules, keptModules } from "./moduleLibrary";
 import { editDefaults } from "./separate";
 
 const NAME_KEY = "harness.configName";

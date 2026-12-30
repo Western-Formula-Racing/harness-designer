@@ -13,7 +13,9 @@ import {
   unusedCableNames,
 } from "@/core/cables";
 import { copySelection, pasteClipping } from "@/core/clipboard";
-import { findNode, normalizeDoc, renameNode } from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { renameNode } from "@/core/graphedit";
 import { cableLines, routedWireList, wireListHeadings } from "@/core/factories";
 import { connectNet } from "@/core/netconnect";
 import { connectEnds, disconnectWire, moveWireEnd } from "@/core/rewire";

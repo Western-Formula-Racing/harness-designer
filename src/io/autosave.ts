@@ -6,7 +6,7 @@
  * next autosave writes it over the file. So the link is never written alone, and
  * where either of the two cannot be written no link is left.
  */
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import type { HarnessDoc } from "@/core/types";
 import { LINK_KEY, parseLink } from "./filelink";
 import type { FileLink } from "./filelink";

@@ -8,16 +8,8 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow } from "./autolink";
-import {
-  cavityTables,
-  cell,
-  findTable,
-  isBlankCell,
-  mateOf,
-  nodeForTable,
-  tableColumns,
-  tableForNode,
-} from "./doc";
+import { findTable, mateOf, nodeForTable, tableForNode } from "./doc";
+import { cavityTables, cell, isBlankCell, tableColumns } from "./cavity";
 import { rowNet } from "./netgraph";
 import { pointedLabels, renameCavities } from "./rewire";
 import type { HarnessDoc, Table } from "./types";

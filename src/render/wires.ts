@@ -19,15 +19,9 @@
  */
 
 import { colorsOf } from "@/core/colors";
-import {
-  declaredColor,
-  findNode,
-  findSegment,
-  nodeDegree,
-  nodeForTable,
-  segmentPath,
-  segmentsOf,
-} from "@/core/doc";
+import { findNode, findSegment, nodeDegree, nodeForTable, segmentsOf } from "@/core/doc";
+import { declaredColor } from "@/core/cavity";
+import { segmentPath } from "@/core/branchpath";
 import { endpointConnector, namedNodes, routeWires } from "@/core/routing";
 import type { RoutedWire } from "@/core/routing";
 import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";
@@ -71,6 +65,8 @@ const SPIRAL_LEAN = 3.5;
  * different radius from the cable it belongs to reads as a mistake.
  */
 export const BEND_R = 16;
+/** Thickness of the outer line of a branch, which its selection is drawn around. */
+export const W_OUTER = 9;
 /** A bend can tighten as a strand cuts the inside of a corner, but not to a point. */
 const MIN_BEND_R = 3.5;
 /**

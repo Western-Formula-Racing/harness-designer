@@ -1,21 +1,17 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
+import { findNode, findSegment } from "./doc";
 import {
   DEST_RE,
   cavityTables,
   cell,
-  connectNodes,
-  deleteEntity,
   destLabel,
-  findNode,
-  findSegment,
   isBlankCell,
-  nextSpliceName,
   resolveDest,
-  splitSegment,
   writeDest,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
+import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";

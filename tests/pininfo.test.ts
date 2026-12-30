@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isPictureOnly } from "@/core/connectorpins";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { pinInfo } from "@/core/pininfo";
 import type { HarnessDoc } from "@/core/types";
 import { cellAt, cellRect, tableSize } from "@/render/tables";

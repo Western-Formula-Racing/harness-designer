@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { copySelection, countOf, isEmptyClipping, pasteClipping } from "@/core/clipboard";
-import { cavityTables, findNode, findSegment, findTable, mateConnectors, normalizeDoc } from "@/core/doc";
+import { findNode, findSegment, findTable } from "@/core/doc";
+import { cavityTables } from "@/core/cavity";
+import { mateConnectors } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import type { HarnessDoc, Selection } from "@/core/types";
 
 const CAV_HEAD = ["Cavità", "Verso", "Colore", "Sezione"];

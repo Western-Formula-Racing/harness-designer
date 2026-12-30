@@ -1,4 +1,4 @@
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { adoptNets } from "@/core/nets";
 import type { HarnessDoc } from "@/core/types";
 

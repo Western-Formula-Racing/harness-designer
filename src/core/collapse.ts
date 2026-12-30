@@ -6,7 +6,8 @@
  * list and the check go on reading it. What is kept is where it belongs from its
  * connector, so that it opens beside it wherever the connector has gone since.
  */
-import { isCavityTable, nodeForTable } from "./doc";
+import { nodeForTable } from "./doc";
+import { isCavityTable } from "./cavity";
 import type { HarnessDoc, Point, Table } from "./types";
 
 /** Where a table belongs that was folded with no connector to measure from, should it be given one. */
