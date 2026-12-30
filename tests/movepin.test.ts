@@ -39,13 +39,30 @@ describe("moving what is on a pin", () => {
     expect(goes(doc, "ECU")).toEqual(["Brakes.1", "Brakes.3", "Brakes.2"]);
   });
 
-  it("goes back up to where it was, and can take an empty pin", () => {
+  it("moves nothing else when the pin is free, and goes back to where it was", () => {
     const doc = brakes();
     const before = JSON.stringify(doc);
     movePin(doc, doc.tables[0]!.id, "1", "4");
-    expect(nets(doc, "Brakes")).toEqual(["BPS_F", "BPS_GND", "", "BPS_5V"]);
+    expect(nets(doc, "Brakes")).toEqual(["", "BPS_F", "BPS_GND", "BPS_5V"]);
+    expect(goes(doc, "ECU")).toEqual(["Brakes.2", "Brakes.4", "Brakes.3"]);
     movePin(doc, doc.tables[0]!.id, "4", "1");
     expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("makes room on a taken pin only as far as the first free one", () => {
+    const row = (cav: string, net = "") => ({ cav, net });
+    const doc = star({ A: [row("1", "P"), row("2", "Q"), row("3"), row("4", "R"), row("5", "S")] });
+    movePin(doc, "tA", "1", "5");
+    expect(nets(doc, "A")).toEqual(["", "Q", "R", "S", "P"]);
+    movePin(doc, "tA", "5", "2");
+    expect(nets(doc, "A")).toEqual(["", "P", "Q", "R", "S"]);
+  });
+
+  it("does not take a pin for free when a wire is written to go there", () => {
+    const doc = star({ A: [{ cav: "1", net: "P" }, { cav: "2" }], B: [{ cav: "1", to: "A", pin: "2" }] });
+    movePin(doc, "tA", "1", "2");
+    expect(nets(doc, "A")[1]).toBe("P");
+    expect(goes(doc, "B")).toEqual(["A.1"]);
   });
 
   it("keeps two wires of one pin together", () => {

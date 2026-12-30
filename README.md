@@ -98,7 +98,7 @@ right-click menu.
 Drag a row of a pin table onto another row, or a pin of the picture onto another pin. It works on the sheet, in the
 schematic and in the table view.
 
-- The wire goes on that pin, and the ones between move up or down by one. Net, colour, size, **To**, **PIN**, notes and
+- On an empty pin nothing else moves. On a pin in use, the wires make room by one, up to the first empty pin. Net, colour, size, **To**, **PIN**, notes and
   anything else in the row go with it, and the connectors at the other end are told the new pin.
 - On a mated connector the other half moves the same way, since pin 3 of one is pin 3 of the other.
 - `Esc` lets go without moving anything, and `Ctrl+Z` puts it back.
