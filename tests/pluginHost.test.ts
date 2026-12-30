@@ -440,7 +440,7 @@ describe.each(["web", "standalone"])("bundled plugins, %s build", (build) => {
     expect([...env.commands.keys()]).toEqual(["metraggi.report"]);
     expect(env.validate.allRules().map((r) => r.id)).toContain("metraggi.missing-length");
     expect(env.symbols.connectorSymbol("round")).toBeDefined();
-    expect(env.colors.knownColorNames()).toContain("sw");
+    expect(env.colors.colorOf("sw")).not.toBeNull();
   });
 
   it("writes the length table and reports branches without a length", async () => {
