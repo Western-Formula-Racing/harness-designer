@@ -32,7 +32,7 @@ import { NET_DIM, palette, wireHalo } from "./palette";
 import { centered, ViewportLayout } from "./viewport";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { overrideMark } from "./tables";
-import { filletedPath } from "./wires";
+import { BAND_PERIOD, bandMarks, filletedPath, UNKNOWN_WIRE } from "./wires";
 
 /** Wide schematics need a lower minimum zoom to fit in split view. */
 const ZOOM = { min: 0.08, max: 3, fit: 1.4 };
@@ -57,8 +57,6 @@ const CABLE_ABOVE = 18;
 const CABLE_BELOW = 20;
 /** Radius of the handle on the end of a wire: small, because it sits on the edge of a box that is also dragged. */
 const END_GRAB = 5;
-/** Colour of a wire whose cell names nothing that can be recognized. */
-const UNKNOWN_WIRE = "#9aa3ad";
 /** Size of the colour swatch at the end of a cavity row. */
 const SWATCH_W = 20;
 const SWATCH_H = 9;
@@ -74,6 +72,19 @@ const JOINT_GAP = 5;
  * the whole of what says they are joined.
  */
 const SPLICE_INSET = 32;
+
+/**
+ * The dashed strokes laid over a banded wire, one for each colour after the
+ * first. Square ends, because a round cap would run a mark over its neighbours.
+ */
+export function tracerStrokes(bands: readonly string[]) {
+  return bandMarks(bands).map(({ color, start, length }) => ({
+    stroke: color,
+    "stroke-linecap": "butt",
+    "stroke-dasharray": `${length} ${BAND_PERIOD - length}`,
+    "stroke-dashoffset": BAND_PERIOD - start,
+  }));
+}
 
 export interface SchematicOptions {
   store: Store;
@@ -416,26 +427,7 @@ export class SchematicRenderer {
       // a cavity with no wire shows where one could be started when the pointer
       // is over its box; the two sides, because the wire may leave by either
       if (wired.has(`${box.id}:${index}`)) return;
-      for (const x of [0, box.w]) {
-        el(
-          "circle",
-          {
-            class: "sch-port",
-            cx: x,
-            cy: y,
-            r: 4.5,
-            fill: palette().tableBg,
-            stroke: palette().selection,
-            "stroke-width": 1.6,
-            "data-sch": "port",
-            "data-id": box.id,
-            "data-pin": index,
-            "data-x": x,
-            style: "cursor:crosshair",
-          },
-          g,
-        );
-      }
+      this.drawPorts(box, index, y, g);
     });
 
     this.drawSplice(
@@ -446,29 +438,7 @@ export class SchematicRenderer {
     // a box with no cavities is one electrical point, and a wire can start from
     // it on either side; the handles of the wires already on it are drawn after
     // these, so they win where the two meet
-    if (!box.pins.length) {
-      const y = portOffset(box, -1);
-      for (const x of [0, box.w]) {
-        el(
-          "circle",
-          {
-            class: "sch-port",
-            cx: x,
-            cy: y,
-            r: 4.5,
-            fill: palette().tableBg,
-            stroke: palette().selection,
-            "stroke-width": 1.6,
-            "data-sch": "port",
-            "data-id": box.id,
-            "data-pin": -1,
-            "data-x": x,
-            style: "cursor:crosshair",
-          },
-          g,
-        );
-      }
-    }
+    if (!box.pins.length) this.drawPorts(box, -1, portOffset(box, -1), g);
     for (const end of ends) {
       const cx = end.at.x - box.x;
       const cy = end.at.y - box.y;
@@ -487,6 +457,30 @@ export class SchematicRenderer {
           style: "cursor:grab",
         },
         g,
+      );
+    }
+  }
+
+  /** The handles a new wire is started from, one on each side of the box. */
+  private drawPorts(box: SchemBox, pin: number, y: number, parent: SVGGElement): void {
+    for (const x of [0, box.w]) {
+      el(
+        "circle",
+        {
+          class: "sch-port",
+          cx: x,
+          cy: y,
+          r: 4.5,
+          fill: palette().tableBg,
+          stroke: palette().selection,
+          "stroke-width": 1.6,
+          "data-sch": "port",
+          "data-id": box.id,
+          "data-pin": pin,
+          "data-x": x,
+          style: "cursor:crosshair",
+        },
+        parent,
       );
     }
   }
@@ -696,15 +690,14 @@ export class SchematicRenderer {
       },
       parent,
     );
-    // a banded wire carries its tracer along it, the same reading as on the sheet
-    if (bands.length > 1) {
+    // a banded wire carries its tracers along it, the same reading as on the sheet
+    for (const tracer of tracerStrokes(bands)) {
       el(
         "path",
         {
           ...shape,
-          stroke: bands[1]!,
+          ...tracer,
           "stroke-width": WIRE_W,
-          "stroke-dasharray": "4 7",
           opacity: dimmed ? 0.18 : 1,
           "pointer-events": "none",
         },
