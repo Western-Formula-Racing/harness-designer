@@ -233,7 +233,7 @@ describe("lengths kept in the notes", () => {
       { A: "", B: "" },
     );
     doc.nodes.push({ id: "s", x: 5, y: 5, kind: "connector", name: "S1", style: "splice", refs: "" });
-    const notes = { A: ["450", "1200 (ORG 1400)", "970", "203"], B: ["450", "2 wires"] };
+    const notes = { A: ["450", "1200 (ORG 1400)", "970", "203"], B: ["450, pin to check", "2 wires"] };
     for (const [name, texts] of Object.entries(notes)) {
       const table = doc.tables.find((x) => x.title === name)!;
       table.head!.push("Notes");
@@ -253,6 +253,7 @@ describe("lengths kept in the notes", () => {
       ["", "970"],
       ["", "203"],
     ]);
+    expect([len(doc, "B"), at(doc, "B", 0, "Notes")]).toEqual(["450", "pin to check"]);
     expect([len(doc, "B", 1), at(doc, "B", 1, "Notes")]).toEqual(["", "2 wires"]);
     expect(countNoteLengths(doc)).toBe(0);
     expect(takeNoteLengths(doc)).toBe(0);

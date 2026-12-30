@@ -193,8 +193,8 @@ const NOTES_HEAD = /^notes?$/i;
 export const notesColumn = (table: Table): number =>
   (table.head ?? []).findIndex((heading) => NOTES_HEAD.test(heading.trim()));
 
-/** A note that is a length, with or without a remark after it: `450`, `450 mm`, `1200 (ORG 1400)`. */
-const NOTE_RE = /^(\d+(?:[.,]\d+)?)(?: ?mm)?(?:\s*([(,;].*))?$/i;
+/** A note that is a length, with or without a remark after it: `450`, `450 mm`, `1200 (ORG 1400)`, `782, pin TBC`. */
+const NOTE_RE = /^(\d+(?:[.,]\d+)?)(?: ?mm)?(?:\s*[,;]\s*(.*)|\s*(\(.*))?$/i;
 
 interface NoteLength {
   table: Table;
@@ -219,7 +219,7 @@ function noteLengths(doc: HarnessDoc): NoteLength[] {
       const m = NOTE_RE.exec(cell(row, notes));
       const to = destLabel(row, cols);
       if (!m || !to || splices.has(endpointConnector(to)) || !isBlankCell(cell(row, cols.length))) continue;
-      out.push({ table, row, notes, length: m[1]!, rest: m[2] ?? "" });
+      out.push({ table, row, notes, length: m[1]!, rest: m[2] ?? m[3] ?? "" });
     }
   }
   return out;

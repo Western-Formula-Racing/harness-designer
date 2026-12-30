@@ -897,7 +897,7 @@ export const it = {
   "lengths.intro":
     "Una riga per i fili fra due punti. Scrivi la lunghezza una volta e premi Invio: va ai due capi di ogni filo della riga, e la riga dopo è pronta. Un numero da solo è in mm; vanno bene anche 1,2 m e 55 cm. Una lunghezza fra parentesi è calcolata dai rami. Apri una riga se i suoi fili sono diversi.",
   "lengths.status": "{n} fili su {all} hanno una lunghezza, {total} in tutto",
-  "lengths.inNotes": "{n} lunghezze sono ancora scritte nelle Note.",
+  "lengths.inNotes": "Lunghezze ancora scritte nelle Note: {n}.",
   "lengths.moveNotes": "Spostale in Lunghezza",
   "lengths.search": "Cerca un connettore, un pin o una rete",
   "lengths.onlyMissing": "Solo mancanti",
@@ -910,7 +910,7 @@ export const it = {
   "lengths.noWires": "Ancora nessun filo nelle tabelle.",
   "toast.lengthUnread": "“{text}” non è una lunghezza",
   "toast.lengthNone": "Quel filo non è più nelle tabelle",
-  "toast.lengthNotes": "{n} lunghezze spostate dalle Note a Lunghezza",
+  "toast.lengthNotes": "Lunghezze spostate dalle Note a Lunghezza: {n}",
   "topbar.cables": "Cavi",
   "topbar.cables.tip": "Doppini intrecciati, cavi schermati e altri fili tagliati in un pezzo solo",
   "cmd.cables": "Cavi…",

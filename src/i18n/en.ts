@@ -888,7 +888,7 @@ export const en = {
   "lengths.intro":
     "One line for the wires between two places. Type the length once and press Enter: it is written at both ends of every wire of the line, and the next line is ready. A bare number is in mm; 1.2 m and 55 cm work too. A length in brackets is worked out from the branches. Open a line when its wires differ.",
   "lengths.status": "{n} of {all} wires have a length, {total} in all",
-  "lengths.inNotes": "{n} lengths are still written under Notes.",
+  "lengths.inNotes": "Lengths still written under Notes: {n}.",
   "lengths.moveNotes": "Move them to Length",
   "lengths.search": "Find a connector, pin or net",
   "lengths.onlyMissing": "Only missing",
@@ -901,7 +901,7 @@ export const en = {
   "lengths.noWires": "No wires in the tables yet.",
   "toast.lengthUnread": "“{text}” is not a length",
   "toast.lengthNone": "That wire is no longer in the tables",
-  "toast.lengthNotes": "{n} lengths moved from Notes to Length",
+  "toast.lengthNotes": "Lengths moved from Notes to Length: {n}",
   "topbar.cables": "Cables",
   "topbar.cables.tip": "Twisted pairs, shielded cables and other wires cut as one piece",
   "cmd.cables": "Cables…",
