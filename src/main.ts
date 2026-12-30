@@ -3,7 +3,7 @@ import "./styles/app.css";
 import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
 import { Store } from "./core/store";
-import { findTable, normalizeDoc, tableColumns } from "./core/doc";
+import { findTable, tableColumns } from "./core/doc";
 import { findNet, rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
 import type { HarnessDoc, Issue, Point, Selection } from "./core/types";
@@ -34,8 +34,8 @@ import { renderReport } from "./ui/report";
 import { renderPluginsPanel } from "./ui/pluginsPanel";
 import { createPluginHost } from "./plugins/host";
 import { builtinExporters } from "./io/exporters";
-import { LINK_KEY, parseLink } from "./io/filelink";
-import { DOC_KEY, adoptAutosaveFrom, safeGet, safeRemove, safeSet } from "./io/storage";
+import { UNREADABLE_KEY, createAutosave } from "./io/autosave";
+import { adoptAutosaveFrom, safeGet, safeRemove, safeSet } from "./io/storage";
 import { announceDocSaved, watchOtherTabs } from "./io/tabs";
 import { isConfig } from "./core/config";
 import { readDocFile } from "./io/file";
@@ -117,7 +117,7 @@ const file = createFileSession({
   dialogs,
   t,
   openWithoutLink: () => fileInput.click(),
-  linkChanged: () => keepLink(),
+  linkChanged: () => autosave.save(),
   pickSave: async (names) => {
     const choice = await pickFrom(app, {
       title: t("saves.open"),
@@ -130,17 +130,6 @@ const file = createFileSession({
     return choice?.type === "new" ? "elsewhere" : null;
   },
 });
-
-/** which file the drawing left in this browser belonged to, read before anything is saved over it */
-const lastLink = parseLink(safeGet(LINK_KEY));
-
-/** Keeps the link beside the drawing: see filelink.ts for why the two go together. */
-function keepLink(): void {
-  const link = file.link();
-  if (link === undefined) return;
-  if (link) safeSet(LINK_KEY, JSON.stringify(link));
-  else safeRemove(LINK_KEY);
-}
 
 const app: AppContext = {
   store,
@@ -281,23 +270,32 @@ app.plugins = createPluginHost({
 /* ---------------- autosave ---------------- */
 
 let storageWarned = false;
-let saveTimer: number | undefined;
 
-store.setPersister((doc) => {
+const autosave = createAutosave({
+  storage: { get: safeGet, set: safeSet, remove: safeRemove },
+  doc: () => store.doc,
+  link: () => file.link(),
+  // the other tabs share the same storage, so they have to be told the
+  // latest autosave is no longer theirs
+  onSaved: announceDocSaved,
+  onFailed: (result) => {
+    if (storageWarned) return;
+    storageWarned = true;
+    toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
+  },
+});
+
+store.setPersister(() => {
   // the file on disk, when one is linked, is where the work really lives; the
   // browser's own copy below stays as the safety net for a drawing with no file
   file.queueAutosave();
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    const result = safeSet(DOC_KEY, JSON.stringify(doc));
-    keepLink();
-    // the other tabs share the same storage, so they have to be told the
-    // latest autosave is no longer theirs
-    if (result === "ok") announceDocSaved();
-    if (result === "ok" || storageWarned) return;
-    storageWarned = true;
-    toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
-  }, 250);
+  autosave.queue();
+});
+
+// a page that is closed or put away may never get to the end of the delay
+window.addEventListener("pagehide", () => autosave.flush());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") autosave.flush();
 });
 
 /* ---------------- event wiring ---------------- */
@@ -594,23 +592,15 @@ watchOtherTabs(() => toast.show(t("toast.otherTab")));
 
 /* ---------------- startup ---------------- */
 
-function initialDoc(): unknown {
-  // a drawing left open under a key another build used is carried over rather
-  // than silently abandoned
-  adoptAutosaveFrom(["harness.doc.v2", "harnessDoc"]);
-  const saved = safeGet(DOC_KEY);
-  if (saved) {
-    try {
-      return normalizeDoc(JSON.parse(saved));
-    } catch {
-      // unreadable autosave: start from the sample rather than stall
-    }
-  }
-  return sampleDoc(t);
-}
-
-store.load(initialDoc(), { reason: "init" });
-void file.restore(lastLink);
+// a drawing left open under a key another build used is carried over rather
+// than silently abandoned
+adoptAutosaveFrom(["harness.doc.v2", "harnessDoc"]);
+const restored = autosave.restore();
+// the sample is nobody's work: like the Sample command, it starts clean
+if (!restored.doc) file.detach();
+store.load(restored.doc ?? sampleDoc(t), { reason: "init" });
+if (restored.unreadable) toast.error(t("toast.autosaveUnreadable", { key: UNREADABLE_KEY }));
+void file.restore(restored.link);
 app.refreshUi();
 requestAnimationFrame(fitViewsIfNeeded);
 

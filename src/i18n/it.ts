@@ -413,6 +413,7 @@ export const it = {
   "dialog.confirm": "Conferma",
   "dialog.new.title": "Nuovo documento",
   "dialog.new.body": "Creare un nuovo documento vuoto? Le modifiche non salvate su file andranno perse.",
+  "dialog.open.body": "Aprire un altro schema? Le modifiche non salvate su file andranno perse.",
   "dialog.sample.title": "Carica esempio",
   "dialog.sample.body": "Caricare lo schema di esempio? Sostituirà il documento corrente.",
   "dialog.invalidFile": "File non valido: {error}",
@@ -505,6 +506,8 @@ export const it = {
   "toast.renamedRefs": "Aggiornati {n} riferimenti nelle tabelle",
   "toast.storageFull": "Salvataggio automatico non riuscito: spazio del browser esaurito. Salva su file.",
   "toast.storageOff": "Salvataggio automatico non disponibile in questo browser. Salva su file.",
+  "toast.autosaveUnreadable":
+    "Lo schema lasciato in questo browser non è leggibile. Una copia è stata conservata nella memoria del browser come «{key}».",
   "toast.otherTab": "Questo schema è aperto anche in un'altra scheda: l'ultimo salvataggio automatico vince.",
 
   "find.title": "Trova e sostituisci",

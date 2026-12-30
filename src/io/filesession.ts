@@ -11,6 +11,7 @@
  *   the next autosave would replace the file with something unrelated;
  * - undoing past a Reload, however it is done, does not write the drawing it
  *   replaced back over the file;
+ * - a drawing that is in no file is not replaced by Open without a question;
  * - writes go one at a time, in order, and a failed Save says so.
  */
 import { isConfig } from "@/core/config";
@@ -19,7 +20,7 @@ import type { Store } from "@/core/store";
 import type { Translate } from "@/i18n";
 import { DiskFile, DiskFileError } from "./diskfile";
 import type { FileHandleLike } from "./diskfile";
-import { followLink, keepHandle } from "./filelink";
+import { fingerprint, followLink, keepHandle } from "./filelink";
 import type { FileLink } from "./filelink";
 import { listSaves, saveHandle, saveNameFrom } from "./saves";
 import { documentFileName, saveDocToFile, serializeDoc } from "./file";
@@ -65,6 +66,14 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   let pausedTold = false;
   /** the drawing is being replaced by what the file holds: the autosave that raises has nothing to write */
   let loading = false;
+  /** the drawing as it last was in a file, or as it began: anything else on screen is work Open would lose */
+  let safeText = serializeDoc(store.doc);
+  /** the drawing was let go of for another, which is about to be loaded and is not work yet */
+  let replacing = false;
+  store.on("load", () => {
+    if (replacing) safeText = serializeDoc(store.doc);
+    replacing = false;
+  });
 
   /** the saves folder can be written to, in a browser that cannot write to a file of its own */
   let saves = false;
@@ -95,6 +104,14 @@ export function createFileSession(options: FileSessionOptions): FileSession {
 
   const base = (): string => disk.name ?? "";
 
+  /** Writes the drawing, and remembers it as safe unless the file has gone another way since. */
+  const writeDoc = async (force = false): ReturnType<DiskFile["write"]> => {
+    const text = serializeDoc(store.doc);
+    const result = await disk.write(text, force);
+    if (result === "written" && !disk.isStale) safeText = text;
+    return result;
+  };
+
   const flush = (): Promise<void> => {
     window.clearTimeout(timer);
     timer = undefined;
@@ -105,7 +122,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         return;
       }
       try {
-        const result = await disk.write(serializeDoc(store.doc));
+        const result = await writeDoc();
         failedOnce = false;
         if (result === "stale") tellPaused();
         // what the file holds now is what it is to be recognized by
@@ -160,6 +177,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     const after = serializeDoc(store.doc);
     // the drawing now is the file: the autosave that load queued has nothing to write
     disk.markLoaded(after);
+    safeText = after;
     if (reason === "reload") guard.arm(before, after, store.historyPosition);
     else guard.clear();
   };
@@ -188,6 +206,23 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     if (document.visibilityState === "hidden" && timer !== undefined) void flush();
   });
 
+  /** Whether the drawing on screen may be replaced: asked only when it is in no file as it stands. */
+  const mayReplace = async (): Promise<boolean> => {
+    const atRisk = (): boolean => serializeDoc(store.doc) !== safeText;
+    if (!atRisk()) return true;
+    // the autosave that is due, or under way, may be all that is missing
+    if (timer !== undefined) await flush();
+    else await queue(() => Promise.resolve());
+    if (!atRisk()) return true;
+    return dialogs.confirm({
+      title: t("topbar.open"),
+      body: t("dialog.open.body"),
+      confirmLabel: t("dialog.confirm"),
+      cancelLabel: t("dialog.cancel"),
+      danger: true,
+    });
+  };
+
   /** Save for the first time, or under another name, in the saves folder. */
   const saveToFolder = async (): Promise<void> => {
     const typed = await dialogs.prompt({
@@ -211,7 +246,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     }
     await queue(async () => {
       disk.use(saveHandle(taken ?? name));
-      await disk.write(serializeDoc(store.doc), true);
+      await writeDoc(true);
     });
     guard.clear();
     await keepPlace("saves");
@@ -246,7 +281,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     link(): FileLink | null | undefined {
       if (restoring) return undefined;
       const linked = disk.linked;
-      return linked && place && placeOf === linked.handle ? { ...place, seen: linked.seen } : null;
+      if (!linked || !place || placeOf !== linked.handle) return null;
+      // a file on hold may well have been read, but the drawing is not what it says: the
+      // next page has to find it changed too, and no file has an empty fingerprint
+      return { ...place, seen: disk.isStale ? "" : linked.seen };
     },
 
     async restore(link: FileLink | null): Promise<void> {
@@ -259,7 +297,9 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         if (disk.attached) return;
         place = { kind: link.kind, key: link.key };
         placeOf = handle;
+        const text = serializeDoc(store.doc);
         await disk.restore(handle, link.seen);
+        if (!disk.isStale && fingerprint(text) === link.seen) safeText = text;
       } catch {
         /* the drawing is on screen all the same, with no file */
       } finally {
@@ -291,6 +331,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
 
     async open(): Promise<void> {
       await looking;
+      if (!(await mayReplace())) return;
       let text: string | null;
       let kind: FileLink["kind"] = "handle";
       try {
@@ -300,8 +341,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
           const picked = names.length ? await options.pickSave?.(names) : "elsewhere";
           if (!picked) return;
           if (picked === "elsewhere") {
-            // the plain file input cannot give back a file to write to
-            session.detach();
+            // it lets go of the file only once another has been chosen
             options.openWithoutLink();
             return;
           }
@@ -342,7 +382,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
             if (!ok) return;
           }
           // what is on screen when the turn comes, not what was when Save was pressed
-          await queue(() => disk.write(serializeDoc(store.doc), true));
+          await queue(() => writeDoc(true));
           guard.clear();
           options.linkChanged?.();
           toast.show(t("toast.saved"));
@@ -366,13 +406,17 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         }
         if (!DiskFile.supported()) {
           saveDocToFile(store.doc);
+          safeText = serializeDoc(store.doc);
           toast.show(t("toast.saved"));
           return;
         }
-        const ok = await queue(() =>
-          disk.pickToSave(documentFileName(store.doc, "json"), serializeDoc(store.doc)),
-        );
+        let text = "";
+        const ok = await queue(() => {
+          text = serializeDoc(store.doc);
+          return disk.pickToSave(documentFileName(store.doc, "json"), text);
+        });
         if (ok) {
+          safeText = text;
           guard.clear();
           await keepPlace("handle");
           toast.show(t("toast.savedFile", { name: base() }));
@@ -402,6 +446,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       timer = undefined;
       guard.clear();
       proposed = "";
+      replacing = true;
       place = placeOf = null;
       disk.detach();
     },
