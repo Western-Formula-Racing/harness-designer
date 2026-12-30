@@ -42,7 +42,7 @@ import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, exportXlsxFile, printDrawing } from "@/io/exporters";
 import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalog";
 import { anyTable, setAllCollapsed } from "@/ui/collapse";
-import { insertTable, viewCenter } from "@/ui/insert";
+import { insertTable, viewCenter, addConnector } from "@/ui/insert";
 import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
@@ -52,7 +52,8 @@ import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
 import { openCommandPalette } from "@/ui/palette";
 import { separateOverlaps } from "@/ui/separate";
-import { cycleViewMode, setViewMode, showsBoard, showsSchematic } from "@/ui/viewmode";
+import { tableView } from "@/ui/tableview";
+import { cycleViewMode, setViewMode, showsBoard, showsSchematic, showsTables } from "@/ui/viewmode";
 
 /* ============================ shortcuts ============================ */
 
@@ -542,6 +543,7 @@ export function registerBuiltinCommands(app: AppContext): void {
       run: (a) => {
         if (showsBoard()) a.renderer.fitView();
         if (showsSchematic()) a.schematic.fitView();
+        if (showsTables()) tableView()?.zoomReset();
       },
     },
     {
@@ -551,6 +553,7 @@ export function registerBuiltinCommands(app: AppContext): void {
       run: (a) => {
         if (showsBoard()) a.renderer.zoomBy(1.2);
         if (showsSchematic()) a.schematic.zoomBy(1.2);
+        if (showsTables()) tableView()?.zoomBy(1.1);
       },
     },
     {
@@ -560,6 +563,7 @@ export function registerBuiltinCommands(app: AppContext): void {
       run: (a) => {
         if (showsBoard()) a.renderer.zoomBy(1 / 1.2);
         if (showsSchematic()) a.schematic.zoomBy(1 / 1.2);
+        if (showsTables()) tableView()?.zoomBy(1 / 1.1);
       },
     },
     {
@@ -576,6 +580,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "view.split",
       titleKey: "cmd.viewSplit",
       run: () => setViewMode("split"),
+    },
+    {
+      id: "view.tables",
+      titleKey: "cmd.viewTables",
+      run: () => setViewMode("tables"),
     },
     {
       id: "view.cycle",
@@ -685,7 +694,11 @@ export function registerBuiltinCommands(app: AppContext): void {
     {
       id: "insert.cavity",
       titleKey: "cmd.insertCavity",
-      run: (a) => insertTable(a, cavityTable(a.t, 0, 0, undefined, a.doc.wireUnit)),
+      run: (a) => {
+        // among the tables a pin-out is a connector, and the new one is gone to
+        if (showsTables()) tableView()?.goTo(addConnector(a), 0, 0);
+        else insertTable(a, cavityTable(a.t, 0, 0, undefined, a.doc.wireUnit));
+      },
     },
     {
       id: "insert.module",

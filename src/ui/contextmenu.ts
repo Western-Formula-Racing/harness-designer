@@ -66,7 +66,7 @@ import { assignConnectorType, connectorTypeItems } from "./connectortype";
 import { menuContributors, openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 import { parseCsv } from "@/core/wirelist";
-import { TITLE_ROW } from "@/render/tables";
+import { TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import { placeTable, tellPlacedFar } from "./insert";
 import { openModule, rotateModule } from "./modules";
 import { netMenuItems } from "./nets";
@@ -839,7 +839,18 @@ function catalogItems(app: AppContext, id: string, row?: number, col?: number): 
   return items;
 }
 
-function tableItems(app: AppContext, id: string, row?: number, col?: number): MenuItem[] {
+/**
+ * The same menu in the table view. What is about the sheet (folding, showing the
+ * picture alone, picking the connector there) is left out, and it is the
+ * connector that is deleted: a table alone would leave it on the sheet unseen.
+ */
+export function tableViewItems(app: AppContext, id: string, hit: { row: number; col: number }): MenuItem[] {
+  return hit.row === TYPE_ROW
+    ? tableItems(app, id, undefined, undefined, true)
+    : tableItems(app, id, hit.row, hit.col, true);
+}
+
+function tableItems(app: AppContext, id: string, row?: number, col?: number, alone = false): MenuItem[] {
   const t = app.t;
   const table = findTable(app.doc, id);
   const items: MenuItem[] = [];
@@ -858,7 +869,7 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
     }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving
-    if (row !== undefined && !isPictureOnly(table)) {
+    if (row !== undefined && (alone || !isPictureOnly(table))) {
       if (col !== undefined) {
         items.push({
           label: t("menu.editCell"),
@@ -893,7 +904,10 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
       items.push({ separator: true });
     }
 
-    if (isCavityTable(table)) items.push(collapseItem(app, table), ...connectorTypeItems(app, table));
+    if (isCavityTable(table)) {
+      if (alone) items.push(...connectorTypeItems(app, table).slice(0, 1));
+      else items.push(collapseItem(app, table), ...connectorTypeItems(app, table));
+    }
     // what a connector is made of is picked from the catalogues, not typed
     if (isCavityTable(table)) {
       items.push({
@@ -907,14 +921,14 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
       items.push({ separator: true });
     }
 
-    if (!isPictureOnly(table)) items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
+    if (alone || !isPictureOnly(table)) items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
     items.push({
       label: t("menu.renameTitle"),
       run: () => editOnSheet(app, { selection: { type: "table", id }, row: TITLE_ROW, col: 0 }),
     });
     items.push({ label: t("props.table.importCsv"), run: () => void importCsvFlow(app, id) });
     const linked = nodeForTable(app.doc, table);
-    if (linked) {
+    if (linked && !alone) {
       items.push({
         label: t("menu.selectLinkedNode"),
         run: () => app.store.select({ type: "node", id: linked.id }),
@@ -936,7 +950,16 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number): Me
     items.push({ separator: true });
   }
 
-  items.push({ label: t("menu.deleteTable"), danger: true, run: () => void deleteTableFlow(app, id) });
+  const node = alone && table ? nodeForTable(app.doc, table) : undefined;
+  items.push(
+    node
+      ? {
+          label: t("menu.deleteConnector"),
+          danger: true,
+          run: () => void deleteConnectorFlow(app, node.name, node.id, false, true),
+        }
+      : { label: t("menu.deleteTable"), danger: true, run: () => void deleteTableFlow(app, id) },
+  );
   return items;
 }
 

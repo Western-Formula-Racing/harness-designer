@@ -218,6 +218,18 @@ export function settleNewTable(
   return place.result;
 }
 
+/** The same for a connector nobody has put anywhere yet. */
+export function settleNewNode(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  snap: boolean,
+  nodeId: string,
+): SettleResult {
+  const place = placeOnSheet(doc, renderer, snap, "node", nodeId, true);
+  if ("spot" in place) moveSheetObject(doc, place.item, place.spot);
+  return place.result;
+}
+
 /** The same for a module that has just been put on the sheet. */
 export function settleNewModule(
   doc: HarnessDoc,

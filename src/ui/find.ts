@@ -13,7 +13,9 @@ import type { Selection } from "@/core/types";
 import type { FoundMarks } from "@/render/tables";
 import { icon } from "./icons";
 import { closePanel, isPanelOpen, openPanel } from "./panel";
-import { setViewMode, showsBoard } from "./viewmode";
+import { HEAD_ROW, TITLE_ROW, TYPE_ROW } from "@/render/tables";
+import { inTableView, tableView } from "./tableview";
+import { setViewMode, showsBoard, showsTables } from "./viewmode";
 
 const PANEL_ID = "find";
 
@@ -73,6 +75,7 @@ function search(app: AppContext): void {
   const marks = state.query ? marksFor(state.hits, state.hits[state.index]) : null;
   app.renderer.found = marks;
   app.renderer.requestRedraw();
+  tableView()?.requestRedraw();
 }
 
 /** Brings the current match into view and selects what it belongs to. */
@@ -81,6 +84,12 @@ function reveal(app: AppContext): void {
   if (!hit) return;
   const selection = selectionFor(app, hit);
   if (!selection) return;
+  // a match in a pin-out is there to be seen among the tables; anything else is on the sheet
+  if (showsTables() && "table" in hit && inTableView(app, hit.table)) {
+    const row = { title: TITLE_ROW, type: TYPE_ROW, head: HEAD_ROW, cell: 0 }[hit.kind];
+    tableView()?.goTo(hit.table, hit.kind === "cell" ? hit.row : row, "col" in hit ? hit.col : 0);
+    return;
+  }
   app.store.select(selection);
   // the sheet may not even be on screen: it is brought out first, then centred
   if (!showsBoard()) setViewMode("split");
@@ -344,6 +353,7 @@ export function openFind(app: AppContext, mode: FindMode): void {
     onClose: () => {
       app.renderer.found = null;
       app.renderer.requestRedraw();
+      tableView()?.requestRedraw();
     },
   });
   search(app);

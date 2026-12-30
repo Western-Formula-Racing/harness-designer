@@ -9,7 +9,7 @@ import { cloneDoc, cell, destLabel, findTable, ownerName, resolveDest, tableColu
 import { netsAt } from "@/core/nets";
 import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
 import type { DetailsConflict, Prefer, RewireOutcome, WireOp } from "@/core/rewire";
-import type { HarnessDoc, Rect } from "@/core/types";
+import type { HarnessDoc, Point } from "@/core/types";
 import { pinsFor, wireTargets } from "@/core/wiretargets";
 import type { TargetPin, WireTarget } from "@/core/wiretargets";
 import { openMenu } from "./menu";
@@ -41,13 +41,17 @@ export const askWireDetails = (
 export interface WireCell {
   tableId: string;
   row: number;
-  rect: Rect;
+  /** the point on screen the list hangs from */
+  at: Point;
   /** opens the cell to be typed in instead */
   type: () => void;
 }
 
 /** What the row says now: its own pin, and where its wire goes. */
-function rowEnds(doc: HarnessDoc, at: WireCell): { from: string; to: string } | null {
+function rowEnds(
+  doc: HarnessDoc,
+  at: Pick<WireCell, "tableId" | "row">,
+): { from: string; to: string } | null {
   const table = findTable(doc, at.tableId);
   const row = table?.rows[at.row];
   if (!table || !row) return null;
@@ -56,10 +60,9 @@ function rowEnds(doc: HarnessDoc, at: WireCell): { from: string; to: string } | 
   return parseEnd(from)?.cavity ? { from, to: destLabel(row, cols) } : null;
 }
 
-const show = (app: AppContext, at: WireCell, items: MenuItem[]): void => {
-  const below = app.renderer.worldToScreen({ x: at.rect.x, y: at.rect.y + at.rect.h });
+const show = (at: WireCell, items: MenuItem[]): void => {
   // a new search each time: one left from the last wire would hide the connectors this one wants
-  openMenu(below.x, below.y, items, { query: "" });
+  openMenu(at.at.x, at.at.y, items, { query: "" });
 };
 
 /** The list of connectors for the To cell. False when the row cannot be wired this way, and has to be typed. */
@@ -94,7 +97,7 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
     { label: t("wireTo.type"), run: at.type },
     { label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) },
   );
-  show(app, at, items);
+  show(at, items);
   return true;
 }
 
@@ -129,7 +132,7 @@ export function openWirePinMenu(app: AppContext, at: WireCell, connector: string
     { label: t("wireTo.back"), run: () => void openWireToMenu(app, at) },
     { label: t("wireTo.type"), run: at.type },
   );
-  show(app, at, items);
+  show(at, items);
   return true;
 }
 
@@ -143,7 +146,7 @@ export function connectorOfRow(doc: HarnessDoc, tableId: string, row: number): s
 }
 
 /** Text that names no place a wire could be is not a wire to be moved: it gives way to one. */
-function clearText(doc: HarnessDoc, at: WireCell): void {
+function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): void {
   const table = findTable(doc, at.tableId);
   const row = table?.rows[at.row];
   if (!table || !row) return;
@@ -191,7 +194,7 @@ async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void>
 }
 
 /** Takes the wire of a row out, at both of its ends. */
-function unwireRow(app: AppContext, at: WireCell): void {
+export function unwireRow(app: AppContext, at: Pick<WireCell, "tableId" | "row">): void {
   const now = rowEnds(app.doc, at);
   if (!now?.to) return;
   app.store.edit((doc) => {

@@ -1,7 +1,7 @@
 import { safeGet, safeSet } from "@/io/storage";
 
 /**
- * Which of the two readings of the harness is on screen.
+ * Which reading of the harness is on screen.
  *
  * `board` is the formboard, the drawing that goes to the workshop. `schematic`
  * is the same harness read as circuits. `split` shows both, and is the reason
@@ -9,12 +9,15 @@ import { safeGet, safeSet } from "@/io/storage";
  * in the other, which is the question nobody could answer without holding two
  * sheets of paper side by side.
  *
+ * `tables` is the pin-outs alone, one under the other, for writing a harness
+ * before it is laid out.
+ *
  * It is a setting of the program and not a property of the drawing (it says
  * how somebody is working right now, not what the harness is), so it is kept
  * next to the theme and the language, and it is not saved into the file.
  */
 
-export const VIEW_MODES = ["board", "schematic", "split"] as const;
+export const VIEW_MODES = ["board", "schematic", "split", "tables"] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
 const STORAGE_KEY = "harness.view";
@@ -25,8 +28,9 @@ let host: HTMLElement | null = null;
 
 export const getViewMode = (): ViewMode => current;
 
-export const showsBoard = (): boolean => current !== "schematic";
-export const showsSchematic = (): boolean => current !== "board";
+export const showsBoard = (): boolean => current === "board" || current === "split";
+export const showsSchematic = (): boolean => current === "schematic" || current === "split";
+export const showsTables = (): boolean => current === "tables";
 
 function apply(): void {
   if (host) host.dataset["view"] = current;
@@ -40,7 +44,7 @@ export function setViewMode(mode: ViewMode): void {
   apply();
 }
 
-/** Next mode in the list, so one key can go round all three. */
+/** Next mode in the list, so one key can go round them all. */
 export function cycleViewMode(): void {
   setViewMode(VIEW_MODES[(VIEW_MODES.indexOf(current) + 1) % VIEW_MODES.length]!);
 }

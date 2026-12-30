@@ -91,6 +91,21 @@ spostano insieme; tieni premuto _Maiusc_ per trascinarne uno solo.
 **Non c'è una barra laterale**: le proprietà si modificano dove sono disegnate, il resto sta nel menù del
 tasto destro.
 
+### Vista tabelle
+
+Scegli **Tabelle** nel menu della vista per scrivere un cablaggio come un unico foglio di tabelle, prima di disporlo. Ogni
+connettore è lì con il suo numero, il nome, i pin e la figura, uno sotto l'altro.
+
+- **+ Aggiungi connettore** in fondo crea il successivo. Scrivi il nome, poi premi **Scegli il tipo di connettore** per
+  avere pin e figura.
+- È lo stesso disegno del foglio, quindi una modifica in uno è anche nell'altro. Un connettore aggiunto qui aspetta sul
+  foglio, sotto il disegno, di essere messo a posto e unito con i rami.
+- Clic su una cella e ci si sposta con le frecce o `Tab`. Per modificarla scrivi, premi `Invio` o fai doppio clic; `Canc`
+  la svuota. Su **Rete** e **Verso** quello che scrivi va nella casella di ricerca dell'elenco.
+- Doppio clic su un nome per rinominare il connettore ovunque sia scritto. Clic destro per righe, colonne ed eliminarlo.
+- I numeri seguono l'ordine dell'elenco: eliminando un connettore, quelli dopo scalano di uno.
+- `+` e `-` cambiano la dimensione del testo, e `F` la ripristina.
+
 ### Dove tenere i disegni
 
 Salvali nella cartella `saves`. Il primo **Salva** chiede un nome, poi ogni modifica va da sola in quello stesso file,

@@ -1,8 +1,11 @@
 import type { AppContext } from "@/app/context";
+import { nodeForTable, segmentsOf } from "@/core/doc";
+import { cavityTableFor } from "@/core/factories";
+import { uid } from "@/core/ids";
 import { snapTo } from "@/core/geometry";
-import type { HarnessDoc, Point, Table } from "@/core/types";
+import type { HarnessDoc, HNode, Point, Table } from "@/core/types";
 import { tableSize } from "@/render/tables";
-import { settleNewTable } from "./separate";
+import { settleNewNode, settleNewTable } from "./separate";
 
 /** Centre of the drawing area in document coordinates: new items are born there. */
 export function viewCenter(app: AppContext): Point {
@@ -54,4 +57,52 @@ export function insertTable(app: AppContext, table: Table): void {
   }, "insert");
   app.store.select({ type: "table", id: table.id });
   if (far) tellPlacedFar(app, table.id);
+}
+
+/** Clear space between connectors waiting on the sheet, and how wide a row of them gets. */
+const WAITING_GAP = 60;
+const WAITING_ROW = 2000;
+
+/** Where the next connector made away from the sheet waits: beside the last one that has no branch yet, or under the drawing. */
+function waitingSpot(app: AppContext, doc: HarnessDoc): Point {
+  if (!doc.nodes.length && !doc.tables.length) return { x: 0, y: 0 };
+  const all = app.renderer.contentBBox();
+  const under = { x: all.x + WAITING_GAP, y: all.y + all.h + WAITING_GAP };
+  const last = doc.tables.at(-1);
+  const node = last && nodeForTable(doc, last);
+  if (!last || !node || segmentsOf(doc, node.id).length) return under;
+  const right = Math.max(node.x, last.x + tableSize(last, doc.meta, app.t).w) + WAITING_GAP;
+  return right > all.x + WAITING_ROW ? under : { x: right, y: node.y };
+}
+
+/**
+ * Makes a connector with its pin table, joined to nothing: written first and
+ * laid out later. Returns the id of the table.
+ */
+export function addConnector(app: AppContext): string {
+  let id = "";
+  app.store.edit((doc) => {
+    const snap = app.store.snapEnabled;
+    const spot = waitingSpot(app, doc);
+    const taken = new Set([...doc.nodes.map((n) => n.name), ...doc.tables.map((tb) => tb.title ?? "")]);
+    let n = 1;
+    while (taken.has(`C${n}`)) n++;
+    const node: HNode = {
+      id: uid("n"),
+      x: snapTo(spot.x, snap),
+      y: snapTo(spot.y, snap),
+      kind: "connector",
+      name: `C${n}`,
+      style: "plug",
+      refs: "",
+    };
+    doc.nodes.push(node);
+    settleNewNode(doc, app.renderer, snap, node.id);
+    const table = cavityTableFor(app.t, node, doc.wireUnit);
+    table.x = snapTo(node.x, snap);
+    table.y = snapTo(node.y + 40, snap);
+    placeTable(app, doc, table);
+    id = table.id;
+  }, "add-connector");
+  return id;
 }

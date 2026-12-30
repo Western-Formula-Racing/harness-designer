@@ -536,9 +536,9 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
   toScale.addEventListener("click", run(app, "doc.scaleToggle"));
 
   /**
-   * The three ways to look at the harness. It sits at the head of the view
+   * The ways to look at the harness. It sits at the head of the view
    * group because it decides what the rest of that group acts on, and it says
-   * which one is on now: a control that switches between three things and
+   * which one is on now: a control that switches between several things and
    * shows none of them makes you press it to find out.
    */
   const viewMenu = (ev: MouseEvent): void =>
@@ -549,7 +549,12 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
         run: () => setViewMode(mode),
       })),
     );
-  const modeIcon: Record<ViewMode, string> = { board: "wire", schematic: "schematic", split: "split" };
+  const modeIcon: Record<ViewMode, string> = {
+    board: "wire",
+    schematic: "schematic",
+    split: "split",
+    tables: "table",
+  };
 
   nav.append(
     group(

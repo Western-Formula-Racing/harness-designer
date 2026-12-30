@@ -19,7 +19,15 @@ import {
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { otherSizeRows } from "@/core/filldefaults";
-import { checkModules, findModule, hasProblem, moduleShape, pluggedInto, wrongPins } from "@/core/modules";
+import {
+  checkModules,
+  findModule,
+  hasProblem,
+  moduleShape,
+  neededNets,
+  pluggedInto,
+  wrongPins,
+} from "@/core/modules";
 import type { SocketCheck, SocketPlace } from "@/core/modules";
 import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
@@ -273,12 +281,7 @@ export class Renderer implements RendererApi {
     // like the other marks of the check, what is wrong with a plugged connector is not part of the drawing
     const plugged = exporting ? [] : checkModules(doc);
     /** by table, the rows that are not what the module needs, with what it does need */
-    const needs = new Map<string, Map<number, string>>();
-    for (const check of plugged) {
-      if (!check.table) continue;
-      const rows = wrongPins(check).flatMap(({ rows, need }) => rows.map((row) => [row, need] as const));
-      if (rows.length) needs.set(check.table.id, new Map(rows));
-    }
+    const needs = neededNets(plugged);
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
