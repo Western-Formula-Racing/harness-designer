@@ -1,7 +1,8 @@
 /** Folding cavity tables into the name tags of their connectors, and opening them again. */
 import type { AppContext } from "@/app/context";
 import { collapseTable, expandTable, isCollapsed } from "@/core/collapse";
-import { findTable, isCavityTable } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import { isCavityTable } from "@/core/cavity";
 import { tellPlacedFar } from "./insert";
 import { openTables, settleNewTable } from "./separate";
 

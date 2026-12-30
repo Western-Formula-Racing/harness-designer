@@ -1,5 +1,6 @@
 import { connectorType } from "./connectortypes";
-import { cell, ownerName, tableColumns, nodeForTable, tableForNode } from "./doc";
+import { nodeForTable, tableForNode } from "./doc";
+import { cell, ownerName, tableColumns } from "./cavity";
 import type { HarnessDoc, Table } from "./types";
 
 /**
@@ -74,9 +75,6 @@ export function entryRow(table: Table, name: string): number {
   if (!name.trim()) return -1;
   return table.rows.findIndex((row) => same(row[0] ?? "", name));
 }
-
-export const entryNames = (table: Table): string[] =>
-  table.rows.map((row) => (row[0] ?? "").trim()).filter(Boolean);
 
 /* ============================ who uses what ============================ */
 

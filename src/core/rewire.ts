@@ -1,21 +1,17 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
+import { findNode, findSegment } from "./doc";
 import {
   DEST_RE,
   cavityTables,
   cell,
-  connectNodes,
-  deleteEntity,
   destLabel,
-  findNode,
-  findSegment,
   isBlankCell,
-  nextSpliceName,
   resolveDest,
-  splitSegment,
   writeDest,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
+import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
@@ -428,11 +424,9 @@ export function connectionCount(doc: HarnessDoc, name: string): number {
   return wires.size;
 }
 
-/** Whether any other cavity sends its wire to this one. */
-export function isPointedAt(doc: HarnessDoc, end: End): boolean {
-  const label = endLabel(end);
-  return cavityTables(doc).some((ct) => ct.table.rows.some((row) => destLabel(row, ct.cols) === label));
-}
+/** Every `NAME.cavity` some row sends its wire to, gathered once to ask about many pins. */
+export const pointedLabels = (tables: readonly CavityTable[]): Set<string> =>
+  new Set(tables.flatMap((ct) => ct.table.rows.map((row) => destLabel(row, ct.cols))));
 
 /**
  * Gives cavities of a connector other names, everywhere they are named: its own

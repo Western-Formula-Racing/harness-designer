@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { addSocket, checkModules, newModule, normalizeModule, plugIn, setPin } from "@/core/modules";
 import {
   addBoardPart,

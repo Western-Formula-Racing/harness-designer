@@ -6,7 +6,7 @@
  * It is only ever offered. Nothing of it is written in the document, so it is
  * not in the wire list, the check or an export until somebody takes it.
  */
-import { cell, isFreeRow, resolveDest } from "./doc";
+import { cell, isFreeRow, resolveDest } from "./cavity";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { connectEnds, detailsConflict, parseEnd } from "./rewire";

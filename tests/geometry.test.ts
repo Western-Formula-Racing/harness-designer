@@ -6,13 +6,11 @@ import {
   alongPolyline,
   clamp,
   dist,
-  inflate,
   lerpPoint,
   polylineLength,
   projectPolyline,
   projectT,
   readableAngle,
-  rectUnion,
   snapTo,
 } from "@/core/geometry";
 
@@ -98,42 +96,13 @@ describe("readableAngle", () => {
   });
 });
 
-describe("rectUnion", () => {
-  it("encloses two overlapping boxes", () => {
-    expect(rectUnion({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 })).toEqual({
-      x: 0,
-      y: 0,
-      w: 15,
-      h: 15,
-    });
-  });
-
-  it("encloses two disjoint boxes, negative coordinates included", () => {
-    expect(rectUnion({ x: -20, y: -5, w: 10, h: 5 }, { x: 100, y: 100, w: 10, h: 10 })).toEqual({
-      x: -20,
-      y: -5,
-      w: 130,
-      h: 115,
-    });
-  });
-
-  it("is idempotent against itself", () => {
-    const r = { x: 3, y: 4, w: 5, h: 6 };
-    expect(rectUnion(r, r)).toEqual(r);
-  });
-});
-
-describe("dist, lerpPoint, inflate", () => {
+describe("dist and lerpPoint", () => {
   it("euclidean distance", () => {
     expect(dist({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
   });
 
   it("linear interpolation between two points", () => {
     expect(lerpPoint({ x: 0, y: 0 }, { x: 10, y: 20 }, 0.25)).toEqual({ x: 2.5, y: 5 });
-  });
-
-  it("inflates a box on every side", () => {
-    expect(inflate({ x: 10, y: 10, w: 20, h: 20 }, 5)).toEqual({ x: 5, y: 5, w: 30, h: 30 });
   });
 });
 

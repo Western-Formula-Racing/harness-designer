@@ -8,7 +8,7 @@
 import type { AppContext, Command } from "@/app/context";
 
 /** The palette currently open; there is at most one. */
-let openInstance: { close: () => void; focus: () => void } | null = null;
+let openInstance: { focus: () => void } | null = null;
 
 export function openCommandPalette(app: AppContext): void {
   if (openInstance) {
@@ -162,15 +162,10 @@ export function openCommandPalette(app: AppContext): void {
     if (ev.target === backdrop) close();
   });
 
-  const instance = { close, focus: () => input.focus() };
+  const instance = { focus: () => input.focus() };
   openInstance = instance;
 
   document.body.append(backdrop);
   render();
   input.focus();
-}
-
-/** Closes the palette if open; used when the interface is rebuilt. */
-export function closeCommandPalette(): void {
-  openInstance?.close();
 }

@@ -3,16 +3,17 @@
  * those on the net of the wire first and then those its own connector is joined
  * to by branches, and the pins of one of them with what is already on each.
  */
+import { findTable } from "./doc";
 import {
   cavityTables,
   cell,
   destLabel,
-  findTable,
   isFreeRow,
   ownerName,
   resolveDest,
   tableColumns,
-} from "./doc";
+  type CavityTable,
+} from "./cavity";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { parseEnd } from "./rewire";
 import { namedNodes } from "./routing";
@@ -49,9 +50,11 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
   const freeOnNet = new Set<string>(onNet);
   const nodes = namedNodes(doc);
   const pins = new Map<string, { free: number; total: number }>();
-  for (const ct of cavityTables(doc)) {
+  const tables = cavityTables(doc);
+  const pointed = pointedPins(tables);
+  for (const ct of tables) {
     if (pins.has(ct.owner)) continue;
-    const count = pinsOf(doc, ct.owner);
+    const count = listPins(ct, pointed.get(ct.owner));
     const same = net ? count.filter((p) => netKey(p.net) === netKey(net)) : [];
     if (same.length) onNet.add(ct.owner);
     if (same.some((p) => !p.to)) freeOnNet.add(ct.owner);
@@ -119,17 +122,27 @@ export interface TargetPin {
 export function pinsOf(doc: HarnessDoc, connector: string): TargetPin[] {
   const tables = cavityTables(doc);
   const ct = tables.find((c) => c.owner === connector);
-  if (!ct) return [];
-  // a wire can be written at its other end alone
-  const pointed = new Map<string, string>();
+  return ct ? listPins(ct, pointedPins(tables).get(connector)) : [];
+}
+
+/** By connector and pin, where each wire comes from: a wire can be written at its other end alone. */
+function pointedPins(tables: readonly CavityTable[]): Map<string, Map<string, string>> {
+  const pointed = new Map<string, Map<string, string>>();
   for (const other of tables) {
     for (const row of other.table.rows) {
       const dest = resolveDest(row, other.cols);
-      if (dest?.connector !== connector) continue;
       const from = cell(row, other.cols.cavity);
-      if (from && !pointed.has(dest.cavity)) pointed.set(dest.cavity, `${other.owner}.${from}`);
+      if (!dest || !from) continue;
+      let pins = pointed.get(dest.connector);
+      if (!pins) pointed.set(dest.connector, (pins = new Map<string, string>()));
+      if (!pins.has(dest.cavity)) pins.set(dest.cavity, `${other.owner}.${from}`);
     }
   }
+  return pointed;
+}
+
+/** The pins of one table, given the wires written to it from elsewhere. */
+function listPins(ct: CavityTable, pointed: ReadonlyMap<string, string> | undefined): TargetPin[] {
   const out = new Map<string, TargetPin>();
   for (const row of ct.table.rows) {
     const cavity = cell(row, ct.cols.cavity);
@@ -138,7 +151,7 @@ export function pinsOf(doc: HarnessDoc, connector: string): TargetPin[] {
     const free = isFreeRow(row, ct.cols);
     const known = out.get(cavity);
     if (!known) {
-      out.set(cavity, { cavity, net, to: free ? (pointed.get(cavity) ?? "") : destLabel(row, ct.cols) });
+      out.set(cavity, { cavity, net, to: free ? (pointed?.get(cavity) ?? "") : destLabel(row, ct.cols) });
       continue;
     }
     known.net ||= net;

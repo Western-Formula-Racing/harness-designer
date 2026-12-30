@@ -11,7 +11,8 @@
  * length, one too short to be seen, and one that closes a loop the lengths
  * round it do not allow to close.
  */
-import { mateOf, nodeForTable, segmentPath, segmentsOf } from "./doc";
+import { mateOf, nodeForTable, segmentsOf } from "./doc";
+import { segmentPath } from "./branchpath";
 import { polylineLength } from "./geometry";
 import { branchLengthMm } from "./routing";
 import type { DrawingScale, HarnessDoc, HNode, Point, Segment } from "./types";

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "@/core/store";
-import { createJunction, findNode, normalizeDoc } from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { createJunction } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import { DOC_VERSION } from "@/core/types";
 import type { HarnessDoc } from "@/core/types";
 

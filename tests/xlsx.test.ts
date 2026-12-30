@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeDoc, tableColumns } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { tableColumns } from "@/core/cavity";
 import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
 import { columnName, sheetNames, writeXlsx } from "@/io/xlsx";
 import type { Sheet } from "@/io/xlsx";
@@ -224,6 +225,83 @@ describe("the harness as a workbook", () => {
     const empty = harnessBook(normalizeDoc({}), t, { diagram: undefined, faces: new Map() });
     expect(empty).toHaveLength(2);
     expect(unzip(writeXlsx(empty)).size).toBe(7);
+  });
+});
+
+describe("lengths in the workbook", () => {
+  const head = ["Cavity", "Cable", "Colour", "To", "Notes"];
+  const harness = normalizeDoc({
+    cables: [{ name: "C1", cores: 2 }],
+    nodes: [
+      { id: "a", x: 0, y: 0, kind: "connector", name: "A" },
+      { id: "b", x: 100, y: 0, kind: "connector", name: "B" },
+      { id: "s", x: 0, y: 100, kind: "connector", name: "S1", style: "splice" },
+      { id: "g", x: 0, y: 200, kind: "connector", name: "G1" },
+    ],
+    segments: [
+      { id: "ab", a: "a", b: "b", len: "500 mm" },
+      { id: "as", a: "a", b: "s", len: "200 mm" },
+      { id: "ag", a: "a", b: "g", len: "300 mm" },
+    ],
+    tables: [
+      {
+        id: "ta",
+        kind: "table",
+        node: "a",
+        head,
+        rows: [
+          ["1", "C1", "red", "B.1", "450"],
+          ["2", "", "black", "S1", ""],
+          ["3", "", "blue", "G1", ""],
+          ["4", "", "white", "S1", "150"],
+        ],
+      },
+    ],
+  });
+  const sheets = harnessBook(harness, t, { diagram: undefined, faces: new Map() });
+  const of = (name: string): string[][] => text(sheets.find((s) => s.name === name));
+  const column = (rows: string[][], title: string): string[] => {
+    const at = rows.findIndex((r) => r.includes(title));
+    return rows.slice(at + 1).map((r) => r[rows[at]!.indexOf(title)]!);
+  };
+  const inCable = t("wirelist.inCable", { name: "C1" });
+
+  it("never lets a note take the cable marker from a wire of a cable", () => {
+    const list = of(t("table.title.wirelist"));
+    expect(list.find((r) => r[1] === "A.1")).toContain(inCable);
+    expect(list.find((r) => r[1] === "A.1")).not.toContain("450");
+  });
+
+  it("says the same length of a wire on the splice sheet as on the wire list", () => {
+    expect(column(of(t("book.splices")), t("book.length"))).toEqual(["200 mm", "150 → A.2"]);
+    expect(column(of("G1"), t("book.length"))).toEqual(["300 mm"]);
+    expect(column(of(t("table.title.wirelist")), t("book.length"))).toEqual([
+      "500 mm",
+      inCable,
+      "200 mm",
+      "300 mm",
+      "150 → A.2",
+    ]);
+  });
+
+  it("says a wire is in its cable on a sheet of a connector with no table", () => {
+    const tied = structuredClone(harness);
+    tied.tables[0]!.rows = [["1", "C1", "red", "G1", "450"]];
+    const book = harnessBook(tied, t, { diagram: undefined, faces: new Map() });
+    expect(column(text(book.find((s) => s.name === "G1")), t("book.length"))).toEqual([inCable]);
+  });
+
+  it("puts the length after the colour and the size last, with nets and cables between", () => {
+    const list = of(t("table.title.wirelist"));
+    expect(list[0]).toEqual([
+      t("table.head.num"),
+      t("table.head.from"),
+      t("table.head.to"),
+      t("table.head.function"),
+      t("table.head.color"),
+      t("book.length"),
+      t("table.head.cable"),
+    ]);
   });
 });
 

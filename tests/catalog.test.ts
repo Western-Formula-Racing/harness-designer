@@ -14,16 +14,9 @@ import {
   totalUsage,
   usageOf,
 } from "@/core/catalog";
-import {
-  cavityTables,
-  isCavityTable,
-  isOrphanTable,
-  normalizeConnectors,
-  normalizeDoc,
-  ownerName,
-  spliceNode,
-  tableColumns,
-} from "@/core/doc";
+import { cavityTables, isCavityTable, isOrphanTable, ownerName, tableColumns } from "@/core/cavity";
+import { normalizeConnectors, normalizeDoc } from "@/core/normalize";
+import { spliceNode } from "@/core/graphedit";
 import { cavityTable, catalogTable, notesTable, revisionsTable, wireListHeadings } from "@/core/factories";
 import { Store } from "@/core/store";
 import { validateDoc } from "@/core/validate";

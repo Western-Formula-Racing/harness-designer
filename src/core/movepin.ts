@@ -8,18 +8,10 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow } from "./autolink";
-import {
-  cavityTables,
-  cell,
-  findTable,
-  isBlankCell,
-  mateOf,
-  nodeForTable,
-  tableColumns,
-  tableForNode,
-} from "./doc";
+import { findTable, mateOf, nodeForTable, tableForNode } from "./doc";
+import { cavityTables, cell, isBlankCell, tableColumns } from "./cavity";
 import { rowNet } from "./netgraph";
-import { isPointedAt, renameCavities } from "./rewire";
+import { pointedLabels, renameCavities } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
 /** The pins of a table, once each, in the order of its rows. */
@@ -112,9 +104,10 @@ export interface MovedPin {
 export function movePin(doc: HarnessDoc, tableId: string, from: string, to: string): MovedPin | null {
   const table = findTable(doc, tableId);
   if (!table || from === to || !pinOrder(table).includes(from)) return null;
+  const tables = cavityTables(doc);
   if (!pinOrder(table).includes(to)) {
     // a pin the picture has and the table has no row for
-    const own = cavityTables(doc).find((ct) => ct.table === table);
+    const own = tables.find((ct) => ct.table === table);
     if (!own) return null;
     insertCavityRow(own, to);
   }
@@ -122,10 +115,12 @@ export function movePin(doc: HarnessDoc, tableId: string, from: string, to: stri
   const other = node && mateOf(doc, node.id);
   const across = other && tableForNode(doc, other.id);
   const has = new Set(across ? pinOrder(across) : []);
+  // gathered after any row has been inserted and before the pins are renamed
+  const pointed = pointedLabels(tables);
   // a pin with nothing written on it is taken all the same when a wire is written to go there
   const holds = (tb: Table, pin: string): boolean => {
-    const connector = cavityTables(doc).find((ct) => ct.table === tb)?.owner;
-    return pinHasContent(tb, pin) || (!!connector && isPointedAt(doc, { connector, cavity: pin }));
+    const connector = tables.find((ct) => ct.table === tb)?.owner;
+    return pinHasContent(tb, pin) || (!!connector && pointed.has(`${connector}.${pin}`));
   };
   const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
   const names = shifted(pinOrder(table), from, to, isFree);

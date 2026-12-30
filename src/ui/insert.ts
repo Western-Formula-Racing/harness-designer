@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { collapseTable, isCollapsed } from "@/core/collapse";
-import { findNode, mateConnectors, nodeForTable, segmentsOf, tableForNode } from "@/core/doc";
+import { findNode, nodeForTable, segmentsOf, tableForNode } from "@/core/doc";
+import { mateConnectors } from "@/core/graphedit";
 import { copyPins, facingTowards, mateName, noseOf } from "@/core/mates";
 import { cavityTableFor } from "@/core/factories";
 import { uid } from "@/core/ids";

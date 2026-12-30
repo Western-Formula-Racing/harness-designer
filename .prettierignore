@@ -3,3 +3,4 @@ dist-standalone/
 node_modules/
 coverage/
 package-lock.json
+saves/

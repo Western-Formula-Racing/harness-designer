@@ -7,13 +7,22 @@
  */
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
-import { cavityTables, cell, destLabel, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/doc";
-import { routedWireList, wireListHeadings } from "@/core/factories";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  isCavityTable,
+  isFreeRow,
+  ownerName,
+  tableColumns,
+} from "@/core/cavity";
+import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
 import type { HarnessDoc, Table, WireRow } from "@/core/types";
 import { wireKey } from "@/core/wirekey";
-import { wireListRows } from "@/core/wirelist";
+import { namesCables, namesNets, wireColumns, wireLength, wireListRows } from "@/core/wirelist";
+import type { WireColumn } from "@/core/wirelist";
 import type { Translate } from "@/i18n";
 import { typeLabel } from "@/render/connectorface";
 import { beyondText } from "@/render/tables";
@@ -142,6 +151,20 @@ function wireNotes(doc: HarnessDoc): (from: string, to: string) => string {
   return (from, to) => (notes.get(wireKey(from, to)) ?? []).join("; ");
 }
 
+/**
+ * The length of a wire on every sheet: the note on its pins, and the computed
+ * one where there is none. A wire of a cable says so whatever its note says, or
+ * it would be cut on its own.
+ */
+function lengthsOf(
+  doc: HarnessDoc,
+  cables: ReturnType<typeof routedWireList>["cables"],
+): (from: string, to: string, computed: string) => string {
+  const noteOf = wireNotes(doc);
+  const within = new Set(cables.map((cable) => cable.within));
+  return (from, to, computed) => (within.has(computed) ? computed : noteOf(from, to) || computed);
+}
+
 /* ---------------- the workbook ---------------- */
 
 export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPictures): Sheet[] {
@@ -178,8 +201,8 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   };
 
   const list = routedWireList(t, doc);
-  const noteOf = wireNotes(doc);
-  const at = wiresAt(doc, t, linked, list.wires, noteOf);
+  const lengthAt = lengthsOf(doc, list.cables);
+  const at = wiresAt(doc, t, linked, list, (w) => lengthAt(w.from, w.to, wireLength(w, list.cables)));
   // the lists read the notes from the drawing, the pin tables are shown as they are exported
   const shown = new Map(notesAsLength(doc, t).tables.map((table) => [table.id, table]));
   const exported = (c: BookConnector): BookConnector =>
@@ -195,7 +218,7 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
       byName,
       at,
     ),
-    wiresSheet(t, wiresName, linked, list, noteOf),
+    wiresSheet(t, wiresName, linked, list, lengthAt),
     splicesSheet(doc, t, splicesName, at),
     ...connectors.map((c) =>
       connectorSheet(t, exported(c), sheetOf.get(c)!, listName, byName, faceOf(c), at),
@@ -285,26 +308,28 @@ function wiresSheet(
   name: string,
   linked: (text: string) => Cell,
   { wires, headings, cables }: ReturnType<typeof routedWireList>,
-  noteOf: ReturnType<typeof wireNotes>,
+  lengthAt: ReturnType<typeof lengthsOf>,
 ): Sheet | undefined {
   if (!wires.length) return undefined;
-  // the length where the size was, and the size last; a length worked out from the branches stands in for no note
-  const order = (row: string[], length: string): string[] => [
-    ...row.slice(0, 5),
-    length,
-    ...row.slice(7),
-    row[5]!,
-  ];
-  const list = wireListRows(wires, cables).map((row) => order(row, noteOf(row[1]!, row[2]!) || row[6]!));
-  const titles = order(headings, t("book.length"));
-  // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
-  const keep = titles.map((_, c) => c === 5 || list.some((row) => row[c]));
-  const rows = [
-    titles.map(heading),
-    ...list.map((row) =>
-      row.map((text, c) => (c === 1 || c === 2 ? linked(text) : c === 4 ? colorCell(text) : body(text))),
+  const columns = wireColumns(namesNets(wires), namesCables(wires));
+  const at = (row: string[], column: WireColumn): string => row[columns.indexOf(column)] ?? "";
+  // the length goes where the size was, and the size last
+  const order: WireColumn[] = columns.filter((c) => c !== "section" && c !== "length");
+  order.splice(order.indexOf("color") + 1, 0, "length");
+  order.push("section");
+  const list = wireListRows(wires, cables).map((row) =>
+    order.map((c) =>
+      c === "length" ? lengthAt(at(row, "from"), at(row, "to"), at(row, "length")) : at(row, c),
     ),
-  ].map((row) => row.filter((_, c) => keep[c]));
+  );
+  const titles = order.map((c) => (c === "length" ? t("book.length") : at(headings, c)));
+  // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
+  const keep = order.map((column, c) => column === "length" || list.some((row) => row[c]));
+  const cellOf = (text: string, column: WireColumn): Cell =>
+    column === "from" || column === "to" ? linked(text) : column === "color" ? colorCell(text) : body(text);
+  const rows = [titles.map(heading), ...list.map((row) => row.map((text, c) => cellOf(text, order[c]!)))].map(
+    (row) => row.filter((_, c) => keep[c]),
+  );
   return { name, rows, widths: widthsOf(rows), frozen: 1, filter: true, landscape: true };
 }
 
@@ -332,15 +357,15 @@ function wiresAt(
   doc: HarnessDoc,
   t: Translate,
   linked: (text: string) => Cell,
-  wires: readonly WireRow[],
-  noteOf: ReturnType<typeof wireNotes>,
+  { wires, headings }: ReturnType<typeof routedWireList>,
+  lengthOf: (wire: WireRow) => string,
 ): { heads: Cell[]; rows: (name: string) => Cell[][] } {
   const heads = [
     t("book.wireTo"),
     t("table.head.net"),
     t("table.head.color"),
     t("book.length"),
-    wireListHeadings(t, doc.wireUnit)[5]!,
+    headings[wireColumns(false, false).indexOf("section")]!,
   ].map(heading);
   const rows = (name: string): Cell[][] => {
     const here = (end: string): boolean => endpointConnector(end) === name;
@@ -351,7 +376,7 @@ function wiresAt(
           linked(here(w.from) ? w.to : w.from),
           body(w.net ?? w.func),
           colorCell(w.color),
-          body(noteOf(w.from, w.to)),
+          body(lengthOf(w)),
           body(w.section),
         ]),
       // the drain of a shield is no wire of the list, and is crimped in with the rest

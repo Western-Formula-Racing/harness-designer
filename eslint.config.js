@@ -43,6 +43,65 @@ export default tseslint.config(
     },
   },
   {
+    files: ["tests/**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[object.name=/^(it|test|describe)$/][property.name='skip']",
+          message: "Keep regression tests active. Fix the failure or document a platform condition.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.ts"],
+    rules: {
+      "no-duplicate-imports": ["error", { allowSeparateTypeImports: true }],
+    },
+  },
+  {
+    files: ["src/core/**/*.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        "window",
+        "document",
+        "localStorage",
+        "sessionStorage",
+        "navigator",
+        "fetch",
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?:@/|(?:[.]+/)+)(?:app|ui|render|io|plugins|main|styles)(?:[./]|$)",
+              message: "Pass data into core instead of importing application or browser code.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/render/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?:@/|(?:[.]+/)+)ui(?:[./]|$)",
+              message: "Connect UI handlers outside the renderer.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The service worker is JavaScript outside the type program, with the
     // globals of its own context rather than the page's.
     files: ["public/**/*.js"],

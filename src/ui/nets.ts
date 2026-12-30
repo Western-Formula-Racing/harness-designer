@@ -7,7 +7,8 @@
  */
 import type { AppContext } from "@/app/context";
 import { wireColorKey } from "@/core/colors";
-import { cloneDoc, findTable, tableColumns } from "@/core/doc";
+import { cloneDoc, findTable } from "@/core/doc";
+import { tableColumns } from "@/core/cavity";
 import { chainOrder, connectNet } from "@/core/netconnect";
 import type { ConnectResult } from "@/core/netconnect";
 import { buildNetGraph, isWired } from "@/core/netgraph";

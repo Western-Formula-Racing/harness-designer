@@ -8,20 +8,9 @@
  * renderer: never a synchronous draw per event.
  */
 import type { RendererApi } from "@/app/context";
-import {
-  connectNodes,
-  createJunction,
-  deleteEntity,
-  findInline,
-  findNode,
-  findSegment,
-  FACINGS,
-  faceNode,
-  findTable,
-  moveNode,
-  nodeDegree,
-  segmentPath,
-} from "@/core/doc";
+import { findInline, findNode, findSegment, FACINGS, findTable, nodeDegree } from "@/core/doc";
+import { connectNodes, createJunction, deleteEntity, moveNode } from "@/core/graphedit";
+import { faceNode, segmentPath } from "@/core/branchpath";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
 import { findModule, moveModule, plugIn, pluggedInto, socketNear, unplug } from "@/core/modules";
 import { swingNode } from "@/core/scale";

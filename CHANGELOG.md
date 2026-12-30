@@ -98,6 +98,19 @@ All notable changes to this project are documented here. The format follows
 - Print fits a tall drawing on one page as it did a wide one, and long connector names are no longer cut off at the
   edge of a print or an export.
 
+### Fixed
+
+- **Labels on a branch can be undone and are saved.** Typing in one is one undo step, and Esc puts the old text back.
+- **Deleting a row frees the other end of its wire**, which went on naming a pin that was gone. On a pin with two wires only the wire of that row goes.
+- **Wires to a splice are left alone.** Linking another wire to the pin no longer writes over them, a pin wired to two
+  splices is no longer an error, and a colour goes to the right wire of the two.
+- **An older drawing is no longer written over a newer file** when the browser storage is full, an Open fails, or another
+  drawing is opened while the page is still finding the last one. An autosave that cannot be read is kept, and Open asks
+  first when the drawing is in no file.
+- **Connector names follow one rule** wherever they are typed: no spaces or dots, and no two alike.
+- **Wire lists.** A wire in a cable says so on every sheet of the workbook, and splice sheets show computed lengths.
+- **Plugins** that are turned off while loading stay off, and give back a built-in symbol, command or rule they replaced.
+
 ## [1.4.0]
 
 ### Changed

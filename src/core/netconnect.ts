@@ -10,23 +10,10 @@
  */
 import { applyBirthDefaults, autoLinkRow } from "./autolink";
 import { wireColorKey } from "./colors";
-import {
-  DEST_RE,
-  cell,
-  cloneDoc,
-  connectNodes,
-  deleteEntity,
-  destLabel,
-  findSegment,
-  isBlankCell,
-  isFreeRow,
-  nextSpliceName,
-  nodeDegree,
-  segmentPath,
-  setCell,
-  segmentsOf,
-  splitSegment,
-} from "./doc";
+import { cloneDoc, findSegment, nodeDegree, segmentsOf } from "./doc";
+import { DEST_RE, cell, destLabel, isBlankCell, isFreeRow, setCell } from "./cavity";
+import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
+import { segmentPath } from "./branchpath";
 import { dist } from "./geometry";
 import { uid } from "./ids";
 import { parseLengthMm } from "./length";

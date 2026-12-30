@@ -9,16 +9,16 @@
  * drawing, and what is seen on screen has to match what is printed.
  *
  * Class inventory, the contract with the interface modules:
- *   layout    .shell .topbar .brand .navgroup .navsep .main .canvas .canvas__svg
+ *   layout    .shell .topbar .brand .navgroup .main .canvas .canvas__svg
  *             .canvas__hint .canvas__zoom .overlay .inline-edit
  *   panels    .panels .panel .panel__head .panel__title .panel__close .panel__body
- *   controls  .btn (--primary --danger --ghost --icon --small) .is-active .badge
+ *   controls  .btn (--primary --danger --icon --small) .is-active .badge
  *             .field .field__label .row2 .muted .small .chip .stack .switch
  *   menus     .menu .menu__item (--danger) .menu__sep .menu__header .menu__search
  *   dialogs   .backdrop .dialog .dialog__title .dialog__body .dialog__actions
  *   messages  .toasts .toast (--error)
  *   palette   .palette .palette__input .palette__list .palette__item .palette__hint
- *   colours   .swatch .colorcell .picker .picker__*
+ *   colours   .swatch .picker .picker__*
  *   check     .issue (--warning) .ok .exempt .exempt__chip
  *   nets      .netcard .netcard__* (the cards of the nets and cables panels)
  *   plugin    .plugin .plugin__head .plugin__name .plugin__meta .plugin__actions
@@ -63,7 +63,6 @@
   --txt-faint: #6c6c7d;
   /* the sheet has a dark guise of its own, see render/palette.ts */
   --canvas: #15171d;
-  --canvas-frame: #0b0b0f;
   --canvas-pill: #1f2229e6;
   --canvas-pill-txt: #d6d9e2;
   --canvas-pill-bd: #333a47;
@@ -87,7 +86,6 @@
   --txt-dim: #5c6070;
   --txt-faint: #8b90a0;
   --canvas: #f4f6f9;
-  --canvas-frame: #dfe2ea;
   --canvas-pill: #ffffffe6;
   --canvas-pill-txt: #2b2f38;
   --canvas-pill-bd: #ccd1dc;
@@ -250,13 +248,6 @@ body {
 .navspacer {
   flex: 1 1 auto;
   min-width: 4px;
-}
-.navsep {
-  width: 1px;
-  align-self: stretch;
-  min-height: 22px;
-  background: var(--border);
-  margin: 0 2px;
 }
 
 .main {
@@ -557,6 +548,10 @@ body {
 .tv__grid tr.is-needed td {
   background: var(--warn-bg);
 }
+/* both at once, as the sheet lays amber over red; :where keeps the lit net on top */
+.tv__grid tr.is-needed:where(.is-error) td {
+  background: color-mix(in srgb, var(--amber) 30%, var(--danger-bg));
+}
 .tv__grid tr.is-lit td {
   background: var(--accent-soft);
 }
@@ -724,9 +719,6 @@ body {
 .btn--danger:hover {
   background: var(--danger-bg);
 }
-.btn--ghost {
-  color: var(--txt-dim);
-}
 .btn--icon {
   padding: 6px;
   border-radius: 9px;
@@ -893,35 +885,6 @@ body {
 .switch.is-on .switch__track::after {
   transform: translateX(13px);
   background: var(--accent);
-}
-
-.iconchip {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  flex: none;
-}
-.iconchip--violet {
-  background: #6d5cff24;
-  color: #8b7bff;
-}
-.iconchip--amber {
-  background: #f0a63626;
-  color: var(--amber);
-}
-.iconchip--cyan {
-  background: #22c3e626;
-  color: var(--cyan);
-}
-.iconchip--green {
-  background: #35c28126;
-  color: var(--green);
-}
-.iconchip--red {
-  background: #ef5b6b26;
-  color: var(--red);
 }
 
 .field {
@@ -1842,32 +1805,6 @@ body {
   );
 }
 
-.colorcell {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-width: 46px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  color: var(--txt);
-  font: inherit;
-  font-size: 12px;
-  padding: 3px 6px;
-  cursor: pointer;
-  text-align: left;
-  overflow: hidden;
-}
-.colorcell:hover {
-  border-color: var(--accent);
-}
-.colorcell span:last-child {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* A fixed 296px overflowed the backdrop below a 336px viewport, and with the
    scrollbars hidden the clipped part was simply unreachable. Fluid width with a
    ceiling: wider screens get more columns instead of more empty margin. */
@@ -2247,7 +2184,6 @@ body {
   .topbar__nav .badge {
     margin-left: auto;
   }
-  .topbar__nav .navsep,
   .topbar__nav .navspacer {
     display: none;
   }

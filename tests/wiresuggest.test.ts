@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import type { HarnessDoc } from "@/core/types";
 import { suggestedWires, suggestionCount, takeSuggestions } from "@/core/wiresuggest";
 import type { WireSuggestion } from "@/core/wiresuggest";

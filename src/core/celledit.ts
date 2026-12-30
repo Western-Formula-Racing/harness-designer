@@ -1,0 +1,61 @@
+import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "./autolink";
+import type { AutoLinkResult } from "./autolink";
+import { isCatalog, nameIsFree, renameEntry } from "./catalog";
+import { findTable } from "./doc";
+import { isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
+import { syncDerived } from "./settle";
+import type { HarnessDoc } from "./types";
+
+export interface CellWrite {
+  /** why the name of a housing or a termination was not written */
+  refused?: "required" | "taken";
+  /** what mutual linking made of the row, when it holds a wire */
+  link?: AutoLinkResult;
+}
+
+/**
+ * Writes one cell of a table row, with everything that follows from it: the
+ * cavity tables go along with a renamed housing or termination, and the other
+ * end of a wire with the row it is written in. Mutates the document, so it must
+ * be called from inside a store edit, which makes all of it one undo step.
+ */
+export function writeCell(
+  doc: HarnessDoc,
+  tableId: string,
+  row: number,
+  col: number,
+  value: string,
+): CellWrite {
+  const table = findTable(doc, tableId);
+  const cells = table?.rows[row];
+  if (!table || !cells) return {};
+  const before = cells[col] ?? "";
+  if (value === before) return {};
+
+  if (isCatalog(table)) {
+    // the name is what the cavity tables point at, so a row has to be told apart by it
+    if (col === 0 && !nameIsFree(table, value, row)) return { refused: value.trim() ? "taken" : "required" };
+    setCell(cells, col, value);
+    if (col === 0) renameEntry(doc, table, before, value);
+    return {};
+  }
+
+  // a destination written into a row that had none makes a new wire
+  const hadWire = rowHasDestination(doc, table, row);
+  setCell(cells, col, value);
+  if (table.kind !== "table" || !isAutoLinkEnabled(table) || !rowHasDestination(doc, table, row)) return {};
+
+  // empty cells take what the far end and the net say before the two ends are
+  // compared, or this end would be given a default the wire already contradicts
+  syncDerived(doc);
+  if ((table.rows[row]?.[col] ?? "") === before) return {};
+
+  const link = autoLinkRow(doc, tableId, row);
+  const made =
+    link.status === "linked" ||
+    link.status === "no-target-table" ||
+    rowDest(table.rows[row], tableColumns(table)).kind === "name";
+  // only a wire made by this edit starts from the defaults
+  if (!hadWire && made) applyBirthDefaults(doc, tableId, row);
+  return { link };
+}

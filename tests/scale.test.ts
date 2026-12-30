@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  cloneDoc,
-  findNode,
-  findSegment,
-  normalizeDoc,
-  segmentPath,
-  mateConnectors,
-  moveNode,
-} from "@/core/doc";
+import { cloneDoc, findNode, findSegment } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { segmentPath } from "@/core/branchpath";
+import { mateConnectors, moveNode } from "@/core/graphedit";
 import { polylineLength } from "@/core/geometry";
 import { connectNet } from "@/core/netconnect";
 import { wireRowsWithLength } from "@/core/routing";

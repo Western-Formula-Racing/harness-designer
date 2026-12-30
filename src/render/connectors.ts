@@ -1,3 +1,4 @@
+import { LayeredRegistry } from "@/core/registry";
 import { el } from "./svg";
 
 /**
@@ -22,20 +23,17 @@ export interface ConnectorSymbol {
   role?: "housing" | "termination";
 }
 
-const symbols = new Map<string, ConnectorSymbol>();
+const symbols = new LayeredRegistry<ConnectorSymbol>();
 
 export function registerConnectorSymbol(symbol: ConnectorSymbol): () => void {
-  symbols.set(symbol.id, symbol);
-  return () => symbols.delete(symbol.id);
+  return symbols.register(symbol.id, symbol);
 }
 
-export const connectorSymbols = (): ConnectorSymbol[] => [...symbols.values()];
-export const visibleConnectorSymbols = (): ConnectorSymbol[] =>
-  [...symbols.values()].filter((s) => !s.hidden);
+export const visibleConnectorSymbols = (): ConnectorSymbol[] => symbols.values().filter((s) => !s.hidden);
 
 /** The symbols a housing or a termination can be drawn with. */
 export const symbolsWithRole = (role: "housing" | "termination"): ConnectorSymbol[] =>
-  [...symbols.values()].filter((s) => !s.hidden && s.role === role);
+  symbols.values().filter((s) => !s.hidden && s.role === role);
 
 export function connectorSymbol(id: string): ConnectorSymbol | undefined {
   return symbols.get(id);

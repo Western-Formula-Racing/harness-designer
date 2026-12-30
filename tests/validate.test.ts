@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectNodes, normalizeDoc } from "@/core/doc";
+import { connectNodes } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import * as routing from "@/core/routing";
 import { sampleDoc } from "@/core/sample";
 import { allRules, registerRule, validateDoc } from "@/core/validate";
@@ -122,6 +123,17 @@ describe("cross-references between tables", () => {
     const issues = validateDoc(doc, t);
     expect(errors(issues)).toEqual([]);
     expect(messages(warnings(issues))).toContain("validate.oneWay");
+  });
+
+  it("warns when the far end says with a dash that no wire goes there", () => {
+    const doc = docWith(
+      ["A", "B"],
+      [
+        { id: "ta", node: "a", title: "A", rows: [["1", "B.1", "", ""]] },
+        { id: "tb", node: "b", title: "B", rows: [["1", "—", "", ""]] },
+      ],
+    );
+    expect(messages(validateDoc(doc, t))).toEqual(["validate.oneWay"]);
   });
 
   it("warns when the two ends declare different colours", () => {
@@ -534,6 +546,22 @@ describe("repeated cavity", () => {
     ).filter((i) => i.rule === "duplicate-cavities");
     expect(issues).toHaveLength(1);
     expect(issues[0]?.severity).toBe("warning");
+  });
+
+  it.each([
+    ["two splices, a warning", "S1", "S2", "warning"],
+    ["a splice and a cavity, a warning", "S1", "C9.1", "warning"],
+    ["the same splice twice, an error", "S1", "S1", "error"],
+    ["a splice and a dash, an error", "S1", "—", "error"],
+  ])("one pin to %s", (_, first, second, severity) => {
+    const issues = validateDoc(
+      doc([
+        ["1", first, ""],
+        ["1", second, ""],
+      ]),
+      t,
+    ).filter((i) => i.rule === "duplicate-cavities");
+    expect(issues.map((i) => i.severity)).toEqual([severity]);
   });
 
   it("a lone cavity reports nothing", () => {

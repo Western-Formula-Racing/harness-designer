@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { deleteEntity, findNode, normalizeDoc, renameNode } from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { deleteEntity, renameNode } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import { connectNet } from "@/core/netconnect";
 import { assignNet, deleteNet, netsAt, netState, renameNet, setNetColor } from "@/core/nets";
 import { connectEnds, moveWireEnd } from "@/core/rewire";

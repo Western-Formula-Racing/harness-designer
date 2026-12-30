@@ -1,26 +1,28 @@
 import type { AppContext } from "@/app/context";
 import { isCollapsed } from "@/core/collapse";
-import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "@/core/autolink";
-import { isCatalog, isDerivedColumn, nameIsFree, renameEntry } from "@/core/catalog";
+import type { AutoLinkResult } from "@/core/autolink";
+import { isCatalog, isDerivedColumn } from "@/core/catalog";
+import { writeCell } from "@/core/celledit";
+import type { CellWrite } from "@/core/celledit";
 import {
-  cell,
   findInline,
   findNode,
   findSegment,
   findTable,
-  isAutoLinkEnabled,
+  nodeForTable,
+  segmentEnds,
+  titleProblem,
+} from "@/core/doc";
+import {
+  cell,
   isCavityTable,
   isFreeRow,
-  nodeForTable,
   ownerName,
-  renameNode,
   resolveDest,
-  segmentEnds,
+  setCell,
   tableColumns,
-  titleProblem,
   isBlankCell,
-} from "@/core/doc";
-import type { TitleProblem } from "@/core/doc";
+} from "@/core/cavity";
 import { lerpPoint } from "@/core/geometry";
 import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
 import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
@@ -30,15 +32,15 @@ import { netKey, netsAt, netsByName, rowNet } from "@/core/nets";
 import { assignTermination } from "./catalog";
 import { assignCable, openCableMenu } from "./cables";
 import { assignConnectorType } from "./connectortype";
-import { openModule } from "./modules";
+import { openModule } from "./moduleWindow";
 import { assignNetTo, assignNewNet } from "./nets";
 import { cellView } from "./cellview";
 import { openColorPicker } from "./colorpicker";
 import { openInlineEditor } from "./inline-edit";
 import { connectorOfRow, openWirePinMenu, openWireToMenu, unwireRow } from "./wireto";
 import { openMenu } from "./menu";
-import type { MenuSearch } from "./menu";
-import type { MenuItem } from "./menu";
+import { renameFromInput } from "./rename";
+import type { MenuItem, MenuSearch } from "./menu";
 
 /**
  * Editing straight on the sheet.
@@ -46,7 +48,7 @@ import type { MenuItem } from "./menu";
  * This module is what took the properties panel's place: it turns a double
  * click on a drawing element into the right editor, and takes care of what the
  * panel used to do implicitly, namely recording the change as a single undo
- * step and firing mutual linking when a table row changes.
+ * step and saying what mutual linking did when a table row changes.
  */
 
 /** Target of an in-place edit. */
@@ -236,26 +238,8 @@ function editConnectorName(app: AppContext, table: Table): boolean {
         commitCell(app, id, TITLE_ROW, 0, value);
         return;
       }
-      // a cell cannot refer to a name with a space or a dot in it
-      const name = value.trim().replace(/[\s.]+/g, "_");
-      if (!name || name === node.name) return;
-      const now = findTable(app.store.doc, id);
-      const title = name + (now?.title ?? "").slice(node.name.length);
-      const lower = name.toLowerCase();
-      const { doc } = app.store;
-      const taken =
-        doc.nodes.some((n) => n.id !== node.id && n.name.trim().toLowerCase() === lower) ||
-        doc.tables.some((o) => o.id !== id && (o.title ?? "").trim().toLowerCase() === title.toLowerCase());
-      if (taken) {
-        app.toast.error(app.t("tables.nameTaken", { name }));
-        return;
-      }
-      let updated = 0;
-      app.store.edit((d) => {
-        const target = findNode(d, node.id);
-        if (target) updated = renameNode(d, target, name);
-      }, "rename");
-      if (updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+      // the title is all there is of the connector here, so it is not left without one
+      if (value.trim()) renameFromInput(app, node.id, value);
     },
   });
   return true;
@@ -305,55 +289,43 @@ const readCell = (table: Table, row: number, col: number): string => {
 };
 
 function commitCell(app: AppContext, id: string, row: number, col: number, value: string): void {
-  // The name of a housing or a termination is what the cavity tables point at.
-  // It has to stay one a row can be told apart by, and renaming it takes the
-  // cavity tables along rather than leaving them naming something that is gone.
-  const named = findTable(app.store.doc, id);
-  if (named && isCatalog(named) && row >= 0 && col === 0 && value !== (named.rows[row]?.[0] ?? "")) {
-    if (!nameIsFree(named, value, row)) {
-      app.toast.error(
-        app.t(value.trim() ? "catalog.nameTaken" : "catalog.nameRequired", { name: value.trim() }),
-      );
-      return;
-    }
-  }
-
-  let refused: TitleProblem | null = null;
-  let owner = "";
-  // a destination written into a row that had none makes a new wire
-  const before = findTable(app.store.doc, id);
-  const hadWire = !!before && row >= 0 && rowHasDestination(before, row);
-  const changed = app.store.edit((doc) => {
-    const table = findTable(doc, id);
-    if (!table) return;
-    if (row === TITLE_ROW) {
-      // two tables never share a name, and a connector's table keeps the connector's
-      refused = titleProblem(doc, table, value);
-      owner = nodeForTable(doc, table)?.name ?? "";
-      if (!refused) table.title = value;
-      return;
-    }
-    if (row === HEAD_ROW) {
-      const head = table.head ?? (table.head = []);
-      while (head.length <= col) head.push("");
-      head[col] = value;
-      return;
-    }
-    const cells = table.rows[row];
-    if (!cells) return;
-    while (cells.length <= col) cells.push("");
-    const before = cells[col] ?? "";
-    cells[col] = value;
-    if (isCatalog(table) && col === 0) renameEntry(doc, table, before, value);
-  }, "cell");
-
-  if (refused) {
-    app.toast.error(app.t(refused === "taken" ? "toast.titleTaken" : "toast.titleUnlinked", { name: owner }));
+  if (row === TITLE_ROW) return commitTitle(app, id, value);
+  if (row === HEAD_ROW) {
+    app.store.edit((doc) => {
+      const table = findTable(doc, id);
+      if (table && value !== (table.head?.[col] ?? "")) setCell((table.head ??= []), col, value);
+    }, "cell");
     return;
   }
-  if (!changed || row < 0) return;
-  runAutoLink(app, id, row, !hadWire);
+
+  let written: CellWrite = {};
+  const changed = app.store.edit((doc) => {
+    written = writeCell(doc, id, row, col, value);
+  }, "cell");
+  if (written.refused) {
+    const key = written.refused === "taken" ? "catalog.nameTaken" : "catalog.nameRequired";
+    app.toast.error(app.t(key, { name: value.trim() }));
+    return;
+  }
+  if (!changed) return;
+  if (written.link) tellLinked(app, written.link);
   warnIfNetsJoined(app, id, row);
+}
+
+/** Two tables never share a name, and a connector's table keeps the connector's. */
+function commitTitle(app: AppContext, id: string, value: string): void {
+  const table = findTable(app.store.doc, id);
+  if (!table || value === (table.title ?? "")) return;
+  const refused = titleProblem(app.store.doc, table, value);
+  if (refused) {
+    const name = nodeForTable(app.store.doc, table)?.name ?? "";
+    app.toast.error(app.t(refused === "taken" ? "toast.titleTaken" : "toast.titleUnlinked", { name }));
+    return;
+  }
+  app.store.edit((doc) => {
+    const target = findTable(doc, id);
+    if (target) target.title = value;
+  }, "cell");
 }
 
 /** The two ends of the wire a row holds, as the tables write them, or null when it holds none. */
@@ -381,36 +353,18 @@ function warnIfNetsJoined(app: AppContext, tableId: string, row: number): void {
   if (names.length > 1) app.toast.error(app.t("toast.netsJoined", { list: names.join(" + ") }));
 }
 
-/** Mutual linking after a row is edited, along with its feedback. */
-export function runAutoLink(app: AppContext, tableId: string, rowIndex: number, newWire = false): void {
+/** Says what mutual linking did at the other end of the wire. */
+function tellLinked(app: AppContext, link: AutoLinkResult): void {
   const { t } = app;
-  const table = findTable(app.store.doc, tableId);
-  if (!table || table.kind !== "table" || !isAutoLinkEnabled(table)) return;
-  if (!rowHasDestination(table, rowIndex)) return;
-
-  let status = "no-destination";
-  let to = "";
-  let conflictWith = "";
-  let fields: string[] = [];
-  app.store.edit((doc) => {
-    const result = autoLinkRow(doc, tableId, rowIndex);
-    // only a wire made by this edit starts from the defaults
-    if (newWire && (result.status === "linked" || result.status === "no-target-table")) {
-      applyBirthDefaults(doc, tableId, rowIndex);
-    }
-    status = result.status;
-    to = result.to ?? "";
-    conflictWith = result.conflictWith ?? "";
-    fields = (result.updatedFields ?? []).map((f) =>
+  const target = link.to ?? "";
+  if (link.status === "linked") app.toast.show(t("toast.autoLinked", { target }));
+  else if (link.status === "updated") {
+    const fields = (link.updatedFields ?? []).map((f) =>
       t(f === "color" ? "table.head.color" : f === "type" ? "table.head.type" : "table.head.section"),
     );
-  }, "autolink");
-
-  if (status === "linked") app.toast.show(t("toast.autoLinked", { target: to }));
-  else if (status === "updated") {
-    app.toast.show(t("toast.autoLinkUpdated", { target: to, fields: fields.join(", ") }));
-  } else if (status === "conflict") {
-    app.toast.error(t("toast.autoLinkConflict", { target: to, other: conflictWith }));
+    app.toast.show(t("toast.autoLinkUpdated", { target, fields: fields.join(", ") }));
+  } else if (link.status === "conflict") {
+    app.toast.error(t("toast.autoLinkConflict", { target, other: link.conflictWith ?? "" }));
   }
 }
 
@@ -640,22 +594,24 @@ function editInline(app: AppContext, id: string): boolean {
 
   const point = lerpPoint(ends[0], ends[1], inline.t);
   const width = Math.max(60, textWidth(inline.text, 11, true) + 24);
+  const write = (value: string): void => {
+    app.store.beginLive();
+    app.store.live((d) => {
+      const it = findInline(d, id);
+      if (it) it.text = value;
+    }, "live");
+  };
   openInlineEditor({
     rect: { x: point.x - width / 2, y: point.y - 9, w: width, h: 18 },
     value: inline.text,
     align: "center",
-    onInput: (value) => {
-      app.store.live((d) => {
-        const it = findInline(d, id);
-        if (it) it.text = value;
-      }, "live");
-    },
+    // the label follows the keys, and all the typing is one undo step
+    onInput: write,
     onCommit: (value) => {
-      app.store.edit((d) => {
-        const it = findInline(d, id);
-        if (it) it.text = value;
-      }, "inline");
+      write(value);
+      app.store.endLive("inline");
     },
+    onCancel: () => app.store.cancelLive(),
   });
   return true;
 }
@@ -693,12 +649,7 @@ function editNode(app: AppContext, id: string): boolean {
     align: "center",
     fontSize: 12.5,
     onCommit: (value) => {
-      let updated = 0;
-      app.store.edit((d) => {
-        const n = findNode(d, id);
-        if (n) updated = renameNode(d, n, value);
-      }, "rename");
-      if (updated > 0) app.toast.show(app.t("toast.renamedRefs", { n: updated }));
+      renameFromInput(app, id, value);
     },
   });
   return true;

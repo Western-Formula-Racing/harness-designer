@@ -23,7 +23,8 @@
  * the fault that makes half a harness look unreachable.
  */
 
-import { nodeForTable, tableColumns } from "./doc";
+import { nodeForTable } from "./doc";
+import { tableColumns } from "./cavity";
 import { snapTo } from "./geometry";
 import { uid } from "./ids";
 import { copyModule, findModule } from "./modules";

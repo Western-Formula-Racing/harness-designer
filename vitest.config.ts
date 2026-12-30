@@ -6,6 +6,7 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
+    allowOnly: false,
     environment: "node",
     include: ["tests/**/*.test.ts"],
     reporters: ["default"],

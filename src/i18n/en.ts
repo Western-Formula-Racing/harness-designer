@@ -8,33 +8,25 @@ export const en = {
 
   /* ---------------- top bar ---------------- */
   "topbar.new": "New",
-  "topbar.new.tip": "New empty document",
   "topbar.sample": "Sample",
-  "topbar.sample.tip": "Load the sample drawing",
   "topbar.open": "Open…",
-  "topbar.open.tip": "Open a .json file",
   "topbar.save": "Save",
-  "topbar.save.tip": "Save to a .json file (Ctrl+S)",
   "topbar.insert": "Insert",
   "topbar.insert.tip": "Insert tables, notes, revisions, title block",
   "topbar.export": "Export",
-  "topbar.export.tip": "Export Excel, SVG, PNG, CSV or print",
   "topbar.check": "Check",
   "topbar.check.tip": "Check table cross-references and note references",
   "topbar.undo.tip": "Undo (Ctrl+Z)",
   "topbar.redo.tip": "Redo (Ctrl+Y)",
   "topbar.fit": "Fit view",
-  "topbar.fit.tip": "Fit the view to the drawing (F)",
   "topbar.snap": "Grid",
   "topbar.square": "Square",
   "topbar.square.tip":
     "Branches run only horizontally or vertically: the corner forms itself and follows the node you move",
   "topbar.snap.tip": "Snap elements to the grid",
-  "topbar.plugins": "Plugins",
   "topbar.plugins.tip": "Manage installed extensions",
   "topbar.language.tip": "Interface language",
   "topbar.commands": "Commands",
-  "topbar.commands.tip": "Search for a command (Ctrl+K)",
   "topbar.menu": "Menu",
   "topbar.menu.close": "Close the menu",
   "topbar.section.document": "Document",
@@ -45,7 +37,6 @@ export const en = {
   "topbar.section.tools": "Tools",
 
   /* ---------------- schematic view ---------------- */
-  "view.mode": "View",
   "view.mode.tip": "Choose what to show: the sheet, the schematic, both, or the tables (V)",
   "view.mode.board": "Sheet only",
   "view.mode.schematic": "Schematic only",
@@ -69,13 +60,11 @@ export const en = {
   "cmd.schematicReset": "Put the schematic boxes back",
   "toast.schematicReset": "Schematic boxes back to the automatic arrangement",
   "toast.schematicPlaced": "No box has been moved by hand: the arrangement is already automatic",
-  "common.on": "ON",
 
   /* ---------------- appearance and navigation ---------------- */
   "topbar.file": "File",
   "topbar.file.tip": "New, open, sample and exports",
   "topbar.branch": "Branch",
-  "topbar.branch.tip": "Draw a harness branch (B)",
   "topbar.check.count": "Check: {n} to review",
   "topbar.check.none": "Check: no problems",
   "theme.tip": "Interface appearance",
@@ -131,7 +120,6 @@ export const en = {
     "An error in your plugin does not stop the program: it is isolated and shown in the panel, with the plugin marked as failed.",
   "guide.plugins.rules.trust":
     "Plugins run with the same permissions as the page. Only install what you trust, and say so to whoever will use yours.",
-  "common.off": "OFF",
 
   /* ---------------- canvas ---------------- */
   "canvas.zoom": "{percent}%",
@@ -244,58 +232,15 @@ export const en = {
   "export.png": "Export PNG",
   "export.csv": "Wire list CSV",
   "export.print": "Print",
-  "export.json": "Save JSON",
 
   /* ---------------- properties panel ---------------- */
-  "props.title": "Properties",
-  "props.empty": "Nothing selected.",
-  "props.emptyHelp":
-    "Select an element on the sheet to edit its properties, or right-click to draw and edit.",
   "props.quickGuide": "Quick guide",
-  "props.guide.rightClick": "<b>Right-click</b> anywhere: menu with every available action.",
-  "props.guide.branch":
-    "<b>Draw a branch</b> (key <b>B</b>): click to place points; the node highlighted in blue is the one you will snap to.",
-  "props.guide.drag": "Drag elements to move them; drag empty space to pan, wheel to zoom.",
-  "props.guide.keys":
-    "<b>Del</b> removes the selection, <b>Ctrl+Z</b> undoes, <b>Ctrl+K</b> searches commands.",
 
-  "props.node.connector": "Node / Connector",
-  "props.node.junction": "Junction",
-  "props.node.junctionNote":
-    "Node inside the bundle. Connectors and splices belong at branch ends: draw a branch from here and turn its end into a termination.",
-  "props.field.type": "Type",
-  "props.field.type.junction": "Junction",
-  "props.field.type.connector": "Connector",
-  "props.field.style": "Termination style",
-  "props.field.name": "Name (e.g. C1, P1, QC1)",
-  "props.field.refs": "Note references (e.g. [1, 2, 5])",
-  "props.field.x": "X",
-  "props.field.y": "Y",
-  "props.createCavity": "Create cavity table",
   "props.delete": "Delete",
 
-  "props.segment.title": "Harness branch",
-  "props.field.length": "Length (e.g. 12 ft, 30 cm)",
-  "props.field.covering": "Coverings / references (e.g. [20, 14])",
-  "props.addInline": "Add inline label",
-  "props.split": "Split branch",
-
-  "props.inline.title": "Inline label / component",
-  "props.field.text": "Text",
-  "props.field.color": "Colour (name or #hex)",
-  "props.field.position": "Position along the branch (from 0 to 1)",
-
   "props.table.title": "Table",
-  "props.field.tableTitle": "Title",
   "props.field.linkedNode": "Linked connector",
   "props.linkedNode.none": "(none)",
-  "props.table.colorHelp":
-    "In the Colour column type a colour (red, black, #hex…) or several colours separated by commas for a banded swatch.",
-  "props.table.addRow": "+ Row",
-  "props.table.removeRow": "− Row",
-  "props.table.addCol": "+ Column",
-  "props.table.removeCol": "− Column",
-  "props.table.deleteTable": "Delete table",
   "props.table.rowMenu": "Row {n} actions",
   "props.table.insertAbove": "Insert row above",
   "props.table.insertBelow": "Insert row below",
@@ -305,15 +250,7 @@ export const en = {
   "props.table.moveDown": "Move down",
   "props.table.deleteColumn": "Delete column {n}",
   "props.table.importCsv": "Import CSV…",
-  "props.table.autoLink": "Automatic tracking",
-  "props.table.autoLinkHelp":
-    "Filling in “To” and “PIN” also fills the matching cavity in the destination connector, with the same colour and section.",
-  "props.table.autoLinkOffHelp":
-    "Isolated table: what you write here stays a note. It neither fills other connectors nor is filled by them, and it takes no part in the two-ends check.",
   "props.table.autoLinkOff": "Automatic tracking disabled",
-  "props.table.colorCell": "Row {r} colour: {value}",
-  "props.table.headerCell": "Column {n} heading",
-  "props.table.cell": "Row {r}, column {c}",
   "props.linkedNode.unnamed": "(unnamed connector)",
 
   "props.titleblock.title": "Title block",
@@ -329,15 +266,12 @@ export const en = {
   /* ---------------- default table headings ---------------- */
   "table.head.cavity": "Cavity",
   "table.head.dest": "To",
-  "table.head.conductor": "Conductor",
   "table.head.color": "Colour",
   "table.head.section": "Section",
   "table.head.type": "Wire type",
   "table.head.length": "Length",
-  "table.head.contactPn": "Contact PN",
   "table.head.notes": "Notes",
   "table.head.function": "Function",
-  "table.head.din": "DIN",
   "table.head.pin": "PIN",
   "table.head.num": "#",
   "table.head.note": "Note",
@@ -409,6 +343,7 @@ export const en = {
   "dialog.confirm": "Confirm",
   "dialog.new.title": "New document",
   "dialog.new.body": "Create a new empty document? Changes not saved to a file will be lost.",
+  "dialog.open.body": "Open another drawing? Changes not saved to a file will be lost.",
   "dialog.sample.title": "Load sample",
   "dialog.sample.body": "Load the sample drawing? It will replace the current document.",
   "dialog.invalidFile": "Invalid file: {error}",
@@ -420,8 +355,6 @@ export const en = {
   "dialog.covering.label": "Coverings (e.g. [20, 14])",
   "dialog.text.title": "Label text",
   "dialog.text.label": "Text",
-  "dialog.tableTitle.title": "Table title",
-  "dialog.tableTitle.label": "Title",
   "dialog.refs.title": "Note references",
   "dialog.refs.label": "References (e.g. [1, 2, 5])",
   "dialog.coordinates.title": "Node coordinates",
@@ -502,6 +435,8 @@ export const en = {
   "toast.renamedRefs": "Updated {n} references in the tables",
   "toast.storageFull": "Autosave failed: browser storage is full. Save to a file.",
   "toast.storageOff": "Autosave is not available in this browser. Save to a file.",
+  "toast.autosaveUnreadable":
+    "The drawing left in this browser could not be read. A copy was kept in the browser storage as “{key}”.",
   "toast.otherTab": "This drawing is open in another tab as well: the last autosave wins.",
 
   "find.title": "Find and replace",
@@ -630,7 +565,6 @@ export const en = {
   "toast.titleTaken": "Another table already has that name",
   "toast.titleUnlinked":
     "This is the table of {name}: its title has to start with that name. Rename the connector to rename both. If the table belongs to another connector, pick it with Link to a connector… in the table's right-click menu.",
-  "toast.offlineReady": "Application available offline too",
   "toast.updateReady": "A newer version is ready",
   "toast.updateReload": "Reload",
   "toast.wirelistUpdated": "Wire list updated: {n} wires",
@@ -696,7 +630,6 @@ export const en = {
   "menu.termination": "Termination…",
   "table.title.housings": "Housings",
   "table.title.terminations": "Terminations",
-  "table.head.termination": "Termination",
   "catalog.head.name": "Name",
   "catalog.head.cavities": "# of Cavities",
   "catalog.head.manufacturer": "Manufacturer",

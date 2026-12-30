@@ -23,7 +23,9 @@ import {
   usageOf,
 } from "@/core/catalog";
 import type { CatalogField, CatalogKind, EntryValues, Fitted } from "@/core/catalog";
-import { cell, deleteEntity, findTable, isCavityTable, ownerName, tableColumns } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import { cell, isCavityTable, ownerName, tableColumns } from "@/core/cavity";
+import { deleteEntity } from "@/core/graphedit";
 import { catalogTable } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { searchList } from "@/core/picksearch";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkWireEnds } from "@/core/wireends";
 import { isGroundColor, wireColorKey } from "@/core/colors";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { exemptColorKeys, setColorExempt } from "@/core/exempt";
 import { validateDoc } from "@/core/validate";
 import type { HarnessDoc } from "@/core/types";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { connectNet } from "@/core/netconnect";
 import { netsByName } from "@/core/nets";
 import { clearRow, deleteFromSheet } from "@/core/rewire";

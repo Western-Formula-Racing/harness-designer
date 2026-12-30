@@ -93,6 +93,9 @@ function page(typed: string | null = "Front") {
   };
   const toast = { show: vi.fn(), error: vi.fn() };
   const store = new Store();
+  const pickSave = vi.fn((names: string[]): Promise<{ name: string } | "elsewhere" | null> =>
+    Promise.resolve({ name: names[0]! }),
+  );
   const session = createFileSession({
     store,
     toast,
@@ -103,11 +106,11 @@ function page(typed: string | null = "Front") {
       const link = session.link();
       if (link !== undefined) kept.link = link;
     },
-    pickSave: (names) => Promise.resolve({ name: names[0]! }),
+    pickSave,
   });
   store.setPersister(() => session.queueAutosave());
   const retitle = (title: string): void => void store.edit((d) => void (d.meta.title = title));
-  return { session, store, dialogs, toast, kept, retitle };
+  return { session, store, dialogs, toast, kept, retitle, pickSave };
 }
 const onDisk = async (name = "Front.json"): Promise<string> =>
   (JSON.parse(await readFile(join(dir, name), "utf8")) as { meta: { title: string } }).meta.title;
@@ -191,6 +194,15 @@ describe("saving where the browser cannot write files", () => {
     p.retitle("new");
     await p.session.save();
     expect([await onDisk("Rear.json"), await onDisk("Other.json")]).toEqual(["rear", "new"]);
+  });
+
+  it("keeps the file when a drawing from elsewhere is looked for and none is chosen", async () => {
+    const p = page();
+    await p.session.restore(null);
+    await p.session.save();
+    p.pickSave.mockResolvedValueOnce("elsewhere");
+    await p.session.open();
+    expect(p.session.name).toBe("Front.json");
   });
 });
 

@@ -1,6 +1,5 @@
 import type { PinNeed } from "@/core/modules";
-import { isCavityTable, tableColumns } from "@/core/doc";
-import type { TableColumns } from "@/core/doc";
+import { isCavityTable, tableColumns, type TableColumns } from "@/core/cavity";
 import { colorsOf } from "@/core/colors";
 import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
@@ -226,8 +225,8 @@ export function drawTable(
   const colorCol = colorColumn(table);
   const cols = tableColumns(table);
   const { cavity: cavityCol, section: sizeCol } = cols;
-  /** buttons, put on last, over the hit area of the title */
-  const onTop: SVGGElement[] = [];
+  /** buttons and marks, put on last, over the hit area of the title */
+  const onTop: SVGElement[] = [];
   let y = 0;
 
   /** Marks one cell Find matched; behind the text, so the text stays readable. */
@@ -264,6 +263,20 @@ export function drawTable(
     },
     g,
   );
+
+  /** A mark in the title that has something to say when pointed at, and is otherwise the title. */
+  const hint = (mark: SVGElement, tip: string): void => {
+    if (nets.exporting) return;
+    const attrs = {
+      "data-tip": tip,
+      "data-ent": "table",
+      "data-id": table.id,
+      "data-row": -2,
+      "data-col": 0,
+    };
+    for (const [name, value] of Object.entries(attrs)) mark.setAttribute(name, String(value));
+    onTop.push(mark);
+  };
 
   if (table.title) {
     el(
@@ -306,8 +319,8 @@ export function drawTable(
       g,
     );
     if (orphan) {
-      text(6, ROW_H - 5, "⚠", { "font-size": FONT + 1, fill: palette().errorStroke }, g).setAttribute(
-        "data-tip",
+      hint(
+        text(6, ROW_H - 5, "⚠", { "font-size": FONT + 1, fill: palette().errorStroke }, g),
         t("table.noConnector"),
       );
     }
@@ -319,7 +332,7 @@ export function drawTable(
     if (folds) onTop.push(drawFold(W, table, t));
     if (pictured) onTop.push(drawViewSwitch(W - TOGGLE_W, table, t));
     if (isolated) {
-      text(
+      const off = text(
         W - 6 - (pictured ? TOGGLE_W * 2 : folds ? TOGGLE_W : 0),
         ROW_H - 5,
         "⊘",
@@ -329,7 +342,8 @@ export function drawTable(
           fill: palette().textDim,
         },
         g,
-      ).setAttribute("title", t("props.table.autoLinkOff"));
+      );
+      hint(off, t("props.table.autoLinkOff"));
     }
     y += ROW_H;
   }
@@ -654,8 +668,8 @@ function drawTakeAll(left: number, n: number, table: Table, t: Translate): SVGGE
   return g;
 }
 
-/** What the title answers to, and over it the buttons at its end. */
-function drawTitleHit(table: Table, W: number, g: Element, buttons: readonly SVGGElement[]): void {
+/** What the title answers to, and over it its buttons and marks. */
+function drawTitleHit(table: Table, W: number, g: Element, onTop: readonly SVGElement[]): void {
   // title: row -2
   if (table.title) {
     el(
@@ -675,11 +689,11 @@ function drawTitleHit(table: Table, W: number, g: Element, buttons: readonly SVG
       g,
     );
   }
-  g.append(...buttons);
+  g.append(...onTop);
 }
 
 /** The rows Find matched a cell of. */
-function foundRows(found: ReadonlySet<string> | undefined): Set<number> {
+export function foundRows(found: ReadonlySet<string> | undefined): Set<number> {
   const rows = new Set<number>();
   for (const key of found ?? []) {
     const row = /^r:(\d+):/.exec(key)?.[1];

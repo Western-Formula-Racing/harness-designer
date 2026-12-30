@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Store } from "@/core/store";
-import { findNode, findTable, normalizeDoc } from "@/core/doc";
+import { findNode, findTable } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import type { AppContext, RendererApi } from "@/app/context";
 import type { Rect } from "@/core/types";
 import { MAX_NUDGE, separateOverlaps, settleSheetDrop, growTable } from "@/ui/separate";

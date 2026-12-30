@@ -1,6 +1,7 @@
 /** What pressing a suggested wire does, on the sheet and in the table view alike. */
 import type { AppContext } from "@/app/context";
-import { tableColumns, findTable } from "@/core/doc";
+import { tableColumns } from "@/core/cavity";
+import { findTable } from "@/core/doc";
 import { suggestedWires, takeSuggestions } from "@/core/wiresuggest";
 import { editOnSheet } from "./sheet-edit";
 import { wireRow } from "./wireto";
