@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { connectNodes, normalizeDoc } from "@/core/doc";
+import * as routing from "@/core/routing";
 import { sampleDoc } from "@/core/sample";
 import { allRules, registerRule, validateDoc } from "@/core/validate";
 import type { ValidationRule } from "@/core/validate";
@@ -396,6 +397,26 @@ describe("rule registry", () => {
   afterEach(() => {
     while (disposers.length) disposers.pop()?.();
     vi.restoreAllMocks();
+  });
+
+  it("routes once per validation, including cable checks, and sees later edits", () => {
+    const doc = docWith(
+      ["A", "B", "C", "D"],
+      [
+        { id: "ta", node: "a", title: "A", rows: [["1", "B.1"]] },
+        { id: "tb", node: "b", title: "B", rows: [["1", "A.1"]] },
+      ],
+    );
+    connectNodes(doc, "a", "c");
+    connectNodes(doc, "b", "d");
+    doc.cables = [{ name: "X", twisted: false, shielded: false, cores: 2 }];
+    const route = vi.spyOn(routing, "routeWires");
+
+    expect(rules(validateDoc(doc, t))).toContain("wire-routing");
+    expect(route).toHaveBeenCalledTimes(1);
+    connectNodes(doc, "c", "d");
+    expect(rules(validateDoc(doc, t))).not.toContain("wire-routing");
+    expect(route).toHaveBeenCalledTimes(2);
   });
 
   it("registerRule adds a rule and the returned function removes it", () => {

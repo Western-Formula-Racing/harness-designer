@@ -18,48 +18,28 @@ import {
   tableForNode,
 } from "@/core/doc";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
-import { otherSizeRows } from "@/core/filldefaults";
-import { checkMates, mateHasProblem, mateNeeds } from "@/core/mates";
+import { mateHasProblem } from "@/core/mates";
 import type { MateCheck } from "@/core/mates";
-import {
-  checkModules,
-  findModule,
-  hasProblem,
-  moduleShape,
-  neededNets,
-  pluggedInto,
-  wrongPins,
-} from "@/core/modules";
+import { findModule, hasProblem, moduleShape, pluggedInto, wrongPins } from "@/core/modules";
 import type { SocketCheck, SocketPlace } from "@/core/modules";
-import { overrideRows } from "@/core/nets";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
 import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
-import type {
-  HarnessDoc,
-  HNode,
-  Inline,
-  Point,
-  Rect,
-  Segment,
-  Selection,
-  Table,
-  Viewport,
-} from "@/core/types";
+import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawPlugTarget, drawWarning } from "./modules";
+import { tableDiagnostics } from "./tableDiagnostics";
 import { drawTable, tableSize } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
 import type { TagPlace } from "./tabletag";
-import { pinInfo } from "@/core/pininfo";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
-import { checkWireEnds } from "@/core/wireends";
 import { el, text, textWidth } from "./svg";
-import { palette, withPaper } from "./palette";
+import { NET_DIM, palette, withPaper } from "./palette";
+import { centered, ViewportLayout } from "./viewport";
 import { BEND_R, drawWirePreview, fillet, filletedPath } from "./wires";
 import type { Sight } from "./wires";
 
@@ -88,19 +68,13 @@ const FACE_PICK_OUT = 26;
 const FACE_PICK_R = 11;
 /** Size of the handle a bend is dragged by, shown only on a selected branch. */
 const BEND_HANDLE_R = 5;
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 4;
-/** Highest zoom the automatic fit may reach; beyond it the drawing blows up. */
-const FIT_ZOOM = 2;
+const ZOOM = { min: 0.15, max: 4, fit: 2 };
 /** Margin around the content, in document units. */
 const CONTENT_MARGIN = 70;
 /** Space between the nose of a connector and its name. */
 const LABEL_GAP = 6;
 /** Box used when the document is empty. */
 const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
-
-/** How much is left of what is not on the lit net: enough to read where it is, and no more. */
-export const NET_DIM = 0.22;
 
 /** A point `by` along the way from `from` towards `toward`. */
 function stepFrom(from: Point, toward: Point, by: number): Point {
@@ -129,14 +103,7 @@ function labelReach(node: HNode): number {
   return tip + LABEL_GAP + textWidth(label, 12.5, true);
 }
 
-/**
- * Drawing engine. It always redraws everything: `#world` is emptied and rebuilt
- * from the document. The cost is negligible next to the complexity of a
- * differential update, and no state can drift out of step.
- *
- * L'unica accortezza è temporale: i ridisegni richiesti nello stesso frame
- * are coalesced, so a drag does not pay for one draw per event.
- */
+/** Coalesce redraws into one SVG rebuild per frame. */
 export class Renderer implements RendererApi {
   hoverNodeId: string | null = null;
   branchPreviewTo: Point | null = null;
@@ -156,15 +123,17 @@ export class Renderer implements RendererApi {
   private frame: number | null = null;
   /** Grid box during export; outside export the grid is unbounded. */
   private exportRect: Rect | null = null;
-  /** Size of the sheet at the last draw, to keep the middle where it was. */
-  private size = { w: 0, h: 0 };
-  /** What the last fit produced, to tell a chosen view from an offered one. */
-  private fittedView: Viewport | null = null;
+  private readonly layout: ViewportLayout;
 
   constructor(opts: RendererOptions) {
     this.store = opts.store;
     this.t = opts.t;
     this.svg = opts.svg;
+    this.layout = new ViewportLayout(
+      () => this.svg.getBoundingClientRect(),
+      () => this.contentBBox(),
+      ZOOM,
+    );
     this.world = opts.world;
     this.zoomLabel = opts.zoomLabel ?? null;
   }
@@ -187,40 +156,12 @@ export class Renderer implements RendererApi {
     this.draw();
   }
 
-  /**
-   * Holds the middle of the sheet still when the sheet changes size.
-   *
-   * The window being resized used to leave the drawing wherever the top left
-   * corner happened to put it; with the schematic alongside, the sheet also
-   * changes width every time the views are switched, and a drawing that slides
-   * off the edge each time is not something anybody would put up with.
-   */
-  private keepCentre(): void {
-    const rect = this.svg.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dx = (rect.width - this.size.w) / 2;
-    const dy = (rect.height - this.size.h) / 2;
-    const known = this.size.w > 0;
-    const view = this.store.view;
-    // put the new size away before moving the view: setView asks for a redraw,
-    // and the one it asks for has to find nothing left to correct
-    this.size = { w: rect.width, h: rect.height };
-    if (!known || (!dx && !dy)) return;
-    // A view still exactly as the last fit left it was never chosen by anybody,
-    // so it is fitted again to the size it now has. One somebody panned or
-    // zoomed themselves is theirs: it keeps what was in the middle, and the
-    // scale they picked.
-    if (this.fittedView && sameView(view, this.fittedView)) {
-      this.fitView();
-      return;
-    }
-    this.store.setView({ k: view.k, x: view.x + dx, y: view.y + dy });
-  }
-
   private draw(): void {
-    // not while exporting: that draw runs at a fixed box of its own, and moving
-    // the working view from inside it would be a side effect of saving a file
-    if (this.exportRect === null) this.keepCentre();
+    // The export uses its own bounds and must leave the working view untouched.
+    if (this.exportRect === null) {
+      const resized = this.layout.resize(this.store.view);
+      if (resized) this.store.setView(resized);
+    }
     const doc = this.store.doc;
     const view = this.store.view;
     const exporting = this.exportRect !== null;
@@ -275,18 +216,7 @@ export class Renderer implements RendererApi {
       }
       return dim;
     };
-    const overrides = exporting ? new Map<string, Set<number>>() : overrideRows(doc);
-    const otherSizes = exporting ? new Map<string, Set<number>>() : otherSizeRows(doc);
-
-    // rows conflicting with the two-ends rule are computed once per draw and
-    // apply to every table involved
-    const wireErrors = checkWireEnds(doc).rowsByTable;
-    const info = exporting ? undefined : pinInfo(doc);
-    // like the other marks of the check, what is wrong with a plugged connector is not part of the drawing
-    const plugged = exporting ? [] : checkModules(doc);
-    /** by table, the rows that are not what the module needs, or the other half of the mate, has there, with what that is */
-    const matings = exporting ? [] : checkMates(doc);
-    const needs = new Map([...neededNets(plugged), ...mateNeeds(matings)]);
+    const { wireErrors, plugged, matings, marksFor } = tableDiagnostics(doc, exporting);
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
@@ -300,12 +230,9 @@ export class Renderer implements RendererApi {
         current?.startsWith(table.id + "|") ? current.slice(table.id.length + 1) : undefined,
         !exporting && isOrphanTable(doc, table),
         {
-          overrides: overrides.get(table.id),
-          otherSizes: otherSizes.get(table.id),
-          needs: needs.get(table.id),
+          ...marksFor(table.id),
           lit: net?.rows.get(table.id),
           picked: !exporting && this.pin?.table === table.id ? this.pin.cavity : undefined,
-          ...(info ? { info } : {}),
           exporting,
         },
       );
@@ -1332,69 +1259,25 @@ export class Renderer implements RendererApi {
   /* ---------------- view ---------------- */
 
   fitView(): void {
-    const box = this.contentBBox();
-    const rect = this.svg.getBoundingClientRect();
-    // A sheet that is not on screen has no size, so there is no ratio to fit to
-    // and nothing to look at either: fitting it would only work out a view from
-    // a zero and leave the drawing somewhere off the edge for when it comes
-    // back. It is fitted when it is shown.
-    if (!rect.width || !rect.height) return;
-    const raw = Math.min(rect.width / box.w, rect.height / box.h);
-    const k = Number.isFinite(raw) && raw > 0 ? clamp(raw, MIN_ZOOM, FIT_ZOOM) : 1;
-    // fitted to this size: the next draw has nothing left to make up for
-    this.size = { w: rect.width, h: rect.height };
-    const view: Viewport = {
-      k,
-      x: (rect.width - box.w * k) / 2 - box.x * k,
-      y: (rect.height - box.h * k) / 2 - box.y * k,
-    };
-    this.fittedView = { ...view };
-    this.store.setView(view);
+    const view = this.layout.fit();
+    if (view) this.store.setView(view);
   }
 
   centerOn(rect: Rect): void {
-    const area = this.svg.getBoundingClientRect();
-    const k = this.store.view.k;
-    this.store.setView({
-      k,
-      x: area.width / 2 - (rect.x + rect.w / 2) * k,
-      y: area.height / 2 - (rect.y + rect.h / 2) * k,
-    });
+    this.store.setView(centered(this.svg.getBoundingClientRect(), rect, this.store.view.k));
   }
 
-  /** `pivotScreen` is in window coordinates (clientX/clientY), like the events. */
   zoomBy(factor: number, pivotScreen?: Point): void {
-    const view = this.store.view;
-    const k = clamp(view.k * factor, MIN_ZOOM, MAX_ZOOM);
-    if (k === view.k) return;
-    const rect = this.svg.getBoundingClientRect();
-    const px = pivotScreen ? pivotScreen.x - rect.left : rect.width / 2;
-    const py = pivotScreen ? pivotScreen.y - rect.top : rect.height / 2;
-    // the point under the pointer stays put
-    this.store.setView({
-      k,
-      x: px - ((px - view.x) * k) / view.k,
-      y: py - ((py - view.y) * k) / view.k,
-    });
+    const view = this.layout.zoomBy(this.store.view, factor, pivotScreen);
+    if (view) this.store.setView(view);
   }
 
   screenToWorld(ev: { clientX: number; clientY: number }): Point {
-    const rect = this.svg.getBoundingClientRect();
-    const view = this.store.view;
-    return {
-      x: (ev.clientX - rect.left - view.x) / view.k,
-      y: (ev.clientY - rect.top - view.y) / view.k,
-    };
+    return this.layout.screenToWorld(this.store.view, ev);
   }
 
-  /** The reverse conversion, used to place the editor over the right cell. */
   worldToScreen(point: Point): Point {
-    const rect = this.svg.getBoundingClientRect();
-    const view = this.store.view;
-    return {
-      x: point.x * view.k + view.x + rect.left,
-      y: point.y * view.k + view.y + rect.top,
-    };
+    return this.layout.worldToScreen(this.store.view, point);
   }
 
   nodeNear(point: Point, radius: number): string | null {
@@ -1449,10 +1332,6 @@ export class Renderer implements RendererApi {
     );
   }
 }
-
-/** Two views that are the same to the pixel, which is what "untouched" means. */
-export const sameView = (a: Viewport, b: Viewport): boolean =>
-  Math.abs(a.k - b.k) < 1e-6 && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 
 /** Selection box of a node, taking in both symbol and label. */
 function nodeBox(node: HNode): Rect {

@@ -25,19 +25,11 @@ import { copySelection, countOf, isEmptyClipping } from "@/core/clipboard";
 import { heldClipping, hold, pasteHeldAt } from "@/ui/clipboard";
 import { pointerAt } from "@/ui/pointer";
 import { uid } from "@/core/ids";
-import {
-  cableLines,
-  cavityTable,
-  notesTable,
-  revisionsTable,
-  titleBlock,
-  wireListHeadings,
-} from "@/core/factories";
+import { cavityTable, notesTable, revisionsTable, titleBlock, routedWireList } from "@/core/factories";
 import { sampleDoc } from "@/core/sample";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
-import { wireRowsWithLength } from "@/core/routing";
-import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
+import { wireListRows } from "@/core/wirelist";
 import { getLocale, locales, setLocale } from "@/i18n";
 import { exportPngFile, exportSvgFile, exportWireCsv, exportXlsxFile, printDrawing } from "@/io/exporters";
 import { deleteCatalogFlow, insertHousings, startingCatalogs } from "@/ui/catalog";
@@ -229,13 +221,12 @@ function copyingText(): boolean {
  */
 function refreshWireList(app: AppContext): void {
   const t = app.t;
-  const wires = wireRowsWithLength(app.doc);
+  const { wires, headings: head, cables } = routedWireList(t, app.doc);
   if (wires.length === 0) {
     app.toast.show(t("wirelist.empty"));
     return;
   }
-  const head = wireListHeadings(t, app.doc.wireUnit, namesNets(wires), namesCables(wires));
-  const rows = wireListRows(wires, cableLines(t, app.doc));
+  const rows = wireListRows(wires, cables);
   const title = t("table.title.wirelist");
   const existing = app.doc.tables.find((tb) => tb.kind === "table" && tb.title === title);
 

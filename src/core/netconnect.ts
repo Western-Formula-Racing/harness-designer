@@ -35,6 +35,7 @@ import type { NetGraph, NetPin } from "./netgraph";
 import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
 import { namedNodes } from "./routing";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
+import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, wireUnitOf } from "./wiresize";
 
 export interface ConnectResult {
@@ -317,7 +318,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
         if (styles.get(to) !== "splice" || written !== to) continue;
         splices.add(to);
       } else if (!lost && !onNet.has(to)) continue;
-      gone.add([id, to].sort().join("|"));
+      gone.add(wireKey(id, to));
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
       if (cols.cable !== undefined) row[cols.cable] = "";
@@ -477,13 +478,13 @@ function wireChain(
       result.stuck.push(wire.a, wire.b);
       return false;
     }
-    linked.add([a, b].sort().join("|"));
+    linked.add(wireKey(a, b));
   }
   const pinsOf = (connector: string): NetPin[] => here.filter((p) => p.connector === connector);
   for (let i = 1; i < order.length; i++) {
     const a = order[i - 1]!;
     const b = order[i]!;
-    if (linked.has([a, b].sort().join("|"))) continue;
+    if (linked.has(wireKey(a, b))) continue;
     const from = pinsOf(a);
     const to = pinsOf(b);
     addWire(doc, freePin(from) ?? from[from.length - 1]!, freePin(to) ?? to[to.length - 1]!, result);

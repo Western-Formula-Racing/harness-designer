@@ -69,7 +69,7 @@ export default defineConfig({
     sourcemap: false,
     assetsInlineLimit: 100_000_000,
     rollupOptions: {
-      output: { format: "iife", inlineDynamicImports: true, entryFileNames: "app.js" },
+      output: { format: "iife", codeSplitting: false, entryFileNames: "app.js" },
     },
   },
 });

@@ -14,7 +14,7 @@ import {
 } from "@/core/cables";
 import { copySelection, pasteClipping } from "@/core/clipboard";
 import { findNode, normalizeDoc, renameNode } from "@/core/doc";
-import { cableLines, wireListHeadings } from "@/core/factories";
+import { cableLines, routedWireList, wireListHeadings } from "@/core/factories";
 import { connectNet } from "@/core/netconnect";
 import { connectEnds, disconnectWire, moveWireEnd } from "@/core/rewire";
 import { wireRowsWithLength } from "@/core/routing";
@@ -22,7 +22,7 @@ import { sampleDoc } from "@/core/sample";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
-import { buildWireList, namesCables, namesNets, wireListCsv, wireListRows } from "@/core/wirelist";
+import { buildWireList, wireListCsv, wireListRows } from "@/core/wirelist";
 import { at, star } from "./nethelpers";
 
 const t = (key: string, p?: Record<string, string | number>): string =>
@@ -217,7 +217,15 @@ describe("the check", () => {
 });
 
 describe("the wire list with cables", () => {
-  const list = (doc: HarnessDoc): string[][] => wireListRows(wireRowsWithLength(doc), cableLines(t, doc));
+  const list = (doc: HarnessDoc): string[][] => {
+    const { wires, cables } = routedWireList(t, doc);
+    return wireListRows(wires, cables);
+  };
+
+  it("keeps an empty drawing with a declared cable free of wire and cable rows", () => {
+    const doc = normalizeDoc({ cables: [{ name: "CAN1" }] });
+    expect(routedWireList(t, doc)).toEqual({ wires: [], headings: wireListHeadings(t), cables: [] });
+  });
 
   it("has the cable as one line with one length, and its wires under it", () => {
     const doc = bus();
@@ -232,10 +240,9 @@ describe("the wire list with cables", () => {
       ["2", "B.1", "C.1", "500 mm", ""],
       ["3", "B.2", "C.2", "500 mm", ""],
     ]);
-    const wires = wireRowsWithLength(doc);
-    const head = wireListHeadings(t, undefined, namesNets(wires), namesCables(wires));
-    expect(rows.every((r) => r.length === head.length)).toBe(true);
-    expect(wireListCsv(wires, head, cableLines(t as never, doc)).split("\r\n")).toHaveLength(6);
+    const { wires, headings, cables } = routedWireList(t, doc);
+    expect(rows.every((r) => r.length === headings.length)).toBe(true);
+    expect(wireListCsv(wires, headings, cables).split("\r\n")).toHaveLength(6);
   });
 
   it("keeps the length of every wire of a cable that cannot be made", () => {

@@ -25,6 +25,7 @@ import { farRow } from "./nets";
 import { endpointConnector, routeWires } from "./routing";
 import type { RoutedWire } from "./routing";
 import type { Cable, CableGround, HarnessDoc } from "./types";
+import { wireKey } from "./wirekey";
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 export const cableKey = (name: string): string => name.trim().toLowerCase();
@@ -248,7 +249,8 @@ export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): Ca
       endpointConnector(r.wire.to),
     ];
     const ends = first ? pairOf(first) : null;
-    const same = !!ends && wires.every((r) => [...pairOf(r)].sort().join("|") === [...ends].sort().join("|"));
+    const key = ends && wireKey(...ends);
+    const same = key !== null && wires.every((r) => wireKey(...pairOf(r)) === key);
     const length = first?.lengthMm ?? null;
     return {
       cable,

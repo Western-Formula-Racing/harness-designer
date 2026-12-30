@@ -26,6 +26,21 @@ describe("what a pin is and where it goes", () => {
     expect(info(doc, "tC1", "2")).toEqual({ what: "", to: [], ends: [], size: "" });
   });
 
+  it("keeps splice notes on their original rows when a pin has several wires", () => {
+    const doc = star({
+      A: [
+        { cav: "1", to: "S1" },
+        { cav: "2", to: "S1" },
+        { cav: "1", to: "S2" },
+      ],
+    });
+    const table = doc.tables[0]!;
+    table.beyond = { 0: { to: "B" }, 1: { to: "C" }, 2: { to: "D" } };
+    const read = pinInfo(doc);
+    expect(read(table, "2").ends).toEqual(["S1 → C"]);
+    expect(read(table, "1").ends).toEqual(["S1 → B", "S2 → D"]);
+  });
+
   it("follows the wire through splices, even one after another or in a ring", () => {
     const doc = withNodes(
       star({

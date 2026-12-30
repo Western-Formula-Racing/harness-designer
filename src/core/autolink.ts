@@ -3,10 +3,10 @@ import { rowNet } from "./netgraph";
 import { applyWireDefaults } from "./defaults";
 import { columnUnit, sameSize, sizeAcross, wireUnitOf } from "./wiresize";
 import {
-  NOT_CONNECTED_RE,
   cavityTables,
   cell,
   isAutoLinkEnabled,
+  isBlankCell,
   resolveDest,
   rowTowards,
   tableColumns,
@@ -128,8 +128,7 @@ function alignField(
     ? sameSize(value, columnUnit(size.from, size.unit), current, columnUnit(size.to, size.unit))
     : current === value;
   if (same) return false;
-  // a dash is a cell with nothing in it: it does not hold the other end's value back
-  if (current && !overwrite && !NOT_CONNECTED_RE.test(current)) return false;
+  if (!overwrite && !isBlankCell(current)) return false;
   padRow(to, targetCol + 1);
   to[targetCol] = size ? sizeAcross(value, size.from, size.to, size.unit) : value;
   return true;

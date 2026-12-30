@@ -12,14 +12,10 @@ import { connectorType } from "@/core/connectortypes";
 import { colorsOf } from "@/core/colors";
 import { cavityTables, cell, findTable, isCavityTable, isOrphanTable, tableColumns } from "@/core/doc";
 import type { TableColumns } from "@/core/doc";
-import { checkMates, mateNeeds } from "@/core/mates";
-import { checkModules, neededNets } from "@/core/modules";
-import { findNet, overrideRows, rowNet } from "@/core/nets";
-import { pinInfo } from "@/core/pininfo";
+import { findNet, rowNet } from "@/core/nets";
 import type { Table } from "@/core/types";
-import { checkWireEnds } from "@/core/wireends";
-import { otherSizeRows } from "@/core/filldefaults";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
+import { tableDiagnostics } from "@/render/tableDiagnostics";
 import { beyondText, HEAD_ROW, needText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
@@ -116,11 +112,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     host.setAttribute("aria-label", t("view.mode.tables"));
     host.style.fontSize = `${fontPx}px`;
 
-    const overrides = overrideRows(doc);
-    const sizes = otherSizeRows(doc);
-    const errors = checkWireEnds(doc).rowsByTable;
-    const needs = new Map([...neededNets(checkModules(doc)), ...mateNeeds(checkMates(doc))]);
-    const info = pinInfo(doc);
+    const { wireErrors, marksFor } = tableDiagnostics(doc);
 
     const nav = make("nav", "tv__nav");
     nav.setAttribute("aria-label", t("tables.connectors"));
@@ -137,12 +129,9 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
       });
       nav.append(jump);
       list.append(
-        section(table, i + 1, errors.get(table.id), {
-          overrides: overrides.get(table.id),
-          otherSizes: sizes.get(table.id),
-          needs: needs.get(table.id),
+        section(table, i + 1, wireErrors.get(table.id), {
+          ...marksFor(table.id),
           lit: app.renderer.net?.rows.get(table.id),
-          info,
         }),
       );
     });

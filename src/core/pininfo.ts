@@ -20,6 +20,18 @@ export interface PinInfo {
   size: string;
 }
 
+function indexPins(table: Table) {
+  const cols = tableColumns(table);
+  const byCavity = new Map<string, { row: string[]; index: number }[]>();
+  table.rows.forEach((row, index) => {
+    const pin = cell(row, cols.cavity);
+    const entries = byCavity.get(pin) ?? [];
+    entries.push({ row, index });
+    byCavity.set(pin, entries);
+  });
+  return { cols, byCavity };
+}
+
 /** Answers for the pins of any table of one drawing. The wires are read once, and only if asked. */
 export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinInfo {
   const drawing = wireUnitOf(doc);
@@ -29,13 +41,19 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
     const parsed = parseSize(size, unit);
     return parsed ? `${parsed.figure} ${unitLabel(parsed.unit ?? unit)}` : size;
   };
+  const tables = new Map<Table, ReturnType<typeof indexPins>>();
   let wiring: ReturnType<typeof readWiring> | undefined;
   return (table, cavity) => {
     const { links, pins, passes, owners } = (wiring ??= readWiring(doc));
-    const cols = tableColumns(table);
-    const rows = table.rows.filter((row) => cell(row, cols.cavity) === cavity);
+    let indexed = tables.get(table);
+    if (!indexed) {
+      indexed = indexPins(table);
+      tables.set(table, indexed);
+    }
+    const { cols, byCavity } = indexed;
+    const rows = byCavity.get(cavity) ?? [];
     const written = (col: number | undefined): string =>
-      rows.map((row) => cell(row, col)).find((value) => !isBlankCell(value)) ?? "";
+      rows.map(({ row }) => cell(row, col)).find((value) => !isBlankCell(value)) ?? "";
 
     const id = `${owners.get(table.id) ?? ""}.${cavity}`;
     // a second table of the same connector, and one left out of the wiring, are read as they are written
@@ -58,7 +76,7 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
     };
     [...ends].forEach(follow);
     // what is written but leads to nothing the drawing has is still what was meant
-    for (const row of rows) {
+    for (const { row } of rows) {
       const label = destLabel(row, cols);
       if (!label || ends.has(label) || label === id) continue;
       const name = nameIn(row, cols, label);
@@ -67,12 +85,13 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
       to.add(name);
     }
     return {
-      what: rows.map((row) => rowNet(row, cols.net)).find(Boolean) || written(cols.func),
+      what: rows.map(({ row }) => rowNet(row, cols.net)).find(Boolean) || written(cols.func),
       // through a splice it also reaches pins beside it, which is not where it goes
       to: to.size > 1 ? [...to].filter((name) => name !== owners.get(table.id)) : [...to],
       ends: [...ends].map((end) => {
-        const at = table.rows.findIndex((row) => rows.includes(row) && destLabel(row, cols) === end);
-        const beyond = table.beyond?.[at];
+        if (!table.beyond) return end;
+        const at = rows.find(({ row }) => destLabel(row, cols) === end);
+        const beyond = at && table.beyond[at.index];
         if (!beyond) return end;
         const { to: name, pins: cavities } = beyond;
         return `${end} → ${cavities ? cavities.replace(/(^|, )/g, `$1${name}.`) : name}`;

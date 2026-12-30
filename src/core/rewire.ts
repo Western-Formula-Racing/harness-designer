@@ -20,6 +20,7 @@ import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
+import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, sizeAcross, sizeForCell, wireUnitOf } from "./wiresize";
 
 /**
@@ -68,9 +69,6 @@ export type RewireOutcome =
 
 const PROPS = ["color", "section", "type", "cable"] as const;
 type Prop = (typeof PROPS)[number];
-
-/** Nothing written, or a dash standing for it: a cell that has no value to keep. */
-const isBlank = isBlankCell;
 
 interface Found {
   ct: CavityTable;
@@ -170,7 +168,7 @@ function adopt(winner: Found, loser: Found, unit: WireUnit): void {
   for (const prop of PROPS) {
     const to = loser.ct.cols[prop];
     const value = cell(winner.row, winner.ct.cols[prop]);
-    if (to === undefined || isBlank(value)) continue;
+    if (to === undefined || isBlankCell(value)) continue;
     while (loser.row.length <= to) loser.row.push("");
     loser.row[to] = carried(loser, prop, { value, from: winner }, unit);
   }
@@ -232,9 +230,9 @@ function wireDetails(tables: readonly CavityTable[], kept: End, old: End | null)
   for (const prop of PROPS) {
     const own = fk ? cell(fk.row, fk.ct.cols[prop]) : "";
     const left = fo ? cell(fo.row, fo.ct.cols[prop]) : "";
-    out[prop] = !isBlank(own)
+    out[prop] = !isBlankCell(own)
       ? { value: own, from: fk }
-      : !isBlank(left)
+      : !isBlankCell(left)
         ? { value: left, from: fo }
         : { value: "", from: null };
   }
@@ -264,7 +262,7 @@ export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string): Detail
     const col = ft.ct.cols[prop];
     const theirs = cell(ft.row, col);
     const { value, from } = mine[prop];
-    if (isBlank(value) || isBlank(theirs)) continue;
+    if (isBlankCell(value) || isBlankCell(theirs)) continue;
     const same =
       prop === "section"
         ? sameSize(value, sizeUnitOf(from, unit), theirs, sizeUnitOf(ft, unit))
@@ -286,7 +284,7 @@ export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string): Detail
 /** Puts a wire property in a row that has nothing there yet, a dash included. */
 function fill(f: Found, prop: Prop, detail: Detail, unit: WireUnit): void {
   const col = f.ct.cols[prop];
-  if (col === undefined || !detail.value || !isBlank(cell(f.row, col))) return;
+  if (col === undefined || !detail.value || !isBlankCell(cell(f.row, col))) return;
   while (f.row.length <= col) f.row.push("");
   f.row[col] = carried(f, prop, detail, unit);
 }
@@ -294,7 +292,7 @@ function fill(f: Found, prop: Prop, detail: Detail, unit: WireUnit): void {
 /** Puts a wire property in a row, over whatever it said; a value with nothing in it changes nothing. */
 function overwrite(f: Found, prop: Prop, detail: Detail, unit: WireUnit): void {
   const col = f.ct.cols[prop];
-  if (col === undefined || isBlank(detail.value)) return;
+  if (col === undefined || isBlankCell(detail.value)) return;
   while (f.row.length <= col) f.row.push("");
   f.row[col] = carried(f, prop, detail, unit);
 }
@@ -424,7 +422,7 @@ export function connectionCount(doc: HarnessDoc, name: string): number {
       const found = { ct, index, row };
       const dest = destText(found);
       if (!dest || (ct.owner !== name && !pointsAt(found, name))) return;
-      wires.add([`${ct.owner}.${cell(row, ct.cols.cavity)}`, dest].sort().join("|"));
+      wires.add(wireKey(`${ct.owner}.${cell(row, ct.cols.cavity)}`, dest));
     });
   }
   return wires.size;

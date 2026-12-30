@@ -1,16 +1,11 @@
-import { cavityTables, cell, resolveDest, NOT_CONNECTED_RE } from "./doc";
+import { cavityTables, cell, isBlankCell, resolveDest } from "./doc";
 import { formatLengthMm } from "./length";
+import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, WireRow } from "./types";
 
-/** Values that mean "not connected" and produce no wire. */
-const NOT_CONNECTED = /^(n\.?c\.?|nc|—|-|–|n\/a)$/i;
-
 /** What a wire list row says about the wire, as opposed to where it runs. */
 const WIRE_PROPS = ["func", "color", "section"] as const;
-
-/** A cell that says nothing about the wire: empty, or a dash. */
-const blank = (value: string): boolean => !value || NOT_CONNECTED_RE.test(value);
 
 /**
  * Builds the wire list from the cavity tables, collapsing mirrored pairs:
@@ -39,13 +34,13 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
     for (const row of table.rows) {
       const cavity = cell(row, cols.cavity);
       const raw = cell(row, cols.dest);
-      if (!cavity || !raw || NOT_CONNECTED.test(raw)) continue;
+      if (!cavity || isBlankCell(raw)) continue;
 
       // the destination may be written "C3.3" or split across "Dest" and "PIN"
       const resolved = resolveDest(row, cols);
       const dest = resolved ? `${resolved.connector}.${resolved.cavity}` : raw;
       const from = `${owner}.${cavity}`;
-      const key = resolved ? [from, dest].sort().join("|") : `${from}|${dest}`;
+      const key = resolved ? wireKey(from, dest) : `${from}|${dest}`;
       const props = {
         func: cell(row, cols.func),
         color: cell(row, cols.color),
@@ -56,14 +51,14 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
-          if (blank(first[prop]) && !blank(props[prop])) first[prop] = props[prop];
-        if (!first.net && !blank(net)) first.net = net;
-        if (!first.cable && !blank(cable)) first.cable = cable;
+          if (isBlankCell(first[prop]) && !isBlankCell(props[prop])) first[prop] = props[prop];
+        if (!first.net && !isBlankCell(net)) first.net = net;
+        if (!first.cable && !isBlankCell(cable)) first.cable = cable;
         continue;
       }
       const wire: WireRow = { index: rows.length + 1, from, to: dest, ...props };
-      if (!blank(net)) wire.net = net;
-      if (!blank(cable)) wire.cable = cable;
+      if (!isBlankCell(net)) wire.net = net;
+      if (!isBlankCell(cable)) wire.cable = cable;
       seen.set(key, wire);
       rows.push(wire);
     }

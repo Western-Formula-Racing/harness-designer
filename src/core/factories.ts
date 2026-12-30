@@ -3,7 +3,8 @@ import { addEntry } from "./catalog";
 import type { CatalogKind } from "./catalog";
 import { uid } from "./ids";
 import type { Cable, HarnessDoc, HNode, Table, WireUnit } from "./types";
-import type { CableLine } from "./wirelist";
+import { routeWires, wireRowsWithLength, type RoutedWire } from "./routing";
+import { namesCables, namesNets, type CableLine } from "./wirelist";
 import { sectionHeading } from "./wiresize";
 import type { Translate } from "@/i18n";
 
@@ -100,8 +101,8 @@ const shieldEnds = (t: Translate, cable: Cable, ends: readonly [string, string])
       });
 
 /** The cables of the drawing as lines of the wire list, leaving out those that cannot be made as they are. */
-export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
-  cableStates(doc).flatMap(({ cable, wires, ends, lengthMm }) =>
+export const cableLines = (t: Translate, doc: HarnessDoc, routes?: readonly RoutedWire[]): CableLine[] =>
+  cableStates(doc, routes).flatMap(({ cable, wires, ends, lengthMm }) =>
     ends
       ? [
           {
@@ -116,6 +117,17 @@ export const cableLines = (t: Translate, doc: HarnessDoc): CableLine[] =>
         ]
       : [],
   );
+
+/** The rows, units and cable groups shared by the drawing and its exports. */
+export function routedWireList(t: Translate, doc: HarnessDoc) {
+  const routes = routeWires(doc);
+  const wires = wireRowsWithLength(doc, routes);
+  return {
+    wires,
+    headings: wireListHeadings(t, doc.wireUnit, namesNets(wires), namesCables(wires)),
+    cables: cableLines(t, doc, routes),
+  };
+}
 
 /** One entry a catalogue starts with: what it is called, and the symbol it is drawn with. */
 export interface CatalogSeed {

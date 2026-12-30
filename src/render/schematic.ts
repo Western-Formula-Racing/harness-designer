@@ -23,27 +23,19 @@ import {
   portOffset,
 } from "@/core/schematic";
 import type { Schematic, SchemBox, SchemJoint, SchemWire } from "@/core/schematic";
-import { clamp } from "@/core/geometry";
 import { netHighlight } from "@/core/netview";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
-import type { Cable, Point, Rect, Viewport } from "@/core/types";
+import type { Cable, Point, Rect } from "@/core/types";
 import type { Translate } from "@/i18n";
-import { palette, wireHalo } from "./palette";
-import { NET_DIM, sameView } from "./renderer";
+import { NET_DIM, palette, wireHalo } from "./palette";
+import { centered, ViewportLayout } from "./viewport";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { overrideMark } from "./tables";
 import { filletedPath } from "./wires";
 
-/**
- * A schematic spreads its boxes out to keep the wires apart, so it is wider
- * than the sheet it comes from, often much wider than half a screen. The floor
- * has to be low enough for a whole one to be fitted into the side-by-side view,
- * or the fit stops at the floor and quietly leaves a connector off the edge.
- */
-const MIN_ZOOM = 0.08;
-const MAX_ZOOM = 3;
-const FIT_ZOOM = 1.4;
+/** Wide schematics need a lower minimum zoom to fit in split view. */
+const ZOOM = { min: 0.08, max: 3, fit: 1.4 };
 /**
  * Radius the wires turn their corners on.
  *
@@ -126,15 +118,17 @@ export class SchematicRenderer {
   private view = { x: 0, y: 0, k: 1 };
   private frame: number | null = null;
   private cached: Schematic | null = null;
-  /** Size of the view at the last draw, to keep the middle where it was. */
-  private size = { w: 0, h: 0 };
-  /** What the last fit produced, to tell a chosen view from an offered one. */
-  private fittedView: Viewport | null = null;
+  private readonly layout: ViewportLayout;
 
   constructor(opts: SchematicOptions) {
     this.store = opts.store;
     this.t = opts.t;
     this.svg = opts.svg;
+    this.layout = new ViewportLayout(
+      () => this.svg.getBoundingClientRect(),
+      () => this.model().bbox,
+      ZOOM,
+    );
     this.world = opts.world;
     this.zoomLabel = opts.zoomLabel ?? null;
   }
@@ -170,33 +164,8 @@ export class SchematicRenderer {
     });
   }
 
-  /**
-   * Holds the middle of the view still when the view itself changes size.
-   *
-   * Half the screen and the whole screen are both ordinary states here, so
-   * going from one to the other must not leave the schematic hanging off an
-   * edge. One nobody has touched since it was fitted is fitted again to the
-   * size it now has; one somebody panned or zoomed keeps what was in the middle
-   * and the scale they picked, which is what happens when you make a window
-   * wider on any other program.
-   */
-  private keepCentre(): void {
-    const rect = this.svg.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dx = (rect.width - this.size.w) / 2;
-    const dy = (rect.height - this.size.h) / 2;
-    const known = this.size.w > 0;
-    this.size = { w: rect.width, h: rect.height };
-    if (!known || (!dx && !dy)) return;
-    if (this.fittedView && sameView(this.view, this.fittedView)) {
-      this.fitView();
-      return;
-    }
-    this.view = { ...this.view, x: this.view.x + dx, y: this.view.y + dy };
-  }
-
   private draw(): void {
-    this.keepCentre();
+    this.view = this.layout.resize(this.view) ?? this.view;
     const model = this.model();
     const world = this.world;
     world.replaceChildren();
@@ -902,30 +871,16 @@ export class SchematicRenderer {
   /* ---------------- view ---------------- */
 
   fitView(): void {
-    const box = this.model().bbox;
-    const rect = this.svg.getBoundingClientRect();
-    if (!rect.width || !rect.height) return; // hidden view: nothing to fit to yet
-    const raw = Math.min(rect.width / box.w, rect.height / box.h);
-    const k = Number.isFinite(raw) && raw > 0 ? clamp(raw, MIN_ZOOM, FIT_ZOOM) : 1;
-    // fitted to this size: the next draw has nothing left to make up for
-    this.size = { w: rect.width, h: rect.height };
-    this.view = {
-      k,
-      x: (rect.width - box.w * k) / 2 - box.x * k,
-      y: (rect.height - box.h * k) / 2 - box.y * k,
-    };
-    this.fittedView = { ...this.view };
+    const view = this.layout.fit();
+    if (!view) return;
+    this.view = view;
     this.requestRedraw();
   }
 
   centerOn(rect: Rect): void {
     const area = this.svg.getBoundingClientRect();
     if (!area.width) return;
-    this.view = {
-      k: this.view.k,
-      x: area.width / 2 - (rect.x + rect.w / 2) * this.view.k,
-      y: area.height / 2 - (rect.y + rect.h / 2) * this.view.k,
-    };
+    this.view = centered(area, rect, this.view.k);
     this.requestRedraw();
   }
 
@@ -947,24 +902,13 @@ export class SchematicRenderer {
   }
 
   zoomBy(factor: number, pivotScreen?: Point): void {
-    const k = clamp(this.view.k * factor, MIN_ZOOM, MAX_ZOOM);
-    if (k === this.view.k) return;
-    const rect = this.svg.getBoundingClientRect();
-    const px = pivotScreen ? pivotScreen.x - rect.left : rect.width / 2;
-    const py = pivotScreen ? pivotScreen.y - rect.top : rect.height / 2;
-    this.view = {
-      k,
-      x: px - ((px - this.view.x) * k) / this.view.k,
-      y: py - ((py - this.view.y) * k) / this.view.k,
-    };
+    const view = this.layout.zoomBy(this.view, factor, pivotScreen);
+    if (!view) return;
+    this.view = view;
     this.requestRedraw();
   }
 
   screenToWorld(ev: { clientX: number; clientY: number }): Point {
-    const rect = this.svg.getBoundingClientRect();
-    return {
-      x: (ev.clientX - rect.left - this.view.x) / this.view.k,
-      y: (ev.clientY - rect.top - this.view.y) / this.view.k,
-    };
+    return this.layout.screenToWorld(this.view, ev);
   }
 }
