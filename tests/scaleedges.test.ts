@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { findNode, normalizeDoc } from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { connectNet } from "@/core/netconnect";
 
 import { wireRowsWithLength } from "@/core/routing";

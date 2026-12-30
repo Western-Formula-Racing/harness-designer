@@ -1,4 +1,4 @@
-import { cavityTables, cell, isBlankCell, resolveDest } from "./doc";
+import { cavityTables, cell, isBlankCell, resolveDest } from "./cavity";
 import { formatLengthMm } from "./length";
 import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";

@@ -1,4 +1,5 @@
-import { findNode, renameNode, tableForNode, titleMatchesName, titleProblem } from "./doc";
+import { findNode, tableForNode, titleMatchesName, titleProblem } from "./doc";
+import { renameNode } from "./graphedit";
 import type { HarnessDoc } from "./types";
 
 export interface RenameOutcome {

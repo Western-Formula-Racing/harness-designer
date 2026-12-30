@@ -19,15 +19,9 @@
  */
 
 import { colorsOf } from "@/core/colors";
-import {
-  declaredColor,
-  findNode,
-  findSegment,
-  nodeDegree,
-  nodeForTable,
-  segmentPath,
-  segmentsOf,
-} from "@/core/doc";
+import { findNode, findSegment, nodeDegree, nodeForTable, segmentsOf } from "@/core/doc";
+import { declaredColor } from "@/core/cavity";
+import { segmentPath } from "@/core/branchpath";
 import { endpointConnector, namedNodes, routeWires } from "@/core/routing";
 import type { RoutedWire } from "@/core/routing";
 import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";

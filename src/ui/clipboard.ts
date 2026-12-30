@@ -10,7 +10,7 @@
 import type { AppContext } from "@/app/context";
 import type { Clipping } from "@/core/clipboard";
 import { countOf, isEmptyClipping, pasteClipping } from "@/core/clipboard";
-import { segmentPath } from "@/core/doc";
+import { segmentPath } from "@/core/branchpath";
 import { T_MAX, T_MIN, alongPolyline, clamp, projectPolyline } from "@/core/geometry";
 import type { HarnessDoc, Point, Selection } from "@/core/types";
 

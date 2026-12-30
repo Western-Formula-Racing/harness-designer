@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { autoLinkRow } from "@/core/autolink";
-import { cloneDoc, findNode, normalizeDoc, renameNode } from "@/core/doc";
+import { cloneDoc, findNode } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { renameNode } from "@/core/graphedit";
 import {
   addNet,
   addNetColumn,

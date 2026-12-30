@@ -1,50 +1,6 @@
 import { DOC_VERSION } from "./types";
 import type { DocMeta, HarnessDoc, HNode, Inline, Point, Segment, Table } from "./types";
 
-// temporary re-exports: the codemod that points importers at the owning module removes them
-export { normalizeDoc, normalizeMates, normalizeConnectors } from "./normalize";
-export { faceNode, segmentPath, branchDirection } from "./branchpath";
-export {
-  isOrphanTable,
-  type TableColumns,
-  tableColumns,
-  type Destination,
-  resolveDest,
-  type RowDest,
-  rowDest,
-  destLabel,
-  writeDest,
-  rowTowards,
-  isFreeRow,
-  isAutoLinkEnabled,
-  ownerName,
-  type CavityTable,
-  declaredColor,
-  isCavityTable,
-  cavityTables,
-  DEST_RE,
-  NOT_CONNECTED_RE,
-  isBlankCell,
-  setCell,
-  insertColumn,
-  cell,
-} from "./cavity";
-export {
-  nextSpliceName,
-  spliceNode,
-  renameNode,
-  moveNode,
-  mateConnectors,
-  createJunction,
-  connectNodes,
-  addInline,
-  addBend,
-  removeBend,
-  splitSegment,
-  mergeNodes,
-  deleteEntity,
-} from "./graphedit";
-
 /* ============================ Construction ============================ */
 
 export function emptyMeta(): DocMeta {

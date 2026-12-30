@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext, RendererApi } from "@/app/context";
-import { findInline, normalizeDoc } from "@/core/doc";
+import { findInline } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import type { InlineEditOptions } from "@/ui/inline-edit";

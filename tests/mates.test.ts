@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { findNode, mateConnectors, normalizeDoc, tableForNode } from "@/core/doc";
+import { findNode, tableForNode } from "@/core/doc";
+import { mateConnectors } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import {
   canMate,
   checkMateOf,

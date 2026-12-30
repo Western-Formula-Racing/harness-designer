@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeDoc, tableColumns } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { tableColumns } from "@/core/cavity";
 import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
 import { columnName, sheetNames, writeXlsx } from "@/io/xlsx";
 import type { Sheet } from "@/io/xlsx";

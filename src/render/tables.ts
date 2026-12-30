@@ -1,6 +1,5 @@
 import type { PinNeed } from "@/core/modules";
-import { isCavityTable, tableColumns } from "@/core/doc";
-import type { TableColumns } from "@/core/doc";
+import { isCavityTable, tableColumns, type TableColumns } from "@/core/cavity";
 import { colorsOf } from "@/core/colors";
 import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";

@@ -3,21 +3,18 @@ import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
+import { findNode, nodeForTable, tableForNode, titleMatchesName } from "./doc";
 import {
   cavityTables,
   cell,
   destLabel,
-  findNode,
   isBlankCell,
   isOrphanTable,
-  nodeForTable,
   resolveDest,
   rowDest,
   rowTowards,
-  tableForNode,
-  titleMatchesName,
-} from "./doc";
-import type { CavityTable } from "./doc";
+  type CavityTable,
+} from "./cavity";
 import { LayeredRegistry } from "./registry";
 import { checkMates } from "./mates";
 import { checkModules, hasText } from "./modules";

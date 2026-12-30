@@ -2,32 +2,29 @@ import { describe, expect, it } from "vitest";
 import { DOC_VERSION } from "@/core/types";
 import type { HarnessDoc, Inline, Table } from "@/core/types";
 import {
-  addInline,
-  cavityTables,
-  declaredColor,
-  deleteEntity,
   findInline,
   findNode,
   findSegment,
-  addBend,
-  faceNode,
   findTable,
-  mateConnectors,
   mateOf,
-  mergeNodes,
   nextName,
-  normalizeMates,
-  removeBend,
-  segmentPath,
   unmateConnector,
   nodeForTable,
-  normalizeConnectors,
-  normalizeDoc,
-  renameNode,
-  splitSegment,
-  tableColumns,
   tableForNode,
 } from "@/core/doc";
+import {
+  addInline,
+  deleteEntity,
+  addBend,
+  mateConnectors,
+  mergeNodes,
+  removeBend,
+  renameNode,
+  splitSegment,
+} from "@/core/graphedit";
+import { cavityTables, declaredColor, tableColumns } from "@/core/cavity";
+import { faceNode, segmentPath } from "@/core/branchpath";
+import { normalizeMates, normalizeConnectors, normalizeDoc } from "@/core/normalize";
 
 /* ---------------- aiuti ---------------- */
 

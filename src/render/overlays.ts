@@ -3,7 +3,8 @@
  * selection, the hover, the lit net and the previews.
  */
 import type { PlugTarget } from "@/app/context";
-import { findNode, findSegment, findTable, nodeForTable, segmentPath, tableForNode } from "@/core/doc";
+import { findNode, findSegment, findTable, nodeForTable, tableForNode } from "@/core/doc";
+import { segmentPath } from "@/core/branchpath";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";

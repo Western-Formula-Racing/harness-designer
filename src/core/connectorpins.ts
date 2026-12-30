@@ -8,8 +8,16 @@
 import { colorOf, colorsOf } from "./colors";
 import { connectorType } from "./connectortypes";
 import type { ConnectorType } from "./connectortypes";
-import { cavityTables, cell, findTable, isBlankCell, isCavityTable, isFreeRow, tableColumns } from "./doc";
-import type { CavityTable } from "./doc";
+import { findTable } from "./doc";
+import {
+  cavityTables,
+  cell,
+  isBlankCell,
+  isCavityTable,
+  isFreeRow,
+  tableColumns,
+  type CavityTable,
+} from "./cavity";
 import { pointedLabels, releaseCavity, renameCavities } from "./rewire";
 import type { End } from "./rewire";
 import type { HarnessDoc, Table } from "./types";

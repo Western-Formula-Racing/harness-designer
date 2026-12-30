@@ -1,5 +1,4 @@
-import { cell, isBlankCell } from "./doc";
-import type { TableColumns } from "./doc";
+import { cell, isBlankCell, type TableColumns } from "./cavity";
 import type { HarnessDoc, WireDefaults, WireUnit } from "./types";
 import { parseSize, sizeForCell, wireUnitOf } from "./wiresize";
 

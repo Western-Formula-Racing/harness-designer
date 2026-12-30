@@ -1,4 +1,4 @@
-import { normalizeDoc } from "./doc";
+import { normalizeDoc } from "./normalize";
 import type { HarnessDoc, HNode, Inline, Point, Segment, Table } from "./types";
 import type { Translate } from "@/i18n";
 

@@ -1,14 +1,7 @@
 /** Menus of a branch and of the labels placed along it. */
-import {
-  addBend,
-  addInline,
-  findInline,
-  findSegment,
-  removeBend,
-  segmentPath,
-  segmentEnds,
-  splitSegment,
-} from "@/core/doc";
+import { findInline, findSegment, segmentEnds } from "@/core/doc";
+import { addBend, addInline, removeBend, splitSegment } from "@/core/graphedit";
+import { segmentPath } from "@/core/branchpath";
 import { projectT, snapTo } from "@/core/geometry";
 import { pickFreeColor } from "../colorpicker";
 import type { MenuItem } from "../menu";

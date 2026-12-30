@@ -7,7 +7,15 @@
  */
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
-import { cavityTables, cell, destLabel, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/doc";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  isCavityTable,
+  isFreeRow,
+  ownerName,
+  tableColumns,
+} from "@/core/cavity";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";

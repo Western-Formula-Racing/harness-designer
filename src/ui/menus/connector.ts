@@ -7,16 +7,14 @@ import {
   findNode,
   findTable,
   isTerminalNode,
-  mateConnectors,
   mateOf,
-  mergeNodes,
   nextName,
   unmateConnector,
   nodeForTable,
   tableForNode,
-  isCavityTable,
-  spliceNode,
 } from "@/core/doc";
+import { mateConnectors, mergeNodes, spliceNode } from "@/core/graphedit";
+import { isCavityTable } from "@/core/cavity";
 import { isCollapsed } from "@/core/collapse";
 import { renameConnector } from "@/core/renameconnector";
 import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core/catalog";

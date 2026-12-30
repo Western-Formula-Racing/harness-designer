@@ -9,7 +9,7 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: false },
 });
 try {
-  const { normalizeDoc } = await server.ssrLoadModule("/src/core/doc.ts");
+  const { normalizeDoc } = await server.ssrLoadModule("/src/core/normalize.ts");
   const { routeWires } = await server.ssrLoadModule("/src/core/routing.ts");
   const branches = 250;
   const cavities = 20;

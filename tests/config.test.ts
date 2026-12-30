@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyConfig, isConfig, makeConfig, planConfig, readConfig, sameModule } from "@/core/config";
 import type { ConfigParts } from "@/core/config";
-import { emptyDoc, normalizeDoc } from "@/core/doc";
+import { emptyDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { addSocket, copyModule, newModule, plugIn } from "@/core/modules";
 import { findNet } from "@/core/nets";
 import type { HarnessDoc } from "@/core/types";

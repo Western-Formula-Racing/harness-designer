@@ -1,4 +1,5 @@
-import { branchDirection, segmentPath, segmentsOf } from "@/core/doc";
+import { segmentsOf } from "@/core/doc";
+import { branchDirection, segmentPath } from "@/core/branchpath";
 import { dist, polylineLength } from "@/core/geometry";
 import type { HarnessDoc, HNode, Point } from "@/core/types";
 import { el } from "./svg";

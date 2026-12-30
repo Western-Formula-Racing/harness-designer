@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cavityTables, cell, findNode, nodeForTable, resolveDest } from "@/core/doc";
+import { findNode, nodeForTable } from "@/core/doc";
+import { cavityTables, cell, resolveDest } from "@/core/cavity";
 import { routeWires } from "@/core/routing";
 import { buildSchematic } from "@/core/schematic";
 import { sampleDoc } from "@/core/sample";

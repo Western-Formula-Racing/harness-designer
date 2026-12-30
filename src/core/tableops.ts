@@ -3,7 +3,8 @@
  * it, so they have to be called from inside a store edit.
  */
 import { adoptCables } from "./cables";
-import { cell, destLabel, findTable, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./doc";
+import { findTable } from "./doc";
+import { cell, destLabel, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import { adoptNets } from "./nets";
 import { clearRow } from "./rewire";
 import type { HarnessDoc, Table } from "./types";

@@ -13,7 +13,9 @@
 import { syncDefaults } from "@/core/filldefaults";
 import type { AppContext, RendererApi } from "@/app/context";
 import { expandTable, isCollapsed } from "@/core/collapse";
-import { findNode, findTable, mateOf, moveNode, nodeForTable, segmentPath } from "@/core/doc";
+import { findNode, findTable, mateOf, nodeForTable } from "@/core/doc";
+import { moveNode } from "@/core/graphedit";
+import { segmentPath } from "@/core/branchpath";
 import { GRID } from "@/core/geometry";
 import { moveModule, pluggedInto } from "@/core/modules";
 import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";

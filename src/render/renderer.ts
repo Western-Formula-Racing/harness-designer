@@ -2,20 +2,19 @@ import type { PlugTarget, RendererApi } from "@/app/context";
 import { colorOf, isLightColor } from "@/core/colors";
 import {
   FACINGS,
-  branchDirection,
   facingVector,
   findInline,
   findNode,
   findSegment,
   findTable,
-  isOrphanTable,
   mateOf,
   nodeDegree,
   segmentEnds,
-  segmentPath,
   segmentsOf,
   tableForNode,
 } from "@/core/doc";
+import { branchDirection, segmentPath } from "@/core/branchpath";
+import { isOrphanTable } from "@/core/cavity";
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { mateHasProblem } from "@/core/mates";
 import type { MateCheck } from "@/core/mates";

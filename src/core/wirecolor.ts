@@ -1,4 +1,4 @@
-import { DEST_RE, cavityTables, cell, destLabel, isFreeRow } from "./doc";
+import { DEST_RE, cavityTables, cell, destLabel, isFreeRow } from "./cavity";
 import type { HarnessDoc } from "./types";
 
 /**

@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { copySelection, pasteClipping } from "@/core/clipboard";
-import {
-  connectNodes,
-  createJunction,
-  deleteEntity,
-  findNode,
-  mateConnectors,
-  normalizeDoc,
-} from "@/core/doc";
+import { findNode } from "@/core/doc";
+import { connectNodes, createJunction, deleteEntity, mateConnectors } from "@/core/graphedit";
+import { normalizeDoc } from "@/core/normalize";
 import {
   addSocket,
   applyPinList,

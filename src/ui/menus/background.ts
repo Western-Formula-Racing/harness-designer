@@ -1,5 +1,5 @@
 /** The menu of the empty sheet. */
-import { createJunction } from "@/core/doc";
+import { createJunction } from "@/core/graphedit";
 import { cavityTable } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { anyTable } from "../collapse";

@@ -3,7 +3,8 @@
  * is a row of a cavity table, is built in `tableItems`; the housing and
  * termination lists have their own in `catalogItems`.
  */
-import { findTable, tableColumns, nodeForTable, isAutoLinkEnabled, isCavityTable } from "@/core/doc";
+import { findTable, nodeForTable } from "@/core/doc";
+import { tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
 import { clearRow } from "@/core/rewire";
 import {

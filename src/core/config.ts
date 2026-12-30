@@ -14,7 +14,7 @@
 import { cableKey, findCable, normalizeCables } from "./cables";
 import { wireColorKey } from "./colors";
 import { normalizeDefaults } from "./defaults";
-import { normalizeDoc } from "./doc";
+import { normalizeDoc } from "./normalize";
 import { normalizeExemptColors } from "./exempt";
 import { changeDefaults, setNetSize } from "./filldefaults";
 import { normalizeModules } from "./modules";

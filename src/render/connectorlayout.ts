@@ -3,7 +3,8 @@
  * the tag of its folded table. Drawing, bounding boxes and export all ask here,
  * so that they agree.
  */
-import { branchDirection, facingVector, findNode, mateOf, nodeForTable, segmentsOf } from "@/core/doc";
+import { facingVector, findNode, mateOf, nodeForTable, segmentsOf } from "@/core/doc";
+import { branchDirection } from "@/core/branchpath";
 import { dist } from "@/core/geometry";
 import { moduleShape, pluggedInto } from "@/core/modules";
 import type { SocketPlace } from "@/core/modules";

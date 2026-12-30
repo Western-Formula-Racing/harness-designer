@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc, tableColumns } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
+import { tableColumns } from "@/core/cavity";
 import { dropEmptyTypeColumns, dropTerminations } from "@/core/typecolumn";
 import { Store } from "@/core/store";
 import type { HarnessDoc, Table } from "@/core/types";

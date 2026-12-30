@@ -17,7 +17,7 @@ import {
   isBlankCell,
   setCell,
   tableColumns,
-} from "./doc";
+} from "./cavity";
 import { wireColorKey } from "./colors";
 import { followingDefaults } from "./filldefaults";
 import { buildNetGraph, netIslands, netKey, pinsOnNet, rowNet } from "./netgraph";

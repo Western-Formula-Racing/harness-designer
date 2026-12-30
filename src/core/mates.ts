@@ -7,18 +7,9 @@
  * half does not have, and halves that do not go into each other at all.
  */
 import { connectorType } from "./connectortypes";
-import {
-  branchDirection,
-  cavityTables,
-  cell,
-  facingVector,
-  findNode,
-  isTerminalNode,
-  mateOf,
-  segmentsOf,
-  tableColumns,
-  tableForNode,
-} from "./doc";
+import { facingVector, findNode, isTerminalNode, mateOf, segmentsOf, tableForNode } from "./doc";
+import { branchDirection } from "./branchpath";
+import { cavityTables, cell, tableColumns } from "./cavity";
 import { pluggedInto } from "./modules";
 import type { PinNeed } from "./modules";
 import { netKey, rowNet } from "./netgraph";

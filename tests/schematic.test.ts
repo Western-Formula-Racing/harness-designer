@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { boardHighlight, buildSchematic, schematicHighlight } from "@/core/schematic";
 import type { HarnessDoc, Point } from "@/core/types";
 

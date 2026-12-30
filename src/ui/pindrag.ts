@@ -7,7 +7,8 @@
  * and would take it with them.
  */
 import type { AppContext } from "@/app/context";
-import { cell, findTable, isCavityTable, tableColumns } from "@/core/doc";
+import { findTable } from "@/core/doc";
+import { cell, isCavityTable, tableColumns } from "@/core/cavity";
 import { movePin, pinContentName, pinHasContent } from "@/core/movepin";
 import type { MovedPin } from "@/core/movepin";
 

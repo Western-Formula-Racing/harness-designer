@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { normalizeDoc } from "@/core/doc";
+import { normalizeDoc } from "@/core/normalize";
 import { createAutosave, SAFE_KEY, UNREADABLE_KEY } from "@/io/autosave";
 import { LINK_KEY } from "@/io/filelink";
 import type { FileLink } from "@/io/filelink";
