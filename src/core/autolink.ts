@@ -235,11 +235,18 @@ export function autoLinkAll(doc: HarnessDoc): AutoLinkResult[] {
   return results;
 }
 
-/** True if the given row holds a destination that tracking would act on. */
-export function rowHasDestination(table: Table, rowIndex: number): boolean {
+/**
+ * True if the given row holds a wire: to a cavity, or to a splice or a ring by
+ * its name alone. The bare name of a connector that has a cavity table is a
+ * destination still waiting for its pin.
+ */
+export function rowHasDestination(doc: HarnessDoc, table: Table, rowIndex: number): boolean {
   const cols = tableColumns(table);
   const row = table.rows[rowIndex];
-  return !!row && !!cell(row, cols.cavity) && !!resolveDest(row, cols);
+  if (!cell(row, cols.cavity)) return false;
+  const dest = rowDest(row, cols);
+  if (dest.kind !== "name") return dest.kind === "cavity";
+  return !cavityTables(doc).some((ct) => ct.owner === dest.name);
 }
 
 /**

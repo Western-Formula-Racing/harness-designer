@@ -222,3 +222,61 @@ describe("picking a free table for a connector", () => {
     expect(said).toEqual(refusals ? [t("toast.connectorNameTaken", { name: "c2" })] : []);
   });
 });
+
+describe("typing a destination", () => {
+  const row = (id: string, i = 0): string[] | undefined => findTable(store.doc, id)?.rows[i];
+
+  it("links the other end in the same undo step", () => {
+    const before = JSON.stringify(store.doc);
+    typeCell("ta", 0, 1, "C2.2");
+    expect(row("tb", 1)?.[1]).toBe("C1.1");
+    expect(said).toEqual([t("toast.autoLinked", { target: "C2.2" })]);
+    expect(store.historyPosition).toBe(1);
+    store.undo();
+    expect(JSON.stringify(store.doc)).toBe(before);
+    store.redo();
+    expect(row("ta")?.[1]).toBe("C2.2");
+    expect(row("tb", 1)?.[1]).toBe("C1.1");
+  });
+
+  it("says when the other end is taken, and what an edit changed there", () => {
+    typeCell("ta", 0, 1, "C2.1");
+    expect(said).toEqual([t("toast.autoLinkConflict", { target: "C2.1", other: "C1.9" })]);
+    typeCell("ta", 0, 1, "C2.2");
+    said.length = 0;
+    typeCell("ta", 0, 2, "Lamp");
+    expect(said).toEqual([]);
+  });
+
+  it("records nothing when nothing is typed, even in a row shorter than its table", () => {
+    store.doc.tables[0]!.rows[0] = ["1"];
+    typeCell("ta", 0, 1, "");
+    expect(store.canUndo).toBe(false);
+    expect(said).toEqual([]);
+  });
+
+  it.each(["C2.2", "S1"])("starts a new wire to %s from the defaults, dashes included", (to) => {
+    load(drawing({ defaults: { color: "Red", size: "1.5" } }));
+    store.doc.tables[0]!.rows[0] = ["1", "", "", "-", "-"];
+    typeCell("ta", 0, 1, to);
+    expect(row("ta")?.slice(3)).toEqual(["Red", "1.5 mm²"]);
+    expect(store.historyPosition).toBe(1);
+  });
+
+  it("keeps the dashes of a wire already at a splice", () => {
+    load(drawing({ defaults: { color: "Red", size: "1.5" } }));
+    store.doc.tables[0]!.rows[0] = ["1", "S1", "", "-", "-"];
+    typeCell("ta", 0, 2, "Lamp");
+    typeCell("ta", 0, 1, "S2");
+    expect(row("ta")).toEqual(["1", "S2", "Lamp", "-", "-"]);
+  });
+
+  it("does not take a connector still waiting for its pin for a finished wire", () => {
+    load(drawing({ defaults: { color: "Red", size: "" } }));
+    store.doc.tables[0]!.rows[0] = ["1", "", "", "-", ""];
+    typeCell("ta", 0, 1, "C2");
+    expect(row("ta")?.[3]).toBe("-");
+    typeCell("ta", 0, 1, "C2.2");
+    expect(row("ta")?.[3]).toBe("Red");
+  });
+});
