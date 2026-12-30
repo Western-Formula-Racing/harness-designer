@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { collapseTable } from "@/core/collapse";
+import { addSocket, moduleShape, newModule, plugIn } from "@/core/modules";
 import { normalizeDoc } from "@/core/normalize";
+import { overlaps } from "@/core/overlap";
 import { Store } from "@/core/store";
-import type { HarnessDoc, HNode, Table } from "@/core/types";
+import type { HarnessDoc, HNode, Rect, Table } from "@/core/types";
 import { setLocale, t } from "@/i18n";
 import { Renderer } from "@/render/renderer";
-import { withoutScreenMarks } from "@/render/screenonly";
+import { isLeftOut, withoutScreenMarks } from "@/render/screenonly";
 import { cellAt, cellRect, tableSize } from "@/render/tables";
 import { tagBox } from "@/render/tabletag";
 import type { TagPlace } from "@/render/tabletag";
+import { printDrawing } from "@/io/exporters";
 import { nodeItems } from "@/ui/menus/connector";
-import { overlaps } from "@/core/overlap";
+import { growTable, separateOverlaps, settleSheetDrop } from "@/ui/separate";
 import { FakeElement, fakeDocument } from "./fakedom";
 import { star } from "./nethelpers";
 
@@ -48,10 +51,10 @@ const sheet = (doc: HarnessDoc) => {
     renderer.redrawNow();
     return world
       .all()
-      .filter((n) => n.attrs["class"] === "screen-only")
+      .filter((n) => n.tag === "g" && n.attrs["class"] === "screen-only")
       .map((n) => n.children.map((line) => line.textContent).join(" "));
   };
-  return { store, renderer, notes };
+  return { store, renderer, world, notes };
 };
 
 const setTracking = (store: Store, on: boolean): void =>
@@ -157,5 +160,193 @@ describe("the note on a folded table", () => {
     };
     expect(overlaps(...pair({ x: 1, y: 0 }))).toBe(false);
     expect(overlaps(...pair({ x: 0, y: 1 }))).toBe(false);
+  });
+});
+
+/** The room a note is drawn in, from where its group is put and how it is turned. */
+const roomOfNote = (note: FakeElement): Rect => {
+  const { transform } = note.attrs;
+  const [, x, y] = /translate\(([-\d.]+),([-\d.]+)\)/.exec(transform!)!.map(Number);
+  const { width, height } = note.children[0]!.attrs;
+  const [w, h] = [Number(width), Number(height)];
+  return transform!.includes("rotate") ? { x: x!, y: y! - w, w: h, h: w } : { x: x!, y: y!, w, h };
+};
+
+describe.each(["it", "en"])("folded on a module, in %s", (locale) => {
+  it.each(["down", "up", "left", "right"] as const)(
+    "is one line clear of the cables and of the notes beside it: %s",
+    (side) => {
+      setLocale(locale);
+      const doc = star({ A: [{ cav: "1" }], B: [{ cav: "1" }], C: [{ cav: "1" }] });
+      const module = { ...newModule("ECU"), x: 300, y: 300, sockets: [] };
+      if (side !== "down") Object.assign(module, { side });
+      doc.modules = [module];
+      const names = ["A", "B", "C"].map((name) => ({ name, socket: addSocket(module, "", 4).id }));
+      const { store, renderer, world } = sheet(doc);
+      store.edit((d) => {
+        for (const table of d.tables) {
+          table.autoLink = false;
+          collapseTable(d, table);
+        }
+        for (const { name, socket } of names)
+          plugIn(d, d.nodes.find((n) => n.name === name)!.id, module.id, socket);
+      });
+      renderer.redrawNow();
+      const notes = world.all().filter((n) => n.tag === "g" && n.attrs["class"] === "screen-only");
+      expect(notes).toHaveLength(3);
+      const rooms = notes.map(roomOfNote);
+      const { sockets } = moduleShape(store.doc, store.doc.modules![0]!);
+      const level = side === "up" || side === "down";
+      for (const [i, room] of rooms.entries()) {
+        for (const other of rooms.slice(0, i)) expect(overlaps(room, other)).toBe(false);
+        for (const { spot, plug } of sockets) {
+          // the cable as it leaves, as wide as it can be pressed
+          const cable = level
+            ? { x: spot.x - 8, y: side === "down" ? spot.y : spot.y - 400, w: 16, h: 400 }
+            : { x: side === "right" ? spot.x : spot.x - 400, y: spot.y - 8, w: 400, h: 16 };
+          expect(overlaps(room, cable)).toBe(false);
+          expect(overlaps(room, plug)).toBe(false);
+        }
+      }
+      expect(notes[0]!.textContent).toContain(t("props.table.autoLinkOff"));
+      expect(notes[0]!.textContent).toContain(t("table.trackingHere"));
+      expect(notes[0]!.attrs["data-tip"]).toContain(t("table.trackingOff", { action: t("menu.autoLinkOn") }));
+      // a press on it is one on the connector, and opens nothing
+      expect(notes[0]!.attrs["data-ent"]).toBe("node");
+      const tagged = world.all().filter((n) => n.attrs["data-tag"]);
+      expect(tagged.flatMap((n) => n.all()).some((n) => notes.includes(n))).toBe(false);
+    },
+  );
+});
+
+describe("a note that something else is on", () => {
+  it("is behind every table, whichever comes first in the drawing", () => {
+    const { store, renderer, world } = sheet(drawing());
+    store.edit((doc) => void (doc.tables[1]!.autoLink = false));
+    renderer.redrawNow();
+    const all = world.all();
+    const note = all.findIndex((n) => n.tag === "g" && n.attrs["class"] === "screen-only");
+    const cell = all.findIndex((n) => n.attrs["data-row"] !== undefined);
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(cell);
+  });
+
+  const titleMark = (title: string, widen: string) => {
+    const doc = drawing();
+    Object.assign(doc.tables[0]!, { title, autoLink: false });
+    doc.tables[0]!.rows[0]!.push(widen);
+    const { store, renderer, world } = sheet(doc);
+    renderer.redrawNow();
+    const marks = () => world.all().filter((n) => n.attrs["role"] === "img");
+    return { store, renderer, marks };
+  };
+
+  it("leaves a word in the title, or the sign with a name where there is no room", () => {
+    const wide = titleMark("A", "x".repeat(50)).marks();
+    expect(wide.map((n) => n.textContent)).toEqual([`⊘ ${t("props.table.autoLinkOff")}`]);
+    const narrow = titleMark("A", "").marks();
+    expect(narrow.map((n) => n.textContent)).toEqual(["⊘"]);
+    expect(narrow[0]!.attrs["aria-label"]).toContain(t("props.table.autoLinkOff"));
+  });
+
+  it("leaves the sign on a folded tag, and none in an export", () => {
+    const { store, renderer, marks } = titleMark("A", "");
+    store.edit((doc) => collapseTable(doc, doc.tables[0]!));
+    renderer.redrawNow();
+    expect(marks().map((n) => n.textContent)).toEqual(["⊘"]);
+    expect(renderer.renderToString()).not.toContain("⊘");
+  });
+});
+
+describe("what is saved, and the note", () => {
+  const places = (doc: HarnessDoc) => [...doc.nodes, ...doc.tables].map(({ id, x, y }) => ({ id, x, y }));
+
+  /** Two folded connectors that are clear of each other but for their notes. */
+  const folded = () => {
+    const made = sheet(drawing());
+    made.store.edit((doc) => {
+      doc.segments = [];
+      doc.nodes = doc.nodes.filter((n) => n.kind === "connector");
+      doc.nodes.forEach((n, i) => Object.assign(n, { x: 100, y: 100 + i * 70 }));
+      for (const table of doc.tables) {
+        table.autoLink = false;
+        collapseTable(doc, table);
+      }
+    });
+    return made;
+  };
+
+  it("does not have Separate move connectors for their notes, nor a drop", () => {
+    const { store, renderer } = folded();
+    const [a, b] = store.doc.nodes.map((n) => renderer.entityBBox({ type: "node", id: n.id })!);
+    expect(overlaps(a!, b!)).toBe(true);
+    const before = places(store.doc);
+    expect(settleSheetDrop({ store, renderer }, "node", store.doc.nodes[1]!.id)).toBe("clear");
+    expect(separateOverlaps({ store, renderer } as unknown as AppContext)).toBe(0);
+    expect(places(store.doc)).toEqual(before);
+  });
+
+  /** An open table with another just clear of its last row, on its note. */
+  const stacked = () => {
+    const made = sheet(drawing());
+    made.store.edit((doc) => {
+      doc.segments = [];
+      doc.nodes.forEach((n, i) => Object.assign(n, { x: -500 - i * 200, y: -500 }));
+      const [a, b] = doc.tables;
+      a!.autoLink = false;
+      Object.assign(a!, { x: 0, y: 0 });
+      const { h } = withoutScreenMarks(() => tableSize(a!, doc.meta, t));
+      Object.assign(b!, { x: 0, y: h + 20 });
+    });
+    return made;
+  };
+
+  it("does not move a table that is dropped on a note, or whose neighbour grows one", () => {
+    const { store, renderer } = stacked();
+    const before = places(store.doc);
+    for (const { id } of store.doc.tables)
+      expect(settleSheetDrop({ store, renderer }, "table", id)).toBe("clear");
+    store.edit((doc) => {
+      delete doc.tables[0]!.autoLink;
+      const moved = growTable(doc, renderer, true, doc.tables[0]!.id, () => {
+        doc.tables[0]!.autoLink = false;
+      });
+      expect(moved).toEqual([]);
+    });
+    expect(places(store.doc)).toEqual(before);
+  });
+
+  it("makes room for it when Separate is asked for", () => {
+    const { store, renderer } = stacked();
+    expect(separateOverlaps({ store, renderer } as unknown as AppContext)).toBeGreaterThan(0);
+  });
+
+  it("is not fitted in the view that is printed when the drawing cannot be", () => {
+    const { store, renderer } = sheet(drawing());
+    let without = false;
+    renderer.fitView = () => {
+      without = isLeftOut("notes");
+    };
+    vi.stubGlobal("window", { print: () => {} });
+    vi.stubGlobal("document", {
+      ...fakeDocument,
+      documentElement: {},
+      body: {
+        appendChild: () => {
+          throw new Error("no frames here");
+        },
+      },
+      createElement: (tag: string) =>
+        Object.assign(new FakeElement(tag), { remove: () => {}, style: { cssText: "" } }),
+    });
+    printDrawing({
+      t,
+      store,
+      doc: store.doc,
+      renderer,
+      locale: "it",
+      toast: { show: () => {} },
+    } as unknown as AppContext);
+    expect(without).toBe(true);
   });
 });

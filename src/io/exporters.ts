@@ -257,7 +257,8 @@ export function printDrawing(app: AppContext): void {
 
 /** Fallback: fit the view to the content and print the application page. */
 function printCurrentView(app: AppContext): void {
-  app.renderer.fitView();
+  // the notes are hidden on the page, so there is no room to leave for them
+  withoutScreenMarks(() => app.renderer.fitView());
   app.renderer.redrawNow();
   app.toast.show(app.t("toast.printFallback"));
   window.print();

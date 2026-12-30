@@ -3,7 +3,13 @@ import type { HNode, Point, Rect, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { palette } from "./palette";
 import { el, text, textWidth } from "./svg";
-import { drawTrackingNote, trackingNote } from "./trackingnote";
+import {
+  drawTrackingNote,
+  saysTrackingOff,
+  shortTrackingNote,
+  trackingNote,
+  trackingTexts,
+} from "./trackingnote";
 import type { TrackingNote } from "./trackingnote";
 
 const H = 20;
@@ -46,44 +52,69 @@ function labelBox(table: Table, place: TagPlace | null): Rect {
   return { x, y: Math.max(node.y + CLEAR * (1 - Math.abs(cable.y)), nose.y + 6), w, h: H };
 }
 
+interface PlacedNote {
+  note: TrackingNote;
+  /** the room it takes, as it is turned */
+  box: Rect;
+  turned?: boolean;
+}
+
+/** Half of what a cable takes of the room round it, to be seen and pressed. */
+const CABLE = 10;
+
 /**
  * What a folded table with tracking off says, against its tag on the side away
  * from its cable and from the connector it is mated with. On a module there is
- * no such side, so it goes past the plug, no wider than the place of the plug
- * where others can be next to it.
+ * a cable past the plug and others on both sides, so there it is one line in the
+ * gap: under a plug on a side, and along the cable where the cables hang.
  */
-function noteAt(table: Table, place: TagPlace | null): { note: TrackingNote; at: Point } | null {
-  const tag = labelBox(table, place);
+function noteAt(table: Table, place: TagPlace | null): PlacedNote | null {
   const { cable, plug, mated } = place ?? {};
-  const upright = !!cable && Math.abs(cable.y) > 0.5;
-  const note = trackingNote(table, plug && upright ? Math.max(84, plug.w + 14) : undefined);
+  const note = plug ? shortTrackingNote(table) : trackingNote(table);
   if (!note) return null;
-  const middle = tag.x + (tag.w - note.w) / 2;
-  const level = tag.y + (tag.h - note.h) / 2;
-  if (!cable) return { note, at: { x: tag.x, y: tag.y + tag.h } };
-  if (plug && !upright) return { note, at: { x: cable.x > 0 ? plug.x + plug.w : plug.x - note.w, y: level } };
-  if (plug) return { note, at: { x: middle, y: cable.y > 0 ? plug.y + plug.h : plug.y - note.h } };
-  if (mated && upright)
-    // its mate has a tag as near on the other side of where they meet
-    return { note, at: { x: tag.x + tag.w, y: cable.y > 0 ? tag.y : tag.y + tag.h - note.h } };
-  const x = !mated ? middle : cable.x > 0 ? tag.x : tag.x + tag.w - note.w;
-  return { note, at: { x, y: cable.y > 0.5 ? tag.y - note.h : tag.y + tag.h } };
+  const { w, h } = note;
+  const upright = !!cable && Math.abs(cable.y) > 0.5;
+  if (place && plug) {
+    if (upright) {
+      const y = place.cable.y > 0 ? plug.y + plug.h + 2 : plug.y - w - 2;
+      return { note, box: { x: place.node.x + CABLE, y, w: h, h: w }, turned: true };
+    }
+    const x = place.cable.x > 0 ? plug.x : plug.x + plug.w - w;
+    return { note, box: { x, y: plug.y + plug.h + 2, w, h } };
+  }
+  const tag = labelBox(table, place);
+  const at = (x: number, y: number): PlacedNote => ({ note, box: { x, y, w, h } });
+  if (!cable) return at(tag.x, tag.y + tag.h);
+  // its mate has a tag as near on the other side of where they meet
+  if (mated && upright) return at(tag.x + tag.w, cable.y > 0 ? tag.y : tag.y + tag.h - h);
+  const x = !mated ? tag.x + (tag.w - w) / 2 : cable.x > 0 ? tag.x : tag.x + tag.w - w;
+  return at(x, cable.y > 0.5 ? tag.y - h : tag.y + tag.h);
 }
 
 /** The room the tag takes, with what is said beside it. */
 export function tagBox(table: Table, place: TagPlace | null): Rect {
   const tag = labelBox(table, place);
-  const said = noteAt(table, place);
-  if (!said) return tag;
-  const { note, at } = said;
-  const x = Math.min(tag.x, at.x);
-  const y = Math.min(tag.y, at.y);
+  const box = noteAt(table, place)?.box;
+  if (!box) return tag;
+  const x = Math.min(tag.x, box.x);
+  const y = Math.min(tag.y, box.y);
   return {
     x,
     y,
-    w: Math.max(tag.x + tag.w, at.x + note.w) - x,
-    h: Math.max(tag.y + tag.h, at.y + note.h) - y,
+    w: Math.max(tag.x + tag.w, box.x + box.w) - x,
+    h: Math.max(tag.y + tag.h, box.y + box.h) - y,
   };
+}
+
+/** The note of a folded table, on the layer behind everything there is to press. */
+export function drawTagNote(table: Table, place: TagPlace | null, parent: Element): void {
+  const said = noteAt(table, place);
+  if (!said) return;
+  const { note, box, turned } = said;
+  const target = place
+    ? ({ ent: "node", id: place.node.id } as const)
+    : ({ ent: "table", id: table.id } as const);
+  drawTrackingNote(note, box.x, box.y, target, parent, turned);
 }
 
 export interface TagMarks {
@@ -129,8 +160,13 @@ export function drawTag(
     },
     g,
   );
-  const said = noteAt(table, place);
-  if (said) drawTrackingNote(said.note, said.at.x, said.at.y, g);
+  if (saysTrackingOff(table)) {
+    // said here too, since something in front may be on the note
+    const off = text(box.x + 2, box.y + 9, "⊘", { "font-size": 8, fill: palette().text }, g);
+    const { status } = trackingTexts();
+    for (const [name, value] of Object.entries({ class: "screen-only", role: "img", "aria-label": status }))
+      off.setAttribute(name, value);
+  }
   const arrow = marks.exporting ? 0 : ARROW;
   text(
     box.x + (box.w - arrow) / 2,

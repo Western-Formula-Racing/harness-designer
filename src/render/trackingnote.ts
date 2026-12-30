@@ -3,7 +3,7 @@ import { isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import type { Table } from "@/core/types";
 import { t } from "@/i18n";
 import { palette } from "./palette";
-import { screenMarksLeftOut } from "./screenonly";
+import { isLeftOut } from "./screenonly";
 import { el, text, textWidth } from "./svg";
 
 const FONT = 9;
@@ -21,6 +21,8 @@ export interface TrackingNote {
   lines: Line[];
   w: number;
   h: number;
+  /** the whole of it, when the lines are not */
+  tip?: string;
 }
 
 /** The mark and the words, here and in the table view: what is off, what that stops, and the way back. */
@@ -39,9 +41,13 @@ function wrap(value: string, width: number, bold: boolean): Line[] {
   return lines.map((line) => ({ text: line, bold }));
 }
 
-/** The note of a table, wrapped to a width, or null for one that is tracked and for a drawing on paper. */
+/** Whether a table is to say that its tracking is off: it is, and this is not a drawing on paper. */
+export const saysTrackingOff = (table: Table): boolean =>
+  !isLeftOut("notes") && !isAutoLinkEnabled(table) && isCavityTable(table);
+
+/** The note of a table, wrapped to a width, or null for one with nothing to say. */
 export function trackingNote(table: Table, width = MIN_W): TrackingNote | null {
-  if (screenMarksLeftOut() || isAutoLinkEnabled(table) || !isCavityTable(table)) return null;
+  if (!saysTrackingOff(table)) return null;
   const { status, about } = trackingTexts();
   const room = width - PAD * 2;
   const lines = [...wrap(status, room, true), ...wrap(about, room, false)];
@@ -49,18 +55,51 @@ export function trackingNote(table: Table, width = MIN_W): TrackingNote | null {
   return { lines, w, h: lines.length * LINE_H + PAD };
 }
 
+/** On one line, where there is no room for more: what is off, and where to turn it back on. The rest is its tip. */
+export function shortTrackingNote(table: Table): TrackingNote | null {
+  if (!saysTrackingOff(table)) return null;
+  const { status, about } = trackingTexts();
+  const line = `${status} · ${t("table.trackingHere")}`;
+  return {
+    lines: [{ text: line, bold: true }],
+    w: textWidth(line, FONT, true) + PAD * 2,
+    h: LINE_H + PAD,
+    tip: `${status}. ${about}`,
+  };
+}
+
 /** The note under an open table as wide as this. */
 export const noteUnder = (table: Table, width: number): TrackingNote | null =>
   trackingNote(table, Math.max(width, MIN_W));
 
-export function drawTrackingNote(note: TrackingNote, x: number, y: number, parent: Element): void {
-  // the class is for the page itself being printed, where nothing is redrawn first
-  const g = el("g", { class: "screen-only" }, parent);
+/** Draws a note with its corner at x, y; one that is `turned` is read from the bottom up. */
+export function drawTrackingNote(
+  note: TrackingNote,
+  x: number,
+  y: number,
+  /** what a press on it is a press on */
+  target: { ent: "node" | "table"; id: string },
+  parent: Element,
+  turned = false,
+): void {
+  const g = el(
+    "g",
+    {
+      // for the page itself being printed, where nothing is redrawn first
+      class: "screen-only",
+      transform: turned ? `translate(${x},${y + note.w}) rotate(-90)` : `translate(${x},${y})`,
+      "data-ent": target.ent,
+      "data-id": target.id,
+      ...(note.tip ? { "data-tip": note.tip } : {}),
+      style: "cursor:move",
+    },
+    parent,
+  );
   el(
     "rect",
     {
-      x,
-      y,
+      x: 0,
+      y: 0,
       width: note.w,
       height: note.h,
       fill: palette().tableHeadBg,
@@ -72,8 +111,8 @@ export function drawTrackingNote(note: TrackingNote, x: number, y: number, paren
   );
   note.lines.forEach((line, i) => {
     text(
-      x + PAD,
-      y + LINE_H * (i + 1) - 1,
+      PAD,
+      LINE_H * (i + 1) - 1,
       line.text,
       { "font-size": FONT, fill: palette().text, ...(line.bold ? { "font-weight": 700 } : {}) },
       g,

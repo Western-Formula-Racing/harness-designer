@@ -43,8 +43,8 @@ import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
 import { withoutScreenMarks } from "./screenonly";
-import { drawTable, setSuggestions, tableSize } from "./tables";
-import { drawTag, tagBox } from "./tabletag";
+import { drawTable, drawTableNote, setSuggestions, tableSize } from "./tables";
+import { drawTag, drawTagNote, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
 import { el, text, textWidth } from "./svg";
@@ -170,6 +170,8 @@ export class Renderer implements RendererApi {
     );
 
     // layer order is the visual contract: whatever comes later covers
+    // notes on the state of a table are behind all of it, and in the way of nothing
+    const gNotes = el("g", {}, world);
     const gTables = el("g", {}, world);
     const gSegOuter = el("g", {}, world);
     const gSegInner = el("g", {}, world);
@@ -209,6 +211,7 @@ export class Renderer implements RendererApi {
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
+      drawTableNote(table, layer(gNotes, !!net?.rows.has(table.id)));
       drawTable(
         table,
         doc.meta,
@@ -256,7 +259,9 @@ export class Renderer implements RendererApi {
       if (!isCollapsed(table)) continue;
       const place = tagPlace(doc, table);
       const rowsLit = !!net?.rows.has(table.id);
-      drawTag(table, place, this.t, layer(gConnectors, rowsLit || (!!place && litNode(place.node.id))), {
+      const lit = rowsLit || (!!place && litNode(place.node.id));
+      drawTagNote(table, place, layer(gNotes, lit));
+      drawTag(table, place, this.t, layer(gConnectors, lit), {
         lit: rowsLit,
         found: !exporting && !!this.found?.tables.has(table.id),
         error: !!wireErrors.get(table.id)?.size || (!exporting && isOrphanTable(doc, table)),

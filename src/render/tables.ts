@@ -14,8 +14,8 @@ import type { Attrs } from "./svg";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { WARN_FILL, drawWarning } from "./modules";
 import { palette } from "./palette";
-import { screenMarksLeftOut } from "./screenonly";
-import { drawTrackingNote, noteUnder } from "./trackingnote";
+import { isLeftOut } from "./screenonly";
+import { drawTrackingNote, noteUnder, saysTrackingOff, trackingTexts } from "./trackingnote";
 
 /** Row height and text size of the tables. */
 export const ROW_H = 17;
@@ -84,7 +84,7 @@ export function tableColumnWidths(t: Table): number[] {
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
     }
-    const offers = screenMarksLeftOut() ? undefined : suggested.get(t);
+    const offers = isLeftOut("suggestions") ? undefined : suggested.get(t);
     if (offers && (c === cols.dest || c === cols.destPin)) {
       for (const row of offers.keys()) {
         const offer = suggestedText(offers, row, c, cols, translate);
@@ -194,6 +194,14 @@ export interface TableMarks {
   exporting?: boolean;
 }
 
+/** The note under a table, on a layer of its own: it goes behind every table, and hides nothing of one. */
+export function drawTableNote(table: Table, parent: Element): void {
+  const w = tableWidth(table);
+  const note = noteUnder(table, w);
+  if (note)
+    drawTrackingNote(note, table.x, table.y + bands(table, w).end, { ent: "table", id: table.id }, parent);
+}
+
 export function drawTable(
   table: Table,
   meta: DocMeta,
@@ -269,9 +277,6 @@ export function drawTable(
     g,
   );
 
-  const note = noteUnder(table, W);
-  if (note) drawTrackingNote(note, 0, H, g);
-
   /** A mark in the title that has something to say when pointed at, and is otherwise the title. */
   const hint = (mark: SVGElement, tip: string): void => {
     if (nets.exporting) return;
@@ -301,20 +306,23 @@ export function drawTable(
       g,
     );
     mark("t", 0, 0, W);
+    const isolated = saysTrackingOff(table);
+    const title = ellipsize(
+      // a connector's housing is read off its table, where the pin-out is
+      table.housing ? `${table.title}  ·  ${table.housing}` : table.title,
+      FONT + 1,
+      W -
+        10 -
+        (isolated ? 16 : 0) -
+        (orphan ? 16 : 0) -
+        (!nets.exporting && suggestionCount(suggested.get(table)) > 1 ? TAKE_ALL_W * 2 : 0) -
+        (isCavityTable(table) && !nets.exporting ? TOGGLE_W * (hasFace(table) ? 4 : 2) : 0),
+      true,
+    );
     text(
       W / 2,
       ROW_H - 5,
-      ellipsize(
-        // a connector's housing is read off its table, where the pin-out is
-        table.housing ? `${table.title}  ·  ${table.housing}` : table.title,
-        FONT + 1,
-        W -
-          10 -
-          (orphan ? 16 : 0) -
-          (!nets.exporting && suggestionCount(suggested.get(table)) > 1 ? TAKE_ALL_W * 2 : 0) -
-          (isCavityTable(table) && !nets.exporting ? TOGGLE_W * (hasFace(table) ? 4 : 2) : 0),
-        true,
-      ),
+      title,
       {
         "font-size": FONT + 1,
         "font-weight": 700,
@@ -331,6 +339,23 @@ export function drawTable(
     }
     const offers = nets.exporting ? 0 : suggestionCount(suggested.get(table));
     if (offers > 1) onTop.push(drawTakeAll(orphan ? 20 : 3, offers, table, t));
+    if (isolated) {
+      // said here too, since the table in front may be on the note
+      const { status, about } = trackingTexts();
+      const x = 6 + (orphan ? 16 : 0) + (offers > 1 ? TAKE_ALL_W : 0);
+      const room = (W - textWidth(title, FONT + 1, true)) / 2 - x - 6;
+      const fits = textWidth(status, 9) <= room;
+      const off = text(
+        x,
+        ROW_H - 5,
+        fits ? status : "⊘",
+        { "font-size": fits ? 9 : FONT + 1, fill: palette().text, class: "screen-only" },
+        g,
+      );
+      off.setAttribute("role", "img");
+      off.setAttribute("aria-label", status);
+      hint(off, `${status}. ${about}`);
+    }
     // the control at the end, on a table that folds and only on screen
     const folds = isCavityTable(table) && !nets.exporting;
     const pictured = folds && hasFace(table) && hasTypeLine(table);
