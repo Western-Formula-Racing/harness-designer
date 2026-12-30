@@ -29,6 +29,13 @@ import { columnUnit, parseSize, sameSize, sizeAcross, sizeForCell, wireUnitOf } 
 const netOf = (doc: HarnessDoc, name: string): Net | undefined =>
   name ? doc.nets?.find((n) => netKey(n.name) === netKey(name)) : undefined;
 
+/** The nets as they are now by name, for one pass over every row: looking each up in the list is slow with many. */
+export function netLookup(doc: HarnessDoc): (name: string) => Net | undefined {
+  const byKey = new Map<string, Net>();
+  for (const net of doc.nets ?? []) if (!byKey.has(netKey(net.name))) byKey.set(netKey(net.name), net);
+  return (name) => (name ? byKey.get(netKey(name)) : undefined);
+}
+
 /** The size a wire on this net starts with: the net's own, or the drawing's. */
 export const defaultSize = (doc: HarnessDoc, net: string): string =>
   netOf(doc, net)?.size || doc.defaults?.size || "";
@@ -92,19 +99,23 @@ export function syncDefaults(doc: HarnessDoc): void {
  * stays. A default that is cleared leaves what it had written.
  */
 export function followingDefaults(doc: HarnessDoc, change: () => void): void {
-  const now = (ct: CavityTable, row: string[]) => {
-    const net = rowNet(row, ct.cols.net);
+  const now = (netNamed: ReturnType<typeof netLookup>, ct: CavityTable, row: string[]) => {
+    const net = netNamed(rowNet(row, ct.cols.net));
     return {
-      size: defaultSize(doc, net),
-      color: netOf(doc, net)?.color ? "" : (doc.defaults?.color ?? ""),
+      size: net?.size || doc.defaults?.size || "",
+      color: net?.color ? "" : (doc.defaults?.color ?? ""),
     };
   };
-  const before = tablesOf(doc).flatMap((ct) => ct.table.rows.map((row) => ({ ct, row, was: now(ct, row) })));
+  const old = netLookup(doc);
+  const before = tablesOf(doc).flatMap((ct) =>
+    ct.table.rows.map((row) => ({ ct, row, was: now(old, ct, row) })),
+  );
   change();
+  const current = netLookup(doc);
   const unit = wireUnitOf(doc);
   for (const { ct, row, was } of before) {
     const { cols, table } = ct;
-    const to = now(ct, row);
+    const to = now(current, ct, row);
     if (cols.section !== undefined && to.size && to.size !== was.size && isSize(doc, ct, row, was.size)) {
       setCell(row, cols.section, sizeForCell(to.size, unit, table.head?.[cols.section]));
     }
