@@ -32,7 +32,6 @@ import {
   isAutoLinkEnabled,
   isCavityTable,
   spliceNode,
-  isBlankCell,
 } from "@/core/doc";
 import { isCollapsed } from "@/core/collapse";
 import {
@@ -43,11 +42,18 @@ import {
   CONTACT_STYLES,
   namesATermination,
 } from "@/core/catalog";
-import { adoptCables } from "@/core/cables";
 import { findModule, pluggedInto, unplug } from "@/core/modules";
 import { canMate, checkMateOf, mateChoices } from "@/core/mates";
-import { adoptNets } from "@/core/nets";
 import { clearRow, connectionCount, deleteConnector, deleteFromSheet } from "@/core/rewire";
+import {
+  addTableRow,
+  deleteTableColumn,
+  deleteTableRow,
+  importTableRows,
+  insertTableColumn,
+  insertTableRow,
+  moveTableRow,
+} from "@/core/tableops";
 import { cavityTable, cavityTableFor } from "@/core/factories";
 import { projectT, snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
@@ -1030,55 +1036,23 @@ function tableItems(app: AppContext, id: string, row?: number, col?: number, alo
 /* ---------------- row and column operations ---------------- */
 
 function insertRow(app: AppContext, id: string, at: number): void {
-  editDoc(app, (doc) => {
-    const table = findTable(doc, id);
-    if (!table) return;
-    const width = Math.max(1, table.head?.length ?? table.rows[0]?.length ?? 1);
-    table.rows.splice(Math.max(0, Math.min(at, table.rows.length)), 0, new Array<string>(width).fill(""));
-  });
+  editDoc(app, (doc) => insertTableRow(doc, id, at));
 }
 
 function moveRow(app: AppContext, id: string, from: number, delta: number): void {
-  editDoc(app, (doc) => {
-    const table = findTable(doc, id);
-    const to = from + delta;
-    if (!table || to < 0 || to >= table.rows.length) return;
-    const [row] = table.rows.splice(from, 1);
-    if (row) table.rows.splice(to, 0, row);
-  });
+  editDoc(app, (doc) => moveTableRow(doc, id, from, delta));
 }
 
 function deleteRow(app: AppContext, id: string, at: number): void {
-  editDoc(app, (doc) => {
-    const table = findTable(doc, id);
-    if (table && table.rows.length > 1) table.rows.splice(at, 1);
-  });
+  editDoc(app, (doc) => deleteTableRow(doc, id, at));
 }
 
 function insertColumn(app: AppContext, id: string, at: number): void {
-  editDoc(app, (doc) => {
-    const table = findTable(doc, id);
-    if (!table) return;
-    const head = table.head ?? (table.head = []);
-    const width = Math.max(head.length, ...table.rows.map((r) => r.length), 1);
-    while (head.length < width) head.push("");
-    head.splice(at, 0, app.t("table.head.column"));
-    for (const row of table.rows) {
-      while (row.length < width) row.push("");
-      row.splice(at, 0, "");
-    }
-  });
+  editDoc(app, (doc) => insertTableColumn(doc, id, at, app.t("table.head.column")));
 }
 
 function deleteColumn(app: AppContext, id: string, at: number): void {
-  editDoc(app, (doc) => {
-    const table = findTable(doc, id);
-    if (!table) return;
-    const width = Math.max(table.head?.length ?? 0, ...table.rows.map((r) => r.length), 1);
-    if (width <= 1) return;
-    table.head?.splice(at, 1);
-    for (const row of table.rows) row.splice(at, 1);
-  });
+  editDoc(app, (doc) => deleteTableColumn(doc, id, at));
 }
 
 /** CSV import: replaces the table's headers and rows. */
@@ -1090,21 +1064,7 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     app.toast.error(app.t("toast.csvEmpty"));
     return;
   }
-  const [head, ...body] = rows;
-  app.store.edit((doc) => {
-    const table = findTable(doc, id);
-    if (!table || !head) return;
-    table.head = head;
-    table.rows = body.length ? body : [new Array<string>(head.length).fill("")];
-    const width = head.length;
-    for (const row of table.rows) while (row.length < width) row.push("");
-    // importing a pin-out with nets or cables in it is asking for them
-    const { net, cable } = tableColumns(table);
-    const names = (col: number | undefined): boolean =>
-      col !== undefined && table.rows.some((row) => !isBlankCell(row[col] ?? ""));
-    if (names(net)) adoptNets(doc);
-    if (names(cable)) adoptCables(doc);
-  }, "table.csv");
+  app.store.edit((doc) => importTableRows(doc, id, rows), "table.csv");
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
 }
 
@@ -1142,23 +1102,7 @@ function linkTableMenu(app: AppContext, id: string): void {
 }
 
 function addRow(app: AppContext, id: string): void {
-  editDoc(
-    app,
-    (doc) => {
-      const table = findTable(doc, id);
-      if (!table) return;
-      const width = Math.max(1, (table.head ?? table.rows[0] ?? [""]).length);
-      const row = new Array<string>(width).fill("");
-      // a pin-out numbered 1, 2, 3 goes on with 4: a row with no cavity is no pin
-      const { cavity } = tableColumns(table);
-      if (isCavityTable(table) && cavity !== undefined) {
-        const numbers = table.rows.map((r) => Number((r[cavity] ?? "").trim() || NaN));
-        if (numbers.every(Number.isInteger)) row[cavity] = String(Math.max(0, ...numbers) + 1);
-      }
-      table.rows.push(row);
-    },
-    "add-row",
-  );
+  editDoc(app, (doc) => addTableRow(doc, id), "add-row");
 }
 
 /** A table with data in it never disappears without an explicit confirmation. */
