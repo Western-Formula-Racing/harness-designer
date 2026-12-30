@@ -1,7 +1,47 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDoc } from "@/core/doc";
 import { routeWires } from "@/core/routing";
-import { wiresFor } from "@/render/wires";
+import { tracerStrokes } from "@/render/schematic";
+import { bandMarks, wiresFor } from "@/render/wires";
+
+const FOUR = ["#ffffff", "#e6c700", "#c62828", "#111111"];
+
+describe("bands of a wire", () => {
+  it("has no marks on a plain or colourless wire", () => {
+    expect(bandMarks([])).toEqual([]);
+    expect(bandMarks(["#ffffff"])).toEqual([]);
+  });
+
+  it("marks every colour after the first, side by side and inside one repeat", () => {
+    const marks = bandMarks(FOUR);
+    expect(marks.map((m) => m.color)).toEqual(FOUR.slice(1));
+    marks.forEach((m, i) => {
+      const next = marks[i + 1];
+      expect(m.start + m.length).toBeCloseTo(next ? next.start : 15);
+    });
+    expect(marks[0]?.start).toBeCloseTo(7.5);
+  });
+
+  it("leaves a two-colour wire mostly its own colour", () => {
+    const [mark] = bandMarks(["#ffffff", "#111111"]);
+    expect(mark?.start).toBeCloseTo(10.5);
+    expect(mark?.length).toBeCloseTo(4.5);
+  });
+
+  it("dashes every one of them in the schematic, each in its own place", () => {
+    const strokes = tracerStrokes(FOUR);
+    expect(strokes.map((s) => s.stroke)).toEqual(FOUR.slice(1));
+    bandMarks(FOUR).forEach((m, i) => {
+      const [on, off] = strokes[i]!["stroke-dasharray"].split(" ").map(Number);
+      expect(on).toBeCloseTo(m.length);
+      expect(on! + off!).toBeCloseTo(15);
+      // the offset is how far into the pattern the path begins
+      expect((m.start + strokes[i]!["stroke-dashoffset"]) % 15).toBeCloseTo(0);
+      // a round cap would run each mark over its neighbours
+      expect(strokes[i]!["stroke-linecap"]).toBe("butt");
+    });
+  });
+});
 
 describe("strands of a selected table", () => {
   const doc = normalizeDoc({
