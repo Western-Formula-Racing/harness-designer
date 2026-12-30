@@ -94,6 +94,8 @@ export function attachInteraction(opts: {
    * very element that was under the pointer.
    */
   onPick?: (target: Selection | null, ev: PointerEvent) => void;
+  /** whether a press here picks up what is on a pin of a table, and not the table */
+  picksUpPin?: (target: EventTarget | null) => boolean;
   /** a short message for the person: a drop that could not be nudged clear */
   notify?: (message: string) => void;
 }): () => void {
@@ -385,7 +387,8 @@ export function attachInteraction(opts: {
       if (n) drag = { ...base, kind: "node", ox: world.x - n.x, oy: world.y - n.y, fx: n.x, fy: n.y };
     } else if (target.type === "table") {
       const tb = findTable(store.doc, target.id);
-      if (tb) drag = { ...base, kind: "table", ox: world.x - tb.x, oy: world.y - tb.y, fx: tb.x, fy: tb.y };
+      if (tb && !opts.picksUpPin?.(ev.target))
+        drag = { ...base, kind: "table", ox: world.x - tb.x, oy: world.y - tb.y, fx: tb.x, fy: tb.y };
     } else if (target.type === "module") {
       const m = findModule(store.doc, target.id);
       if (m) drag = { ...base, kind: "module", ox: world.x - m.x, oy: world.y - m.y, fx: m.x, fy: m.y };

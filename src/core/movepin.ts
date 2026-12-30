@@ -1,0 +1,117 @@
+/**
+ * Moving what is on a pin to another pin of the same connector.
+ *
+ * The pins stay where they are and what is on them moves: the wire dragged from
+ * 1 to 3 is on 3, and those that were on 2 and 3 are on 1 and 2. Everything in
+ * the row goes with the wire, and whatever names one of the pins, the other end of a
+ * wire, a net or a shield, is told its new name.
+ */
+import { insertCavityRow } from "./autolink";
+import {
+  cavityTables,
+  cell,
+  findTable,
+  isBlankCell,
+  mateOf,
+  nodeForTable,
+  tableColumns,
+  tableForNode,
+} from "./doc";
+import { rowNet } from "./netgraph";
+import { renameCavities } from "./rewire";
+import type { HarnessDoc, Table } from "./types";
+
+/** The pins of a table, once each, in the order of its rows. */
+function pinOrder(table: Table): string[] {
+  const { cavity } = tableColumns(table);
+  return [...new Set(table.rows.map((row) => cell(row, cavity)).filter(Boolean))];
+}
+
+/** Whether there is anything on a pin to be picked up. */
+export function pinHasContent(table: Table, pin: string): boolean {
+  const { cavity } = tableColumns(table);
+  return (
+    cavity !== undefined &&
+    table.rows.some(
+      (row) => cell(row, cavity) === pin && row.some((value, c) => c !== cavity && !isBlankCell(value)),
+    )
+  );
+}
+
+/** What to call what is on a pin while it is moved: its net, or where it goes. */
+export function pinContentName(table: Table, pin: string): string {
+  const cols = tableColumns(table);
+  const rows = table.rows.filter((row) => cell(row, cols.cavity) === pin);
+  const named = rows.map((row) => rowNet(row, cols.net) || cell(row, cols.func) || cell(row, cols.dest));
+  return [...new Set(named.filter((name) => !isBlankCell(name)))].join(" + ");
+}
+
+/** The new pin of everything that moves when what is on `from` goes to `to`. */
+function shifted(order: readonly string[], from: string, to: string): Map<string, string> {
+  const [a, b] = [order.indexOf(from), order.indexOf(to)];
+  const step = a < b ? 1 : -1;
+  const names = new Map([[from, to]]);
+  for (let i = a + step; i !== b + step; i += step) names.set(order[i]!, order[i - step]!);
+  return names;
+}
+
+/** Gives the rows of a table their new pins, and puts them back in the order the pins were in. */
+function reseat(doc: HarnessDoc, table: Table, names: ReadonlyMap<string, string>): void {
+  const { cavity } = tableColumns(table);
+  if (cavity === undefined) return;
+  const slots = table.rows.map((row) => cell(row, cavity));
+  const own = cavityTables(doc).find((ct) => ct.table === table);
+  if (own) renameCavities(doc, own, names);
+  // a table no connector answers to has nothing going to it
+  else for (const row of table.rows) row[cavity] = names.get(cell(row, cavity)) ?? row[cavity] ?? "";
+
+  const byPin = new Map<string, string[][]>();
+  for (const row of table.rows) {
+    const pin = cell(row, cavity);
+    byPin.set(pin, [...(byPin.get(pin) ?? []), row]);
+  }
+  const done = new Set<string>();
+  const rows: string[][] = [];
+  let blank = 0;
+  for (const pin of slots) {
+    if (!pin) rows.push(byPin.get("")![blank++]!);
+    else if (!done.has(pin)) {
+      // two wires in one pin travel together
+      done.add(pin);
+      rows.push(...byPin.get(pin)!);
+    }
+  }
+  table.rows = rows;
+}
+
+export interface MovedPin {
+  /** the connector plugged into this one, when its wires were moved the same way */
+  mate?: string;
+}
+
+/**
+ * Puts what is on one pin on another, the ones between moving up or down by one.
+ * The other half of a mated pair is moved the same way, since its pin 3 is this
+ * one's pin 3. Null when there is nothing to do. Mutates the document, so it
+ * has to be called from inside a store edit.
+ */
+export function movePin(doc: HarnessDoc, tableId: string, from: string, to: string): MovedPin | null {
+  const table = findTable(doc, tableId);
+  if (!table || from === to || !pinOrder(table).includes(from)) return null;
+  if (!pinOrder(table).includes(to)) {
+    // a pin the picture has and the table has no row for
+    const own = cavityTables(doc).find((ct) => ct.table === table);
+    if (!own) return null;
+    insertCavityRow(own, to);
+  }
+  const names = shifted(pinOrder(table), from, to);
+
+  const node = nodeForTable(doc, table);
+  const other = node && mateOf(doc, node.id);
+  const across = other && tableForNode(doc, other.id);
+  const has = new Set(across ? pinOrder(across) : []);
+  reseat(doc, table, names);
+  if (!other || !across || across === table || ![...names.keys()].every((pin) => has.has(pin))) return {};
+  reseat(doc, across, names);
+  return { mate: other.name };
+}
