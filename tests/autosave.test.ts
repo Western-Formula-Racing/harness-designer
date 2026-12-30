@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/doc";
-import { createAutosave, UNREADABLE_KEY } from "@/io/autosave";
+import { createAutosave, SAFE_KEY, UNREADABLE_KEY } from "@/io/autosave";
 import { LINK_KEY } from "@/io/filelink";
 import type { FileLink } from "@/io/filelink";
 import { DOC_KEY } from "@/io/storage";
@@ -27,13 +27,14 @@ function sharedStorage() {
 }
 
 function tab(storage: ReturnType<typeof sharedStorage>, title: string, link: FileLink | null | undefined) {
-  const state = { title, link };
+  const state = { title, link, safe: "2:b" };
   const onSaved = vi.fn();
   const onFailed = vi.fn();
   const autosave = createAutosave({
     storage,
     doc: () => normalizeDoc({ meta: { title: state.title } }),
     link: () => state.link,
+    safe: () => state.safe,
     onSaved,
     onFailed,
   });
@@ -89,6 +90,15 @@ describe("the drawing and its link in the browser", () => {
     expect([storage.title(), storage.link()]).toEqual(["two", null]);
   });
 
+  it("leave no word of what is safe when that finds no room", () => {
+    const storage = sharedStorage();
+    const a = tab(storage, "one", null);
+    a.autosave.save();
+    storage.refuses.add(SAFE_KEY);
+    a.autosave.save();
+    expect([storage.title(), storage.get(SAFE_KEY)]).toEqual(["one", null]);
+  });
+
   it("stay a pair when another tab saved in between", () => {
     const storage = sharedStorage();
     const a = tab(storage, "drawing A", linkTo("A.json"));
@@ -135,10 +145,15 @@ describe("a page that is going away", () => {
 describe("what a page finds when it is loaded", () => {
   it("is the drawing with its link, or nothing", () => {
     const storage = sharedStorage();
-    expect(tab(storage, "", null).autosave.restore()).toEqual({ doc: null, link: null, unreadable: false });
+    expect(tab(storage, "", null).autosave.restore()).toEqual({
+      doc: null,
+      link: null,
+      safe: "",
+      unreadable: false,
+    });
     tab(storage, "one", linkTo("A.json")).autosave.save();
     const found = tab(storage, "", null).autosave.restore();
-    expect([found.doc?.meta.title, found.link?.key]).toEqual(["one", "A.json"]);
+    expect([found.doc?.meta.title, found.link?.key, found.safe]).toEqual(["one", "A.json", "2:b"]);
   });
 
   it("keeps a copy of a drawing it cannot read, and does not give its file to the sample", () => {
@@ -146,7 +161,7 @@ describe("what a page finds when it is loaded", () => {
     storage.set(DOC_KEY, '{"meta":{"title":"cut o');
     storage.set(LINK_KEY, JSON.stringify(linkTo("A.json")));
     const a = tab(storage, "sample", null);
-    expect(a.autosave.restore()).toEqual({ doc: null, link: null, unreadable: true });
+    expect(a.autosave.restore()).toEqual({ doc: null, link: null, safe: "", unreadable: true });
     a.autosave.save();
     expect(storage.title()).toBe("sample");
     expect(storage.get(UNREADABLE_KEY)).toBe('{"meta":{"title":"cut o');

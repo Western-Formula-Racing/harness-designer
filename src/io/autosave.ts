@@ -16,6 +16,12 @@ import type { SaveResult } from "./storage";
 /** Where a drawing that could not be read is put, before another takes its place. */
 export const UNREADABLE_KEY = "harness.doc.unreadable";
 
+/**
+ * The fingerprint of the drawing that Open may replace without a question. It
+ * names one exact text, so it cannot vouch for a drawing it was not written with.
+ */
+export const SAFE_KEY = "harness.safe";
+
 /** Quiet time after the last change before it is written. */
 const DELAY_MS = 250;
 
@@ -28,6 +34,8 @@ export interface AutosaveOptions {
   doc(): HarnessDoc;
   /** the file of the drawing, null for none, undefined while that is not known yet */
   link(): FileLink | null | undefined;
+  /** the fingerprint of the drawing as it last was in a file, or as it began */
+  safe(): string;
   /** a drawing other than the one that was there has been written */
   onSaved(): void;
   onFailed(result: Exclude<SaveResult, "ok">): void;
@@ -36,6 +44,8 @@ export interface AutosaveOptions {
 export interface Restored {
   doc: HarnessDoc | null;
   link: FileLink | null;
+  /** what `safe` gave when the drawing was written, empty when that is not known */
+  safe: string;
   /** there was a drawing, but it could not be read, and a copy of it has been kept */
   unreadable: boolean;
 }
@@ -65,6 +75,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const result = blocked ?? (known ? "ok" : storage.set(DOC_KEY, text));
     if (result !== "ok") {
       storage.remove(LINK_KEY);
+      storage.remove(SAFE_KEY);
       options.onFailed(result);
       return;
     }
@@ -72,21 +83,23 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     if (link === null || (link && storage.set(LINK_KEY, JSON.stringify(link)) !== "ok")) {
       storage.remove(LINK_KEY);
     }
+    if (storage.set(SAFE_KEY, options.safe()) !== "ok") storage.remove(SAFE_KEY);
     if (!known) options.onSaved();
   };
 
   return {
     restore() {
       const saved = storage.get(DOC_KEY);
-      if (!saved) return { doc: null, link: null, unreadable: false };
+      if (!saved) return { doc: null, link: null, safe: "", unreadable: false };
       try {
         const doc = normalizeDoc(JSON.parse(saved));
-        return { doc, link: parseLink(storage.get(LINK_KEY)), unreadable: false };
+        const safe = storage.get(SAFE_KEY) ?? "";
+        return { doc, link: parseLink(storage.get(LINK_KEY)), safe, unreadable: false };
       } catch {
         const copied = storage.set(UNREADABLE_KEY, saved);
         if (copied !== "ok") blocked = copied;
         // without its drawing the link would hand the file to whatever is shown instead
-        return { doc: null, link: null, unreadable: copied === "ok" };
+        return { doc: null, link: null, safe: "", unreadable: copied === "ok" };
       }
     },
     queue() {
