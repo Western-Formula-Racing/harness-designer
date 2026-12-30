@@ -114,6 +114,28 @@ describe("adding a double crimp", () => {
     expect(JSON.stringify(store.doc)).toBe(after);
   });
 
+  it("works on a connector whose type fixes its pins, and can be taken out again", async () => {
+    const doc = harness();
+    const pins = Array.from({ length: 12 }, (_, i) => String(i + 1));
+    const ecu = findTable(doc, "tECU")!;
+    const wired = ecu.rows[0]!;
+    ecu.rows = pins.map((pin) => (pin === "12" ? wired : wired.map((_, col) => (col ? "" : pin))));
+    ecu.connector = { type: "dtm-12s-a" };
+    open(doc);
+    const cavities = (): string[] => findTable(store.doc, "tECU")!.rows.map((row) => row[0]!);
+
+    start("tECU", 11);
+    await pick("SB", "1");
+    expect(cavities()).toEqual([...pins, "12"]);
+    expect(goes(store.doc, "ECU").slice(11)).toEqual(["SA.1", "SB.1"]);
+
+    labelled(tableViewItems(app, "tECU", { row: 12, col: 0 }), t("menu.removeSecondWire")).run();
+    expect(cavities()).toEqual(pins);
+    expect(goes(store.doc, "ECU")[11]).toBe("SA.1");
+    expect(goes(store.doc, "SA")).toEqual(["ECU.12"]);
+    expect(goes(store.doc, "SB")).not.toContain("ECU.12");
+  });
+
   it("gives two wires in the wire list and its CSV", async () => {
     start();
     await pick("SB", "1");
