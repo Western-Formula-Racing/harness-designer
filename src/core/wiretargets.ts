@@ -130,6 +130,13 @@ interface OpenPlaces {
   rootOf(point: string): string;
   /** the places on the start's net that connecting would accept, the better ones with the higher rank */
   fitting(from: WireStart): { to: string; connector: string; rank: number }[];
+  /** the first of the best of those, and how many are as good */
+  best(pin: OpenPin): Best;
+}
+
+interface Best {
+  to: string;
+  options: number;
 }
 
 /** Where the net has a splice that is what the splice is for, on a branch yet or not. */
@@ -164,6 +171,14 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     const known = hubsByRoot.get(root);
     if (known) known.push(name);
     else hubsByRoot.set(root, [name]);
+  }
+
+  // a pin whose rows name two nets is a fault to be put right: a wire to it, or to what
+  // it is joined to, would join the two without saying so
+  const muddled = new Set<string>();
+  for (const pin of graph.pins.values()) {
+    const nets = pin.rows.map((row) => netKey(rowNet(row, pin.ct.cols.net))).filter(Boolean);
+    if (new Set(nets).size > 1) muddled.add(graph.rootOf(pin.id));
   }
 
   const partOf = branchParts(doc, namedNodes(doc));
@@ -206,8 +221,9 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
   const fitting: OpenPlaces["fitting"] = (from) => {
     const out: { to: string; connector: string; rank: number }[] = [];
     const own = partOf(from.connector);
+    if (muddled.has(from.root ?? graph.rootOf(from.id))) return out;
     for (const { to, connector, hub, root, wants, part } of places.get(netKey(from.net)) ?? []) {
-      if (connector === from.connector || root === from.root) continue;
+      if (connector === from.connector || root === from.root || muddled.has(root)) continue;
       // a pin already written at either end is kept, and a splice has none to go to
       if (from.wants && to !== `${connector}.${from.wants}`) continue;
       if (wants && from.id !== `${from.connector}.${wants}`) continue;
@@ -215,8 +231,49 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     }
     return out;
   };
+  // Going through every place for every pin is slow on a big net, and most pins of a
+  // connector get the same answer. Lasts as long as these places do.
+  const answers = new Map<string, Best>();
+  // by net, the cavities that a place asks for by the pin typed beside its To, and
+  // the joined points that have places on it
+  const asked = new Map<string, { wanted: Set<string>; joined: Map<string, string | null> }>();
+  const askedOn = (net: string) => {
+    let known = asked.get(net);
+    if (known) return known;
+    asked.set(net, (known = { wanted: new Set(), joined: new Map() }));
+    for (const { connector, root, wants } of places.get(net) ?? []) {
+      if (wants) known.wanted.add(wants);
+      const first = known.joined.get(root);
+      known.joined.set(root, first === undefined || first === connector ? connector : null);
+    }
+    return known;
+  };
+  const best = (pin: OpenPin): Best => {
+    const net = netKey(pin.net);
+    const { wanted, joined } = askedOn(net);
+    // a pin is answered for itself when it names a pin, is asked for by name, or is
+    // already one point with a place elsewhere
+    const own = joined.get(pin.root!);
+    const alone =
+      !pin.wants &&
+      !wanted.has(pin.id.slice(pin.connector.length + 1)) &&
+      (own === undefined || own === pin.connector);
+    const key = JSON.stringify([net, pin.connector, muddled.has(pin.root!)]);
+    let answer = alone ? answers.get(key) : undefined;
+    if (answer) return answer;
+    answer = { to: "", options: 0 };
+    let rank = -1;
+    for (const place of fitting(pin)) {
+      if (place.rank < rank) continue;
+      if (place.rank > rank) [rank, answer.options, answer.to] = [place.rank, 0, place.to];
+      answer.options++;
+    }
+    if (alone) answers.set(key, answer);
+    return answer;
+  };
   return {
     open,
+    best,
     hubsOn: (net) => [...(hubs.get(netKey(net)) ?? [])],
     rootOf: (point) => graph.rootOf(point),
     fitting,

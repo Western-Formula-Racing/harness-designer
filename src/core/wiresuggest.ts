@@ -26,14 +26,7 @@ export function suggestedWires(doc: HarnessDoc): Map<string, Map<number, WireSug
   if (!doc.nets?.length) return out;
   const places = openPlaces(doc);
   for (const pin of places.open) {
-    let best = -1;
-    let options = 0;
-    let to = "";
-    for (const place of places.fitting(pin)) {
-      if (place.rank < best) continue;
-      if (place.rank > best) [best, options, to] = [place.rank, 0, place.to];
-      options++;
-    }
+    const { options, to } = places.best(pin);
     if (!options) continue;
     let rows = out.get(pin.tableId);
     if (!rows) out.set(pin.tableId, (rows = new Map<number, WireSuggestion>()));
@@ -70,13 +63,13 @@ export function takeSuggestions(doc: HarnessDoc, tableId: string): { made: numbe
     if (!ct || !to || used.has(to)) continue;
     const from = `${ct.owner}.${cell(ct.table.rows[row], ct.cols.cavity)}`;
     const at = { tableId, row };
+    // a splice takes any number of wires, and a pin one: asked about or not, this one is spoken for
+    if (to.includes(".")) used.add(to);
     if (detailsConflict(doc, { kind: "new", from }, to, at)) {
       differ++;
       continue;
     }
     wires.push({ from, to, at });
-    // a splice takes any number of wires, and a pin one
-    if (to.includes(".")) used.add(to);
   }
   return { made: connectAll(doc, wires), differ };
 }

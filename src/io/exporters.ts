@@ -14,6 +14,7 @@ import type { DrawnPicture } from "@/io/harnessbook";
 import { writeXlsx } from "@/io/xlsx";
 import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
 import { withPaper } from "@/render/palette";
+import { withoutSuggestions } from "@/render/tables";
 import { Renderer } from "@/render/renderer";
 import { SVGNS, el } from "@/render/svg";
 import { Store } from "@/core/store";
@@ -43,7 +44,7 @@ export function exportSvgFile(app: AppContext): void {
 
 export async function exportPngFile(app: AppContext): Promise<void> {
   try {
-    const { w, h } = app.renderer.contentBBox();
+    const { w, h } = withoutSuggestions(() => app.renderer.contentBBox());
     downloadBlob(await svgToPng(app.renderer.renderToString(), w, h), documentFileName(app.doc, "png"));
     app.toast.show(app.t("toast.exported"));
   } catch {
@@ -205,7 +206,7 @@ export async function exportXlsxFile(app: AppContext): Promise<void> {
  */
 export function printDrawing(app: AppContext): void {
   const svg = app.renderer.renderToString();
-  const box = app.renderer.contentBBox();
+  const box = withoutSuggestions(() => app.renderer.contentBBox());
   const title = app.doc.meta.title.trim() || app.t("app.name");
   const page = printDocument(svg, escapeHtml(title), app.locale, box.w > box.h);
 

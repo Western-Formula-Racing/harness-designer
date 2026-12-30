@@ -42,7 +42,7 @@ import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
-import { drawTable, setSuggestions, tableSize } from "./tables";
+import { drawTable, setSuggestions, tableSize, withoutSuggestions } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
@@ -203,7 +203,7 @@ export class Renderer implements RendererApi {
       return dim;
     };
     const { wireErrors, plugged, matings, offers, marksFor } = tableDiagnostics(doc, exporting);
-    // an export keeps the widths of the last draw, which its page was measured with
+    // an export leaves them be, for the screen to come back to
     if (!exporting) for (const table of doc.tables) setSuggestions(table, offers.get(table.id));
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
@@ -1002,6 +1002,15 @@ export class Renderer implements RendererApi {
    * contents of `#world` and restores the working state straight away.
    */
   renderToString(): string {
+    try {
+      return withoutSuggestions(() => this.exportDrawing());
+    } finally {
+      // the screen again, with whatever is suggested on it
+      this.redrawNow();
+    }
+  }
+
+  private exportDrawing(): string {
     const box = this.contentBBox();
     const w = Math.max(1, Math.round(box.w));
     const h = Math.max(1, Math.round(box.h));
@@ -1021,7 +1030,6 @@ export class Renderer implements RendererApi {
       });
     } finally {
       this.exportRect = null;
-      this.redrawNow();
     }
 
     return (

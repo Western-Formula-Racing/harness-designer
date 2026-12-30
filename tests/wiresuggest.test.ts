@@ -264,6 +264,7 @@ describe("suggested wires", () => {
         if (!to || used.has(to)) continue;
         const from = `A.${at(oneByOne, "A", row, "Cavity")}`;
         const spot = { tableId: "tA", row };
+        if (to.includes(".")) used.add(to);
         if (detailsConflict(oneByOne, { kind: "new", from }, to, spot)) {
           done.differ++;
           continue;
@@ -271,13 +272,75 @@ describe("suggested wires", () => {
         // nothing is suggested that connecting refuses
         expect(connectEnds(oneByOne, from, to, undefined, spot)).toEqual({ ok: true });
         done.made++;
-        if (to.includes(".")) used.add(to);
       }
       expect(takeSuggestions(doc, "tA")).toEqual(done);
       expect(JSON.stringify(doc)).toBe(JSON.stringify(oneByOne));
       wires += done.made;
     }
     expect(wires).toBeGreaterThan(100);
+  });
+
+  it("keeps the pin of a suggestion it could not take from the next row", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "X", color: "red" },
+        { cav: "2", net: "X" },
+      ],
+      B: [{ cav: "1", net: "X", color: "blue" }],
+    });
+    const count = suggestionCount(suggestedWires(doc).get("tA"));
+    expect(count).toBe(1);
+    expect(takeSuggestions(doc, "tA")).toEqual({ made: 0, differ: count });
+    expect(goes(doc, "A")).toEqual(["", ""]);
+  });
+
+  it("offers nothing to or from a pin whose rows name different nets", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "GND", to: "C", pin: "1" },
+        { cav: "1", net: "5V" },
+      ],
+      B: [{ cav: "1", net: "5V" }],
+      C: [{ cav: "1", net: "GND", to: "A", pin: "1" }],
+    });
+    expect([offers(doc, "A"), offers(doc, "B")]).toEqual([{}, {}]);
+    expect(takeSuggestions(doc, "tB")).toEqual({ made: 0, differ: 0 });
+  });
+
+  it("offers no splice that such a pin is wired to", () => {
+    const base = star({
+      A: [
+        { cav: "1", net: "GND", to: "S1" },
+        { cav: "1", net: "5V" },
+      ],
+      B: [{ cav: "1", net: "5V" }],
+    });
+    expect(offers(splice(base, "S1"), "B")).toEqual({});
+  });
+
+  it("does not put first in the list under To what it would not suggest", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "5V" },
+        { cav: "1", net: "GND" },
+      ],
+      B: [{ cav: "1", net: "5V" }],
+      C: [{ cav: "1", net: "5V" }],
+    });
+    expect(offers(doc, "B")).toEqual({ 0: { to: "C.1" } });
+    expect(wireTargets(doc, "tB", 0).sameNet[0]!.name).toBe("C");
+  });
+
+  it("answers each pin of a connector for itself where a place asks for one of them by number", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "X" },
+        { cav: "2", net: "X" },
+      ],
+      B: [{ cav: "1", net: "X" }],
+      C: [{ cav: "1", net: "X", pin: "2" }],
+    });
+    expect(offers(doc, "A")).toEqual({ 0: { to: "B.1" }, 1: { options: 2 } });
   });
 
   it("needs nets", () => {
