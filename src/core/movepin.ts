@@ -2,7 +2,8 @@
  * Moving what is on a pin to another pin of the same connector.
  *
  * The pins stay where they are and what is on them moves: the wire dragged from
- * 1 to 3 is on 3, and those that were on 2 and 3 are on 1 and 2. Everything in
+ * 1 to 3 is on 3, and those that were on 2 and 3 are on 1 and 2. If 3 was free
+ * nothing else moves. Everything in
  * the row goes with the wire, and whatever names one of the pins, the other end of a
  * wire, a net or a shield, is told its new name.
  */
@@ -18,7 +19,7 @@ import {
   tableForNode,
 } from "./doc";
 import { rowNet } from "./netgraph";
-import { renameCavities } from "./rewire";
+import { isPointedAt, renameCavities } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
 /** The pins of a table, once each, in the order of its rows. */
@@ -46,12 +47,25 @@ export function pinContentName(table: Table, pin: string): string {
   return [...new Set(named.filter((name) => !isBlankCell(name)))].join(" + ");
 }
 
-/** The new pin of everything that moves when what is on `from` goes to `to`. */
-function shifted(order: readonly string[], from: string, to: string): Map<string, string> {
+/**
+ * The new pin of everything that moves when what is on `from` goes to `to`.
+ *
+ * Only what has to: on a free pin nothing else moves, and on a taken one the
+ * pins up to the first free one make room, or up to the one that was left.
+ */
+function shifted(
+  order: readonly string[],
+  from: string,
+  to: string,
+  isFree: (pin: string) => boolean,
+): Map<string, string> {
   const [a, b] = [order.indexOf(from), order.indexOf(to)];
-  const step = a < b ? 1 : -1;
+  const back = a < b ? -1 : 1;
   const names = new Map([[from, to]]);
-  for (let i = a + step; i !== b + step; i += step) names.set(order[i]!, order[i - step]!);
+  let i = b;
+  for (; i !== a && !isFree(order[i]!); i += back) names.set(order[i]!, order[i + back]!);
+  // the free pin that was filled, for the one that is free now
+  if (i !== a) names.set(order[i]!, from);
   return names;
 }
 
@@ -90,7 +104,7 @@ export interface MovedPin {
 }
 
 /**
- * Puts what is on one pin on another, the ones between moving up or down by one.
+ * Puts what is on one pin on another, the others making room when it is taken.
  * The other half of a mated pair is moved the same way, since its pin 3 is this
  * one's pin 3. Null when there is nothing to do. Mutates the document, so it
  * has to be called from inside a store edit.
@@ -104,12 +118,17 @@ export function movePin(doc: HarnessDoc, tableId: string, from: string, to: stri
     if (!own) return null;
     insertCavityRow(own, to);
   }
-  const names = shifted(pinOrder(table), from, to);
-
   const node = nodeForTable(doc, table);
   const other = node && mateOf(doc, node.id);
   const across = other && tableForNode(doc, other.id);
   const has = new Set(across ? pinOrder(across) : []);
+  // a pin with nothing written on it is taken all the same when a wire is written to go there
+  const holds = (tb: Table, pin: string): boolean => {
+    const connector = cavityTables(doc).find((ct) => ct.table === tb)?.owner;
+    return pinHasContent(tb, pin) || (!!connector && isPointedAt(doc, { connector, cavity: pin }));
+  };
+  const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
+  const names = shifted(pinOrder(table), from, to, isFree);
   reseat(doc, table, names);
   if (!other || !across || across === table || ![...names.keys()].every((pin) => has.has(pin))) return {};
   reseat(doc, across, names);
