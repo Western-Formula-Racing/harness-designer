@@ -807,7 +807,7 @@ export const en = {
   "splicePreview.branch": "{name} goes in the middle of the branch {list}, which is split in two.",
   "splicePreview.nowhere": "{name} goes beside {list}, with no branch to it yet.",
   "splicePreview.nowhereAlone":
-    "{name} goes on the sheet with no branch to it yet: the connectors it joins are not there.",
+    "{name} goes on the sheet with no branch to it yet: not all the connectors it joins are there.",
   "splicePreview.halved":
     "The two new lengths are estimates, half of the old one each. Measure them and correct them.",
   "splicePreview.unmeasured":

@@ -816,7 +816,7 @@ export const it = {
   "splicePreview.branch": "{name} va a metà del ramo {list}, che viene diviso in due.",
   "splicePreview.nowhere": "{name} va accanto a {list}, ancora senza un ramo che ci arrivi.",
   "splicePreview.nowhereAlone":
-    "{name} va sul foglio ancora senza un ramo che ci arrivi: i connettori che unisce non ci sono.",
+    "{name} va sul foglio ancora senza un ramo che ci arrivi: non tutti i connettori che unisce ci sono.",
   "splicePreview.halved":
     "Le due lunghezze nuove sono stime, metà di quella vecchia ciascuna. Misurale e correggile.",
   "splicePreview.unmeasured": "Le lunghezze dei due pezzi non sono note: scrivile quando le hai misurate.",

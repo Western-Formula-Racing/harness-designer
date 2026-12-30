@@ -207,6 +207,28 @@ describe("half a length", () => {
       "",
     ]);
   });
+
+  it("is exact, so that the two are never more than the whole", () => {
+    expect(
+      [
+        "0.0001 km",
+        "0,00015 m",
+        "0.0000001 km",
+        "333 mm",
+        "0.1 m",
+        "1000.10 mm",
+        "12345678901234567891 mm",
+      ].map(halfLength),
+    ).toEqual([
+      "0.00005 km",
+      "0,000075 m",
+      "0.00000005 km",
+      "166.5 mm",
+      "0.05 m",
+      "500.05 mm",
+      "6172839450617283945.5 mm",
+    ]);
+  });
 });
 
 const free = (doc: HarnessDoc, name: string, row: number, heading: string, value: string): void => {

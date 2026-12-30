@@ -49,10 +49,14 @@ export function junctionSite(doc: HarnessDoc, junction: HNode): SpliceSite {
 /** Half of a length, in the unit it was written in. Text that is not a length has no half. */
 export function halfLength(len: string): string {
   if (parseLengthMm(len) === null) return "";
-  return len.trim().replace(/^[0-9]+(?:[.,][0-9]+)?/, (n) => {
-    const half = String(Number((Number(n.replace(",", ".")) / 2).toFixed(4)));
-    return n.includes(",") ? half.replace(".", ",") : half;
-  });
+  return len
+    .trim()
+    .replace(/^([0-9]+)(?:([.,])([0-9]+))?/, (_, whole: string, point: string = ".", part: string = "") => {
+      // five times the digits, one place further down: a rounded half could make the two more than the whole
+      const digits = String(BigInt(whole + part) * 5n).padStart(part.length + 2, "0");
+      const at = digits.length - part.length - 1;
+      return `${digits.slice(0, at)}${point}${digits.slice(at)}`.replace(/[.,]?0+$/, "");
+    });
 }
 
 /** Splits a branch in the middle for a splice, and its length with it. */

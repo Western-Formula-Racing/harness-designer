@@ -5,7 +5,10 @@ import { connectNet } from "@/core/netconnect";
 import { junctionSite } from "@/core/spliceplace";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
+import { connectViaSplice } from "@/core/rewire";
 import { t } from "@/i18n";
+import { en } from "@/i18n/en";
+import { it as italian } from "@/i18n/it";
 import { connectNetFlow } from "@/ui/nets";
 import { spliceSection } from "@/ui/splicepreview";
 import { askWireDetails } from "@/ui/wireto";
@@ -232,5 +235,19 @@ describe("the question about two cavities that differ", () => {
       choices: [{ value: "start" }, { value: "target" }, { value: "splice" }],
     });
     expect(choose.mock.calls[1]![0]).not.toHaveProperty("section");
+  });
+});
+
+describe("a wire joined at a splice from a pin table with no connector on the sheet", () => {
+  it("does not say that the other connector is not there either", () => {
+    const doc = star({ A: [{ cav: "1" }], B: [{ cav: "1" }] });
+    doc.nodes = doc.nodes.filter((n) => n.id !== "nA");
+    doc.segments = doc.segments.filter((s) => s.a !== "nA");
+    delete doc.tables.find((x) => x.title === "A")!.node;
+    const { splice } = connectViaSplice(doc, { kind: "new", from: "A.1" }, "B.1");
+    expect(splice).toEqual({ name: "S1", at: "nowhere", ends: [] });
+    expect(spliceSection(t, [splice!]).body).toBe(t("splicePreview.nowhereAlone", { name: "S1" }));
+    expect(en["splicePreview.nowhereAlone"]).toContain("not all the connectors it joins are there");
+    expect(italian["splicePreview.nowhereAlone"]).toContain("non tutti i connettori che unisce ci sono");
   });
 });
