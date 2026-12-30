@@ -167,7 +167,7 @@ async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void>
   const change = (doc: HarnessDoc, prefer?: Prefer): RewireOutcome => {
     if (op.kind === "move") return moveWireEnd(doc, op.ends, op.moving, to, prefer);
     clearText(doc, at);
-    return connectEnds(doc, op.from, to, prefer);
+    return connectEnds(doc, op.from, to, prefer, at);
   };
 
   // tried on a copy first, so that a refusal is not preceded by a question, or followed by an undo step
@@ -178,7 +178,7 @@ async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void>
     app.toast.error(t(`toast.rewire.${outcome.reason}`, { to, other }));
     return;
   }
-  const conflict = detailsConflict(app.doc, op, to);
+  const conflict = detailsConflict(app.doc, op, to, at);
   let prefer: Prefer | undefined;
   if (conflict) {
     const asked = JSON.stringify(app.doc);

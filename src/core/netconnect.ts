@@ -11,7 +11,7 @@
 import { applyBirthDefaults, autoLinkRow } from "./autolink";
 import { wireColorKey } from "./colors";
 import { cloneDoc, findSegment, nodeDegree, segmentsOf } from "./doc";
-import { DEST_RE, cell, destLabel, isBlankCell, isFreeRow, setCell } from "./cavity";
+import { DEST_RE, cell, destLabel, isBlankCell, roomForWire, setCell } from "./cavity";
 import { connectNodes, deleteEntity, nextSpliceName, splitSegment } from "./graphedit";
 import { segmentPath } from "./branchpath";
 import { dist } from "./geometry";
@@ -68,7 +68,7 @@ interface Island {
 }
 
 /** The free row of a pin, if it has one. */
-const freeRow = (pin: NetPin): string[] | undefined => pin.rows.find((r) => isFreeRow(r, pin.ct.cols));
+const freeRow = (pin: NetPin): string[] | undefined => roomForWire(pin.rows, pin.ct.cols);
 const freePin = (pins: readonly NetPin[]): NetPin | undefined => pins.find((p) => freeRow(p));
 
 /**

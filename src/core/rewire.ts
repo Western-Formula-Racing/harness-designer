@@ -8,6 +8,7 @@ import {
   destLabel,
   isBlankCell,
   resolveDest,
+  rowForWire,
   writeDest,
   type CavityTable,
 } from "./cavity";
@@ -75,6 +76,12 @@ interface Found {
 const width = (ct: CavityTable): number =>
   Math.max(ct.table.head?.length ?? 0, ...ct.table.rows.map((r) => r.length), 1);
 
+/** The very row a wire starts from, for a cavity that has more than one. */
+export interface RowAt {
+  tableId: string;
+  row: number;
+}
+
 /**
  * The row of a cavity, if its connector has a table and the table has the
  * cavity. A cavity with two wires in it has two rows: `other` says which wire
@@ -85,17 +92,18 @@ function rowOf(tables: readonly CavityTable[], end: End, other?: End | null): Fo
   if (!end.cavity) return null;
   for (const ct of tables) {
     if (ct.owner !== end.connector) continue;
-    const found = ct.table.rows
-      .map((row, index): Found => ({ ct, index, row }))
-      .filter(({ row }) => cell(row, ct.cols.cavity) === end.cavity);
-    if (!found.length) continue;
-    return (
-      (other && found.find((f) => destText(f) === endLabel(other))) ||
-      found.find((f) => !destText(f)) ||
-      found[0]!
-    );
+    const row = rowForWire(ct, end.cavity, other ? endLabel(other) : undefined);
+    if (row) return { ct, index: ct.table.rows.indexOf(row), row };
   }
   return null;
+}
+
+/** The row somebody pointed at, as long as it is still a row of that cavity. */
+function rowAt(tables: readonly CavityTable[], end: End, at: RowAt): Found | null {
+  const ct = tables.find((c) => c.table.id === at.tableId);
+  const row = ct?.table.rows[at.row];
+  if (!ct || !row || ct.owner !== end.connector || cell(row, ct.cols.cavity) !== end.cavity) return null;
+  return { ct, index: at.row, row };
 }
 
 /** The row of a cavity, adding it to the table when the table lacks it. */
@@ -219,8 +227,12 @@ interface Detail {
 }
 
 /** The colour and size the wire has: those of the end that stays, or of the one it leaves if that has none. */
-function wireDetails(tables: readonly CavityTable[], kept: End, old: End | null): Record<Prop, Detail> {
-  const fk = rowOf(tables, kept, old);
+function wireDetails(
+  tables: readonly CavityTable[],
+  kept: End,
+  old: End | null,
+  fk = rowOf(tables, kept, old),
+): Record<Prop, Detail> {
   const fo = old ? rowOf(tables, old, kept) : null;
   const out = {} as Record<Prop, Detail>;
   for (const prop of PROPS) {
@@ -241,17 +253,18 @@ const sizeUnitOf = (f: Found | null, unit: WireUnit): WireUnit => columnUnit(siz
 /**
  * What the wire and the cavity it is dropped on disagree about, or null when
  * they agree or one of them has nothing to say. A blank is not a disagreement:
- * it takes what the other has, as it always did.
+ * it takes what the other has, as it always did. `at` is the row of the end that stays.
  */
-export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string): DetailsConflict | null {
+export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string, at?: RowAt): DetailsConflict | null {
   const { kept, old } = endsOfOp(op);
   const target = parseEnd(to);
   if (!kept || !target?.cavity) return null;
   const tables = cavityTables(doc);
-  const ft = rowOf(tables, target);
+  const ft = rowOf(tables, target, kept);
   if (!ft) return null;
-  const mine = wireDetails(tables, kept, old);
-  const fk = rowOf(tables, kept, old) ?? (old ? rowOf(tables, old, kept) : null);
+  const own = at ? rowAt(tables, kept, at) : rowOf(tables, kept, old);
+  const mine = wireDetails(tables, kept, old, own);
+  const fk = own ?? (old ? rowOf(tables, old, kept) : null);
   const unit = wireUnitOf(doc);
   const differences: DetailDifference[] = [];
   for (const prop of PROPS) {
@@ -329,31 +342,44 @@ function pointedAt(tables: readonly CavityTable[], end: End, besides: End): stri
 }
 
 /** What stands in the way of a wire between two cavities: another wire at either end, written on either side. */
-const wireInTheWay = (tables: readonly CavityTable[], a: End, b: End): string | null =>
-  occupant(rowOf(tables, a, b), b) ??
-  occupant(rowOf(tables, b, a), a) ??
-  pointedAt(tables, a, b) ??
-  pointedAt(tables, b, a);
+function wireInTheWay(tables: readonly CavityTable[], a: End, b: End, at?: RowAt): string | null {
+  const own = at ? rowAt(tables, a, at) : rowOf(tables, a, b);
+  // another row of the cavity has this very wire: written twice it would still be one wire
+  const between = at ? rowOf(tables, a, b) : own;
+  if (own && between && between.row !== own.row && destText(between) === endLabel(b)) return endLabel(a);
+  return (
+    occupant(own, b) ?? occupant(rowOf(tables, b, a), a) ?? pointedAt(tables, a, b) ?? pointedAt(tables, b, a)
+  );
+}
 
 /**
  * Makes a wire between two ends that have none. Mutates the document, so it has
- * to be called from inside a store edit.
+ * to be called from inside a store edit. `at` is the row of `from` to write it in,
+ * when its cavity has several and one of them was chosen.
  */
-export function connectEnds(doc: HarnessDoc, from: string, to: string, prefer?: Prefer): RewireOutcome {
+export function connectEnds(
+  doc: HarnessDoc,
+  from: string,
+  to: string,
+  prefer?: Prefer,
+  at?: RowAt,
+): RewireOutcome {
   const a = parseEnd(from);
   const b = parseEnd(to);
   if (!a || !b) return { ok: false, reason: "no-end" };
   if (a.connector === b.connector) return { ok: false, reason: "same-connector" };
 
   const tables = cavityTables(doc);
-  const busy = wireInTheWay(tables, a, b);
+  const chosen = at ? rowAt(tables, a, at) : null;
+  if (at && !chosen) return { ok: false, reason: "no-end" };
+  const busy = wireInTheWay(tables, a, b, at);
   if (busy) return { ok: false, reason: "occupied", other: busy };
   if (!hasTable(tables, a) && !hasTable(tables, b)) return { ok: false, reason: "no-table" };
 
   // the end that has a table is the one the wire is written on; the far end is
   // filled in by mutual linking, the way it would be had it been typed
   const [near, far] = hasTable(tables, a) ? [a, b] : [b, a];
-  const row = rowOrNew(tables, near);
+  const row = chosen ?? rowOrNew(tables, near);
   if (!row) return { ok: false, reason: "no-table" };
   writeEnd(row, far);
   autoLinkRow(doc, row.ct.table.id, row.index);
