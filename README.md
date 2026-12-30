@@ -146,8 +146,8 @@ Double-click the **To** cell and pick the connector, then the pin.
 - Both ends are written at once. Picking another place moves the wire, and **No wire** takes it out of both tables.
 - A wire that goes to a splice shows the pins on the other side of it: **To** `S1 → ECU`, **PIN** `18`. What is in grey is worked
   out and follows the wiring.
-- To start a pin again, right-click its row and pick **Clear row**. Its wire goes at both ends, and everything in the
-  row but the pin number.
+- To start a pin again, right-click its row and pick **Clear pin**. Its wire goes at both ends, and everything in the
+  row but the pin number. With two wires in the pin, only the wire of that row goes.
 - Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.
 
 Written either way, both understood:
@@ -176,6 +176,8 @@ the maker uses.
 - Changing the type keeps the pins both connectors have. If a pin in use would go, you are asked first. If the new
   connector has other names for all of them, such as `RED` and `BLK` for 1 and 2, you are offered to rename them,
   wires included, by wire colour for the Powerpole and in order for the rest: check the list before you accept.
+- A connector with a type always has all of its pins, used or not: rows cannot be added, deleted or renumbered, and a CSV
+  that names other pins is not imported. Wires still move from pin to pin. For a connector of your own, choose no type.
 - Opening the picture moves aside a table it would cover, and closing it puts that table back.
 - **Check** reports pins the connector does not have and mated halves that do not plug together, such as a key A into
   a key B.
@@ -244,7 +246,8 @@ with whatever names and colours you give it.
   it out. The highlight is never exported or printed.
 - **Change one wire's colour**: pick another colour as usual. A turned corner marks it as different from its
   net, and the check lists it. _Use the net colour_ in the right-click menu puts it back.
-- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number.
+- **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number. **Remove second wire**,
+  in the right-click menu, takes out the row you clicked and its wire, and leaves the other.
 - **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. A colour
   you changed by hand stays with its pin, unless the pin loses a second wire. If a wire
   would be lost for good, or a pin has one that goes somewhere else, nothing changes and the message names the pins.

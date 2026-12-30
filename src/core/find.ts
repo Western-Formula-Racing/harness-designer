@@ -1,6 +1,9 @@
 import { findInline, findNode, findSegment, findTable, nodeForTable, titleProblem } from "./doc";
+import { tableColumns } from "./cavity";
+import { writeHeading } from "./celledit";
 import { hasTypeLine } from "./connectorpins";
 import { connectorType } from "./connectortypes";
+import { canNameCavity } from "./fixedpins";
 import { renameConnector } from "./renameconnector";
 import type { DocMeta, HarnessDoc, Table } from "./types";
 
@@ -94,12 +97,13 @@ function setText(doc: HarnessDoc, target: FindTarget, value: string): boolean {
     case "head": {
       const head = findTable(doc, target.table)?.head;
       if (!head || target.col >= head.length) return false;
-      head[target.col] = value;
-      return true;
+      return !writeHeading(doc, target.table, target.col, value).refused;
     }
     case "cell": {
-      const row = findTable(doc, target.table)?.rows[target.row];
-      if (!row) return false;
+      const table = findTable(doc, target.table);
+      const row = table?.rows[target.row];
+      if (!table || !row) return false;
+      if (target.col === tableColumns(table).cavity && !canNameCavity(table, target.row, value)) return false;
       while (row.length <= target.col) row.push("");
       row[target.col] = value;
       return true;

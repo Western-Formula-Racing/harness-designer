@@ -4,7 +4,8 @@
  */
 import { adoptCables } from "./cables";
 import { findTable } from "./doc";
-import { cell, destLabel, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
+import { cell, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
+import { fixedType, isOnlyRowOfPin, keepsPinColumns, rowsOfType } from "./fixedpins";
 import { adoptNets } from "./nets";
 import { clearRow } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
@@ -14,18 +15,18 @@ const blankRow = (width: number): string[] => new Array<string>(Math.max(1, widt
 const widthOf = (table: Table): number =>
   Math.max(table.head?.length ?? 0, ...table.rows.map((r) => r.length), 1);
 
-/** Puts an empty row before the one at `at`. */
+/** Puts an empty row before the one at `at`. A connector with fixed pins has all of its rows already. */
 export function insertTableRow(doc: HarnessDoc, tableId: string, at: number): void {
   const table = findTable(doc, tableId);
-  if (!table) return;
+  if (!table || fixedType(table)) return;
   const row = blankRow(table.head?.length ?? table.rows[0]?.length ?? 1);
   table.rows.splice(Math.max(0, Math.min(at, table.rows.length)), 0, row);
 }
 
-/** Adds a row at the end. */
+/** Adds a row at the end, unless the pins are fixed. */
 export function addTableRow(doc: HarnessDoc, tableId: string): void {
   const table = findTable(doc, tableId);
-  if (!table) return;
+  if (!table || fixedType(table)) return;
   const row = blankRow((table.head ?? table.rows[0] ?? []).length);
   // a pin-out numbered 1, 2, 3 goes on with 4: a row with no cavity is no pin
   const { cavity } = tableColumns(table);
@@ -45,8 +46,9 @@ export function moveTableRow(doc: HarnessDoc, tableId: string, from: number, del
   if (row) table.rows.splice(to, 0, row);
 }
 
-/** A table keeps at least one row. */
-export const canDeleteRow = (table: Table): boolean => table.rows.length > 1;
+/** A table keeps at least one row, and a connector with fixed pins one for each of them. */
+export const canDeleteRow = (table: Table, at: number): boolean =>
+  table.rows.length > 1 && !isOnlyRowOfPin(table, at);
 
 /**
  * Deletes a row, and takes its wire out at the other end too, or that would go
@@ -55,13 +57,8 @@ export const canDeleteRow = (table: Table): boolean => table.rows.length > 1;
  */
 export function deleteTableRow(doc: HarnessDoc, tableId: string, at: number): void {
   const table = findTable(doc, tableId);
-  const row = table?.rows[at];
-  if (!table || !row || !canDeleteRow(table)) return;
-  const cols = tableColumns(table);
-  const wireOf = (r: string[]): string => `${cell(r, cols.cavity)}>${destLabel(r, cols)}`;
-  // a row written twice is one wire, which the row that stays still has
-  const repeated = table.rows.some((r, i) => i !== at && wireOf(r) === wireOf(row));
-  if (!repeated) clearRow(doc, tableId, at);
+  if (!table?.rows[at] || !canDeleteRow(table, at)) return;
+  clearRow(doc, tableId, at);
   table.rows.splice(at, 1);
 }
 
@@ -75,22 +72,53 @@ export function insertTableColumn(doc: HarnessDoc, tableId: string, at: number, 
   insertColumn(table, at, heading);
 }
 
-/** Takes a column out, unless it is the only one. */
+/** Whether a column can go: not the only one, nor one that says which pins a fixed connector has. */
+export function canDeleteColumn(table: Table, at: number): boolean {
+  if (widthOf(table) <= 1) return false;
+  const { cavity } = tableColumns(table);
+  if (cavity === at && fixedType(table)) return false;
+  const head = (table.head ?? []).filter((_heading, i) => i !== at);
+  return keepsPinColumns(table, head, cavity !== undefined && at < cavity ? cavity - 1 : cavity);
+}
+
+/** Takes a column out, if it can go. */
 export function deleteTableColumn(doc: HarnessDoc, tableId: string, at: number): void {
   const table = findTable(doc, tableId);
-  if (!table || widthOf(table) <= 1) return;
+  if (!table || !canDeleteColumn(table, at)) return;
   table.head?.splice(at, 1);
   for (const row of table.rows) row.splice(at, 1);
 }
 
+/** Why a CSV was not imported into a connector whose type fixes its pins. */
+export type ImportRefusal =
+  /** it has no cavity or destination column */
+  | { reason: "columns" }
+  /** it names cavities the type does not have; a row that names none is `?` */
+  | { reason: "pins"; pins: string[] };
+
 /**
  * Replaces the headers and rows of a table with those of a parsed CSV, whose
  * first row is the headers. The wires in it are not written at their other ends.
+ * A connector with fixed pins keeps them all, those the CSV leaves out as empty
+ * rows; a CSV that does not fit it changes nothing, and the reason is returned.
  */
-export function importTableRows(doc: HarnessDoc, tableId: string, rows: readonly string[][]): void {
+export function importTableRows(
+  doc: HarnessDoc,
+  tableId: string,
+  rows: readonly string[][],
+): ImportRefusal | null {
   const table = findTable(doc, tableId);
   const [head, ...body] = rows;
-  if (!table || !head) return;
+  if (!table || !head) return null;
+  const type = fixedType(table);
+  if (type) {
+    const next = { ...table, head: [...head] };
+    const { cavity } = tableColumns(next);
+    if (cavity === undefined || !isCavityTable(next)) return { reason: "columns" };
+    const extra = new Set(body.map((row) => cell(row, cavity)).filter((pin) => !type.labels.includes(pin)));
+    if (extra.size) return { reason: "pins", pins: [...extra].map((pin) => pin || "?") };
+    body.splice(0, body.length, ...rowsOfType(type, body, cavity, head.length));
+  }
   table.head = [...head];
   table.rows = body.length ? body.map((row) => [...row]) : [blankRow(head.length)];
   for (const row of table.rows) while (row.length < head.length) row.push("");
@@ -100,4 +128,5 @@ export function importTableRows(doc: HarnessDoc, tableId: string, rows: readonly
     col !== undefined && table.rows.some((row) => !isBlankCell(row[col] ?? ""));
   if (names(net)) adoptNets(doc);
   if (names(cable)) adoptCables(doc);
+  return null;
 }
