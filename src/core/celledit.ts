@@ -2,15 +2,30 @@ import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "./autolink";
 import type { AutoLinkResult } from "./autolink";
 import { isCatalog, nameIsFree, renameEntry } from "./catalog";
 import { findTable } from "./doc";
+import { canNameCavity, keepsPinColumns } from "./fixedpins";
 import { isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
 import { syncDerived } from "./settle";
 import type { HarnessDoc } from "./types";
 
 export interface CellWrite {
-  /** why the name of a housing or a termination was not written */
-  refused?: "required" | "taken";
+  /**
+   * why nothing was written: the name of a housing or a termination is missing or
+   * taken, or the connector type fixes the pins, or the columns that hold them
+   */
+  refused?: "required" | "taken" | "pins" | "columns";
   /** what mutual linking made of the row, when it holds a wire */
   link?: AutoLinkResult;
+}
+
+/** Writes the heading of a column, which is what says what the column holds. */
+export function writeHeading(doc: HarnessDoc, tableId: string, col: number, value: string): CellWrite {
+  const table = findTable(doc, tableId);
+  if (!table || value === (table.head?.[col] ?? "")) return {};
+  const head = [...(table.head ?? [])];
+  setCell(head, col, value);
+  if (!keepsPinColumns(table, head)) return { refused: "columns" };
+  table.head = head;
+  return {};
 }
 
 /**
@@ -39,6 +54,8 @@ export function writeCell(
     if (col === 0) renameEntry(doc, table, before, value);
     return {};
   }
+
+  if (col === tableColumns(table).cavity && !canNameCavity(table, row, value)) return { refused: "pins" };
 
   // a destination written into a row that had none makes a new wire
   const hadWire = rowHasDestination(doc, table, row);

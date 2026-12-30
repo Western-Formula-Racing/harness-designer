@@ -6,9 +6,11 @@
 import { findTable, nodeForTable } from "@/core/doc";
 import { tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
+import { fixedType, sharesPin } from "@/core/fixedpins";
 import { clearRow } from "@/core/rewire";
 import {
   addTableRow,
+  canDeleteColumn,
   canDeleteRow,
   deleteTableColumn,
   deleteTableRow,
@@ -17,8 +19,10 @@ import {
   insertTableRow,
   moveTableRow,
 } from "@/core/tableops";
+import type { ImportRefusal } from "@/core/tableops";
 import { isPictureOnly } from "@/core/connectorpins";
 import { parseCsv } from "@/core/wirelist";
+import { typeLabel } from "@/render/connectorface";
 import { TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import {
   assignHousing,
@@ -31,7 +35,7 @@ import { connectorTypeItems } from "../connectortype";
 import { openMenu } from "../menu";
 import type { MenuItem } from "../menu";
 import { netMenuItems } from "../nets";
-import { editOnSheet } from "../sheet-edit";
+import { editOnSheet, tellFixed } from "../sheet-edit";
 import { collapseItem, deleteConnectorFlow, mateItems } from "./connector";
 import { editDoc, removeEntity } from "./edit";
 import type { AppContext } from "@/app/context";
@@ -110,6 +114,8 @@ export function tableItems(
   const table = findTable(app.doc, id);
   const items: MenuItem[] = [];
   if (table && isCatalog(table)) return catalogItems(app, id, row, col);
+  // the pins of a connector with a type are the type's: none is added, renamed or deleted here
+  const fixed = !!table && !!fixedType(table);
 
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
@@ -117,15 +123,20 @@ export function tableItems(
       const cavity = tableColumns(table).cavity;
       const written = (table.rows[row] ?? []).some((value, at) => at !== cavity && value.trim() !== "");
       items.push({
-        label: t("menu.clearRow"),
+        label: t(sharesPin(table, row) ? "menu.clearPinWire" : "menu.clearPin"),
         disabled: !written,
         run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
       });
+      if (sharesPin(table, row))
+        items.push({ label: t("menu.removeSecondWire"), run: () => deleteRow(app, id, row) });
     }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving
     if (row !== undefined && (alone || !isPictureOnly(table))) {
-      if (col !== undefined) {
+      // of a fixed connector only a row that is none of its pins, left by an older drawing, may be renamed or go
+      const stray = canDeleteRow(table, row) && !sharesPin(table, row);
+      const isPin = fixed && !stray && row >= 0 && col === tableColumns(table).cavity;
+      if (col !== undefined && !isPin) {
         items.push({
           label: t("menu.editCell"),
           run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
@@ -133,8 +144,10 @@ export function tableItems(
       }
       if (row >= 0) {
         items.push({ header: t("props.table.rowMenu", { n: row + 1 }) });
-        items.push({ label: t("props.table.insertAbove"), run: () => insertRow(app, id, row) });
-        items.push({ label: t("props.table.insertBelow"), run: () => insertRow(app, id, row + 1) });
+        if (!fixed) {
+          items.push({ label: t("props.table.insertAbove"), run: () => insertRow(app, id, row) });
+          items.push({ label: t("props.table.insertBelow"), run: () => insertRow(app, id, row + 1) });
+        }
         items.push({
           label: t("props.table.moveUp"),
           disabled: row === 0,
@@ -145,21 +158,23 @@ export function tableItems(
           disabled: row >= (table.rows.length ?? 1) - 1,
           run: () => moveRow(app, id, row, 1),
         });
-        items.push({
-          label: t("props.table.deleteRow"),
-          danger: true,
-          disabled: !canDeleteRow(table),
-          run: () => deleteRow(app, id, row),
-        });
+        if (!fixed || stray)
+          items.push({
+            label: t("props.table.deleteRow"),
+            danger: true,
+            disabled: !canDeleteRow(table, row),
+            run: () => deleteRow(app, id, row),
+          });
       }
       if (col !== undefined) {
         items.push({ header: t("menu.columnHeader", { n: col + 1 }) });
         items.push({ label: t("menu.insertColumn"), run: () => insertColumn(app, id, col + 1) });
-        items.push({
-          label: t("props.table.deleteColumn", { n: col + 1 }),
-          danger: true,
-          run: () => deleteColumn(app, id, col),
-        });
+        if (!fixed || canDeleteColumn(table, col))
+          items.push({
+            label: t("props.table.deleteColumn", { n: col + 1 }),
+            danger: true,
+            run: () => deleteColumn(app, id, col),
+          });
       }
       items.push({ separator: true });
     }
@@ -181,7 +196,8 @@ export function tableItems(
       items.push({ separator: true });
     }
 
-    if (alone || !isPictureOnly(table)) items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
+    if (!fixed && (alone || !isPictureOnly(table)))
+      items.push({ label: t("menu.addRow"), run: () => addRow(app, id) });
     items.push({
       label: t("menu.renameTitle"),
       run: () => editOnSheet(app, { selection: { type: "table", id }, row: TITLE_ROW, col: 0 }),
@@ -246,7 +262,7 @@ function deleteColumn(app: AppContext, id: string, at: number): void {
   editDoc(app, (doc) => deleteTableColumn(doc, id, at));
 }
 
-/** CSV import: replaces the table's headers and rows. */
+/** CSV import: replaces the table's headers and rows, or says why it does not fit the connector. */
 async function importCsvFlow(app: AppContext, id: string): Promise<void> {
   const text = await app.pickCsv();
   if (text === null) return;
@@ -255,8 +271,24 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     app.toast.error(app.t("toast.csvEmpty"));
     return;
   }
-  app.store.edit((doc) => importTableRows(doc, id, rows), "table.csv");
+  let refused: ImportRefusal | null = null;
+  app.store.edit((doc) => {
+    refused = importTableRows(doc, id, rows);
+  }, "table.csv");
+  if (refused) {
+    tellNotImported(app, id, refused);
+    return;
+  }
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
+}
+
+function tellNotImported(app: AppContext, id: string, refusal: ImportRefusal): void {
+  const table = findTable(app.doc, id);
+  const type = table && fixedType(table);
+  if (!type) return;
+  if (refusal.reason === "columns") tellFixed(app, table, "columns");
+  else
+    app.toast.error(app.t("toast.csvPins", { type: typeLabel(type, app.t), pins: refusal.pins.join(", ") }));
 }
 
 /** Choosing the connector to tie the cavity table to. */

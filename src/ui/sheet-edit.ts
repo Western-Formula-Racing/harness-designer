@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { isCollapsed } from "@/core/collapse";
 import type { AutoLinkResult } from "@/core/autolink";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
-import { writeCell } from "@/core/celledit";
+import { writeCell, writeHeading } from "@/core/celledit";
 import type { CellWrite } from "@/core/celledit";
 import {
   findInline,
@@ -19,12 +19,13 @@ import {
   isFreeRow,
   ownerName,
   resolveDest,
-  setCell,
   tableColumns,
   isBlankCell,
 } from "@/core/cavity";
+import { fixedType } from "@/core/fixedpins";
 import { lerpPoint } from "@/core/geometry";
 import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
+import { typeLabel } from "@/render/connectorface";
 import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
 import { textWidth } from "@/render/svg";
 import { columnUnit, parseSize, sameSize, sizeChoices, wireUnitOf } from "@/core/wiresize";
@@ -251,7 +252,10 @@ export function clearCell(app: AppContext, id: string, row: number, col: number)
   if (!table || !isCavityTable(table) || isBlankCell(readCell(table, row, col))) return;
   const cols = tableColumns(table);
   // the pins are the connector's
-  if (col === cols.cavity) return;
+  if (col === cols.cavity) {
+    if (fixedType(table)) tellFixed(app, table, "pins");
+    return;
+  }
   if (col === cols.dest || col === cols.destPin) unwireRow(app, { tableId: id, row });
   else if (col === cols.net && app.doc.nets) assignNetTo(app, id, row, "");
   else if (col === cols.cable && app.doc.cables) {
@@ -291,10 +295,12 @@ const readCell = (table: Table, row: number, col: number): string => {
 function commitCell(app: AppContext, id: string, row: number, col: number, value: string): void {
   if (row === TITLE_ROW) return commitTitle(app, id, value);
   if (row === HEAD_ROW) {
+    let heading: CellWrite = {};
     app.store.edit((doc) => {
-      const table = findTable(doc, id);
-      if (table && value !== (table.head?.[col] ?? "")) setCell((table.head ??= []), col, value);
+      heading = writeHeading(doc, id, col, value);
     }, "cell");
+    const table = findTable(app.store.doc, id);
+    if (heading.refused && table) tellFixed(app, table, "columns");
     return;
   }
 
@@ -302,6 +308,11 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
   const changed = app.store.edit((doc) => {
     written = writeCell(doc, id, row, col, value);
   }, "cell");
+  if (written.refused === "pins") {
+    const table = findTable(app.store.doc, id);
+    if (table) tellFixed(app, table, "pins");
+    return;
+  }
   if (written.refused) {
     const key = written.refused === "taken" ? "catalog.nameTaken" : "catalog.nameRequired";
     app.toast.error(app.t(key, { name: value.trim() }));
@@ -310,6 +321,14 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
   if (!changed) return;
   if (written.link) tellLinked(app, written.link);
   warnIfNetsJoined(app, id, row);
+}
+
+/** Says why the pins of a connector, or the columns that hold them, were left as they are: its type fixes them. */
+export function tellFixed(app: AppContext, table: Table, what: "pins" | "columns"): void {
+  const type = fixedType(table);
+  if (!type) return;
+  const key = what === "pins" ? "toast.pinsFixed" : "toast.pinColumnsFixed";
+  app.toast.error(app.t(key, { type: typeLabel(type, app.t) }));
 }
 
 /** Two tables never share a name, and a connector's table keeps the connector's. */
@@ -365,6 +384,8 @@ function tellLinked(app: AppContext, link: AutoLinkResult): void {
     app.toast.show(t("toast.autoLinkUpdated", { target, fields: fields.join(", ") }));
   } else if (link.status === "conflict") {
     app.toast.error(t("toast.autoLinkConflict", { target, other: link.conflictWith ?? "" }));
+  } else if (link.status === "no-target-pin") {
+    app.toast.error(t("toast.autoLinkNoPin", { target }));
   }
 }
 

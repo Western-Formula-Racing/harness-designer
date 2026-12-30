@@ -665,6 +665,7 @@ export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): void
 /**
  * Empties a row of a cavity table down to its cavity, to start it again. Its wire
  * is taken out at the other end too, which keeps its own net, colour and size.
+ * Only the wire of this row goes: a second one in the cavity stays.
  */
 export function clearRow(doc: HarnessDoc, tableId: string, rowIndex: number): void {
   const ct = cavityTables(doc).find((c) => c.table.id === tableId);
@@ -672,10 +673,13 @@ export function clearRow(doc: HarnessDoc, tableId: string, rowIndex: number): vo
   if (!ct || !row) return;
   const cavity = cell(row, ct.cols.cavity);
   const own = { connector: ct.owner, cavity };
-  if (cavity) {
-    disconnectWire(doc, [endLabel(own), destLabel(row, ct.cols)]);
+  const dest = destLabel(row, ct.cols);
+  const others = ct.table.rows.filter((r) => r !== row && cell(r, ct.cols.cavity) === cavity);
+  // a wire written in two rows is one wire, which the other row still has
+  if (cavity && !others.some((r) => destLabel(r, ct.cols) === dest)) {
+    disconnectWire(doc, [endLabel(own), dest]);
     // with a second wire in the same cavity, what points here may be about that one
-    if (ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === cavity).length === 1) releaseCavity(doc, own);
+    if (!others.length) releaseCavity(doc, own);
   }
   row.forEach((_value, col) => {
     if (col !== ct.cols.cavity) row[col] = "";

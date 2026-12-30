@@ -15,6 +15,7 @@ import {
   writeDest,
   type CavityTable,
 } from "./cavity";
+import { fixedType } from "./fixedpins";
 import type { HarnessDoc, Table, WireUnit } from "./types";
 
 /**
@@ -50,6 +51,8 @@ export type AutoLinkStatus =
   | "target-disabled"
   /** the sheet has no cavity table for the target connector */
   | "no-target-table"
+  /** the type of the target connector has no such cavity: no row is made up for it */
+  | "no-target-pin"
   /** the source table cannot be traced back to a connector */
   | "no-owner";
 
@@ -167,6 +170,8 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
   let created = false;
   let targetRow = rowTowards(target, dest.cavity, { connector: source.owner, cavity });
   if (!targetRow) {
+    const type = fixedType(target.table);
+    if (type && !type.labels.includes(dest.cavity)) return { status: "no-target-pin", from, to };
     targetRow = insertCavityRow(target, dest.cavity);
     created = true;
   }

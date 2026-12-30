@@ -134,8 +134,8 @@ Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
   entrambe le tabelle.
 - Un filo che va a una giunzione mostra i pin dall'altra parte: **Verso** `S1 → ECU`, **PIN** `18`. La parte in grigio è calcolata e
   segue i collegamenti.
-- Per ricominciare un pin, clic destro sulla riga e **Svuota riga**. Il filo sparisce ai due capi, e nella riga resta
-  solo il numero del pin.
+- Per ricominciare un pin, clic destro sulla riga e **Svuota pin**. Il filo sparisce ai due capi, e nella riga resta
+  solo il numero del pin. Se il pin ha due fili, sparisce solo quello della riga.
 - Doppio clic su **PIN** per cambiare solo il pin. **Scrivi…** apre la cella per scriverci dentro.
 
 Si scrive in due modi, entrambi capiti:
@@ -164,6 +164,9 @@ il costruttore.
 - Cambiando tipo restano i pin che i due connettori hanno in comune. Se ne sparirebbe uno in uso, viene chiesto prima.
   Se il nuovo connettore li chiama tutti in altro modo, come `RED` e `BLK` per 1 e 2, puoi rinominarli, fili
   compresi, per colore del filo nel Powerpole e in ordine negli altri: controlla l’elenco prima di accettare.
+- Un connettore con un tipo ha sempre tutti i suoi pin, usati o no: le righe non si aggiungono, non si eliminano e non si
+  rinumerano, e un CSV che nomina altri pin non viene importato. I fili si spostano comunque da un pin all'altro. Per un
+  connettore tuo, scegli nessun tipo.
 - Aprire la figura sposta la tabella che coprirebbe, chiuderla la rimette al suo posto.
 - La **Verifica** segnala i pin che il connettore non ha e le metà accoppiate che non si innestano, per esempio una
   chiave A in una chiave B.
@@ -233,7 +236,8 @@ disegno, con i nomi e i colori che gli dai tu.
   un clic nel vuoto la spegne. L'evidenziazione non finisce mai in esportazioni e stampe.
 - **Cambiare il colore di un solo filo**: scegli un altro colore come sempre. Un angolo piegato dice che è
   diverso dalla rete, e la verifica lo elenca. _Usa il colore della rete_ nel menù del tasto destro lo rimette.
-- **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità.
+- **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità. **Rimuovi il secondo filo**,
+  nel menu del clic destro, toglie la riga cliccata e il suo filo, e lascia l'altro.
 - **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. Un colore cambiato a mano resta al suo pin, a meno che il pin non perda un secondo filo. Se un filo andrebbe perso, o un pin ne ha uno che va altrove, non cambia nulla e il messaggio dice quali pin.
 - **Un disegno che ha già una colonna Rete** resta com'è finché non lo chiedi: apri **Reti** e premi _Usa queste
   reti_. Importare un CSV con una colonna Rete lo fa da sé.
