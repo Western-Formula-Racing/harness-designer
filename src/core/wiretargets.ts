@@ -176,8 +176,11 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
   // a pin whose rows name two nets is a fault to be put right: a wire to it, or to what
   // it is joined to, would join the two without saying so
   const muddled = new Set<string>();
+  // nodes join a CAN bus at its splices: a wire from one to another would be off the trunk
+  const spliced = new Set<string>();
   for (const pin of graph.pins.values()) {
     const nets = pin.rows.map((row) => netKey(rowNet(row, pin.ct.cols.net))).filter(Boolean);
+    if (graph.canSplices.has(pin.connector)) for (const net of nets) spliced.add(net);
     if (new Set(nets).size > 1) muddled.add(graph.rootOf(pin.id));
   }
 
@@ -222,8 +225,11 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     const out: { to: string; connector: string; rank: number }[] = [];
     const own = partOf(from.connector);
     if (muddled.has(from.root ?? graph.rootOf(from.id))) return out;
-    for (const { to, connector, hub, root, wants, part } of places.get(netKey(from.net)) ?? []) {
+    const net = netKey(from.net);
+    const spliceOnly = spliced.has(net) && !graph.canSplices.has(from.connector);
+    for (const { to, connector, hub, root, wants, part } of places.get(net) ?? []) {
       if (connector === from.connector || root === from.root || muddled.has(root)) continue;
+      if (spliceOnly && !graph.canSplices.has(connector)) continue;
       // a pin already written at either end is kept, and a splice has none to go to
       if (from.wants && to !== `${connector}.${from.wants}`) continue;
       if (wants && from.id !== `${from.connector}.${wants}`) continue;

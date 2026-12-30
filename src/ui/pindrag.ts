@@ -9,7 +9,7 @@
 import type { AppContext } from "@/app/context";
 import { findTable } from "@/core/doc";
 import { cell, isCavityTable, tableColumns } from "@/core/cavity";
-import { movePin, pinContentName, pinHasContent } from "@/core/movepin";
+import { canPickUpPin, movePin, pinContentName } from "@/core/movepin";
 import type { MovedPin } from "@/core/movepin";
 
 /** A pin somewhere on screen, and the elements it is shown by. */
@@ -52,7 +52,7 @@ export function tablePin(app: AppContext, el: Element): PinSpot | null {
 /** Whether pressing here picks up a pin, so that the view does not start a drag of its own. */
 export const picksUpPin = (app: AppContext, spot: PinSpot | null): boolean => {
   const table = spot && findTable(app.doc, spot.table);
-  return !!table && pinHasContent(table, spot.pin);
+  return !!table && canPickUpPin(app.doc, table, spot.pin);
 };
 
 export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, opts: PinDragOptions): void {

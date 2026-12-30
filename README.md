@@ -286,6 +286,8 @@ A CAN bus is one trunk with short branches to its nodes. To add a node, cut into
 - **Delete** a CAN splice and the trunk is joined again, with its node disconnected. With more than one node on it, all its
   wires are disconnected.
 - **Connect** and **Rewire…** leave a net with CAN splices alone, since they would bring all of it to one point.
+- **Suggested wires** on such a net go only to a free place in a CAN splice, never from one node to another.
+- What is on `H` and `L` of a CAN splice cannot be dragged from one to the other.
 - Check does not look at how long the branches to the nodes are, nor for the resistor at each end of the trunk.
 
 ### Mated connectors
