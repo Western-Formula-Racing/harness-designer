@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { normalizeDoc } from "@/core/doc";
 import { t } from "@/i18n";
-import { schematicMenuItems } from "@/ui/contextmenu";
+import { schematicMenuItems } from "@/ui/menus/schematic";
 
 const app = (): AppContext =>
   ({

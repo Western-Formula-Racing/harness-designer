@@ -24,7 +24,8 @@ import {
   showsTables,
 } from "./ui/viewmode";
 import { closeMenu, openMenu } from "./ui/menu";
-import { contextMenuItems, schematicMenuItems } from "./ui/contextmenu";
+import { contextMenuItems } from "./ui/menus/dispatch";
+import { schematicMenuItems } from "./ui/menus/schematic";
 import { createCommandRegistry, registerBuiltinCommands } from "./ui/commands";
 import { attachKeyboard } from "./ui/keyboard";
 import { renderTopbar } from "./ui/topbar";
