@@ -16,6 +16,9 @@
 
 import { isVeryDark } from "@/core/colors";
 
+/** Opacity of items outside the highlighted net. */
+export const NET_DIM = 0.22;
+
 export interface DrawingPalette {
   /** sheet background */
   paper: string;

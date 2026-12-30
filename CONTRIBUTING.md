@@ -68,6 +68,23 @@ variable names, never a literal. The drawing has its own palette in
 cached in a module constant. `withPaper(...)` forces white paper for export and
 print: a harness drawing is printed on a white sheet, and that constraint stays.
 
+## Extending the editor
+
+- Use `routedWireList` in `src/core/factories.ts` for the drawing, CSV and workbook.
+  It computes routes once and keeps cable grouping and headings consistent.
+  When adding a validation rule, reuse the routes supplied by `validateDoc`.
+- Add shared row warnings in `src/render/tableDiagnostics.ts`. Keep temporary
+  highlights local to each view and check which warnings should appear on paper.
+- Use `ViewportLayout` in `src/render/viewport.ts` for canvas navigation.
+  Each view owns its zoom limits and redraw schedule.
+
+The editor mutates documents in place. Keep derived indexes local to one
+operation so the next edit, undo or load sees fresh data.
+
+Run `node scripts/benchmark-routing.mjs` to time 5,000 single-branch wires
+across 250 branches. Compare medians on the same machine and Node version.
+This measures routing separately from drawing the result.
+
 ## Before opening a pull request
 
 ```bash

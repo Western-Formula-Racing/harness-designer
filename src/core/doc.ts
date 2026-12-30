@@ -634,10 +634,10 @@ export interface Destination {
  */
 export function resolveDest(row: string[] | undefined, cols: TableColumns): Destination | null {
   const dest = cell(row, cols.dest);
-  if (!dest || NOT_CONNECTED_RE.test(dest)) return null;
+  if (isBlankCell(dest)) return null;
 
   const pin = cell(row, cols.destPin);
-  if (pin && !NOT_CONNECTED_RE.test(pin)) {
+  if (!isBlankCell(pin)) {
     // with the PIN column filled in, “Dest” holds only the connector name
     const name = DEST_RE.exec(dest)?.[1] ?? dest;
     return NAME_RE.test(name) ? { connector: name, cavity: pin } : null;
@@ -787,15 +787,9 @@ export function cavityTables(doc: HarnessDoc): CavityTable[] {
 export const DEST_RE = /^([A-Za-z0-9_+-]+)\.([A-Za-z0-9]+)$/;
 /** Connector name accepted in the “Dest” column when the cavity lives in “PIN”. */
 const NAME_RE = /^[A-Za-z0-9_+-]+$/;
-/**
- * Spellings that mean “not connected”. They have to be recognized here and not
- * only in the wire list: otherwise a dash in the “Dest” column would read as
- * the name of a connector that does not exist, and the check would report an
- * error that is not there.
- */
+/** Disconnected markers used in wiring tables. */
 export const NOT_CONNECTED_RE = /^(n\.?c\.?|nc|—|-|–|n\/a|\/)$/i;
 
-/** Nothing written, or a dash standing for it. */
 export const isBlankCell = (value: string): boolean => {
   const text = value.trim();
   return !text || NOT_CONNECTED_RE.test(text);

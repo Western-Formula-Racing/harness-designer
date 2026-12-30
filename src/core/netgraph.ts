@@ -10,6 +10,7 @@ import { cavityTables, cell, isAutoLinkEnabled, isBlankCell, isFreeRow, resolveD
 import type { CavityTable } from "./doc";
 import { endpointConnector, namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
+import { wireKey } from "./wirekey";
 
 /** Ends that are a single conductor: every wire reaching one is joined to the others. */
 const JOINING_STYLES: ReadonlySet<string> = new Set(["splice", "ring", "faston", "pin"]);
@@ -134,7 +135,7 @@ export function buildNetGraph(doc: HarnessDoc, mated = true): NetGraph {
       const to = rowTarget(row, pin.ct, hubs, known);
       if (!to || to === pin.id) continue;
       groups.join(pin.id, to);
-      const key = [pin.id, to].sort().join("|");
+      const key = wireKey(pin.id, to);
       if (seen.has(key)) continue;
       seen.add(key);
       wires.push({ a: pin.id, b: to });

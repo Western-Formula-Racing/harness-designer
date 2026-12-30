@@ -354,11 +354,13 @@ const fitViewsIfNeeded = (): void => {
 };
 
 store.on("doc", ({ reason }) => {
-  // A redraw is not a rebuild. Panning, picking or changing tool alters nothing
-  // the schematic is made of, and rebuilding it would route every wire in the
-  // harness again on a frame that only had to move the view. Its boxes do follow
-  // where the connectors are, but that can wait for the end of the drag.
-  if (reason !== "view" && reason !== "selection" && reason !== "tool" && reason !== "move") {
+  // Only the board uses the store viewport. The schematic handles its own navigation.
+  if (reason === "view") {
+    if (showsBoard()) renderer.requestRedraw();
+    return;
+  }
+  // Defer wire routing until a drag finishes.
+  if (reason !== "selection" && reason !== "tool" && reason !== "move") {
     schematic.invalidate();
     // what is lit is worked out from the drawing, which has just changed
     if (schematic.net) {

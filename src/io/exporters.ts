@@ -6,9 +6,8 @@
  * pan or selection.
  */
 import type { AppContext, Exporter } from "@/app/context";
-import { cableLines, wireListHeadings } from "@/core/factories";
-import { wireRowsWithLength } from "@/core/routing";
-import { namesCables, namesNets, wireListCsv } from "@/core/wirelist";
+import { routedWireList } from "@/core/factories";
+import { wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
 import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
 import type { DrawnPicture } from "@/io/harnessbook";
@@ -112,16 +111,12 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 /* ---------------- wire list ---------------- */
 
 export function exportWireCsv(app: AppContext): void {
-  const rows = wireRowsWithLength(app.doc);
-  if (rows.length === 0) {
+  const { wires, headings, cables } = routedWireList(app.t, app.doc);
+  if (wires.length === 0) {
     app.toast.error(app.t("wirelist.empty"));
     return;
   }
-  const csv = wireListCsv(
-    rows,
-    wireListHeadings(app.t, app.doc.wireUnit, namesNets(rows), namesCables(rows)),
-    cableLines(app.t, app.doc),
-  );
+  const csv = wireListCsv(wires, headings, cables);
   downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), documentFileName(app.doc, "csv"));
   app.toast.show(app.t("toast.exported"));
 }

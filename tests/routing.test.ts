@@ -268,6 +268,21 @@ describe("routing across a joint", () => {
     expect(findPath(jointed(true), "b", "a")).toEqual(["sb", "sa"]);
   });
 
+  it("reroutes every cavity when a joint changes between passes", () => {
+    const doc = jointed(true, {
+      a: [
+        ["1", "B.1"],
+        ["2", "B.2"],
+      ],
+    });
+    expect(routeWires(doc).map((route) => route.path)).toEqual([
+      ["sa", "sb"],
+      ["sa", "sb"],
+    ]);
+    delete doc.nodes.find((node) => node.id === "x")!.mate;
+    expect(routeWires(doc).map((route) => route.unreachable)).toEqual([true, true]);
+  });
+
   it("stops calling a circuit through a joint unbuildable", () => {
     const rows = { a: [["1", "B.1", "massa", "nero", "1.5"]], b: [["1", "A.1", "massa", "verde", "1.5"]] };
     // the two mirrored rows are one wire, so one complaint and not two

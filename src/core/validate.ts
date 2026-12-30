@@ -7,13 +7,13 @@ import {
   cavityTables,
   cell,
   findNode,
+  isBlankCell,
   isOrphanTable,
   nodeForTable,
   resolveDest,
   rowTowards,
   tableForNode,
   titleMatchesName,
-  NOT_CONNECTED_RE,
 } from "./doc";
 import type { CavityTable } from "./doc";
 import { checkMates } from "./mates";
@@ -21,10 +21,11 @@ import { checkModules, hasText } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
-import { endpointConnector, routeWires } from "./routing";
+import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
+import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, sizeForCell, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, Issue } from "./types";
 import type { Translate } from "@/i18n";
@@ -44,6 +45,8 @@ export interface ValidationContext {
    * wires and not one, so nothing may compare them as if they were one piece.
    */
   jointed: Set<string>;
+  /** Computed once by validateDoc. Standalone rules can omit this. */
+  routes?: readonly RoutedWire[];
 }
 
 export interface ValidationRule {
@@ -241,7 +244,7 @@ const crossReferences: ValidationRule = {
         // a dash stands for nothing written, as everywhere else in the tables
         const written = (r: string[], col: number | undefined): string => {
           const value = cell(r, col);
-          return NOT_CONNECTED_RE.test(value) ? "" : value;
+          return isBlankCell(value) ? "" : value;
         };
         const here = { color: written(row, cols.color), section: written(row, cols.section) };
         const there = {
@@ -270,7 +273,7 @@ const crossReferences: ValidationRule = {
         // and not at all when a joint lies between the two. There the tables
         // describe two wires, one each side of it, and two wires meeting at a
         // joint are very often two different colours: that is what a joint is for.
-        if ((from < dest || !bm) && !jointed.has([from, dest].sort().join("|"))) {
+        if ((from < dest || !bm) && !jointed.has(wireKey(from, dest))) {
           if (here.color && there.color && !same(here.color, there.color)) {
             issues.push({
               rule: "cross-references",
@@ -513,7 +516,7 @@ const nets: ValidationRule = {
 /** Cables that cannot be made as they are written, and shields with nowhere to go. */
 const cables: ValidationRule = {
   id: "cables",
-  run({ doc, t, tables }) {
+  run({ doc, t, tables, routes }) {
     const issues: Issue[] = [];
     const add = (severity: Issue["severity"], message: string, connector?: string): void => {
       const table = tables.find((ct) => ct.owner === connector)?.table;
@@ -527,7 +530,7 @@ const cables: ValidationRule = {
     for (const { from, to, a, b } of cableMismatches(doc)) {
       add("error", t("validate.cableMismatch", { from, to, a, b }), endpointConnector(from));
     }
-    for (const { cable, wires, ends } of cableStates(doc)) {
+    for (const { cable, wires, ends } of cableStates(doc, routes)) {
       const name = cable.name;
       const at = wires[0] ? endpointConnector(wires[0].wire.from) : undefined;
       if (!wires.length) {
@@ -560,20 +563,12 @@ const cables: ValidationRule = {
   },
 };
 
-/**
- * A wire the tables describe but the drawing cannot carry: both connectors
- * exist, and no chain of branches joins them.
- *
- * The other rules compare tables against tables. This one is the first to check
- * the tables against the drawing, which is where the mistake usually hides: a
- * pin-out gets filled in for a connector whose branch was never drawn, and
- * everything reads as consistent because the two tables agree with each other.
- */
+/** A wire between attached connectors with no branch path between them. */
 const wireRouting: ValidationRule = {
   id: "wire-routing",
-  run({ doc, t }) {
+  run({ doc, t, routes = routeWires(doc) }) {
     const issues: Issue[] = [];
-    for (const route of routeWires(doc)) {
+    for (const route of routes) {
       if (!route.unreachable) continue;
       issues.push({
         rule: "wire-routing",
@@ -637,7 +632,7 @@ const jointCavities: ValidationRule = {
       for (const row of ct.table.rows) {
         const cavity = cell(row, ct.cols.cavity);
         const dest = cell(row, ct.cols.dest);
-        if (cavity && dest && !NOT_CONNECTED_RE.test(dest)) out.add(cavity);
+        if (cavity && !isBlankCell(dest)) out.add(cavity);
       }
       return out;
     };
@@ -861,13 +856,13 @@ export function validateDoc(doc: HarnessDoc, t: Translate): Issue[] {
   const tables = cavityTables(doc);
   const byOwner = new Map<string, CavityTable>();
   for (const ct of tables) if (!byOwner.has(ct.owner)) byOwner.set(ct.owner, ct);
-  // worked out once: every rule that has to know asks the same question
+  const routes = routeWires(doc);
   const jointed = new Set<string>();
-  for (const route of routeWires(doc)) {
-    if (route.jointed) jointed.add([route.wire.from, route.wire.to].sort().join("|"));
+  for (const route of routes) {
+    if (route.jointed) jointed.add(wireKey(route.wire.from, route.wire.to));
   }
   const byTable = new Map(tables.map((ct) => [ct.table.id, ct]));
-  const ctx: ValidationContext = { doc, t, tables, byOwner, byTable, jointed };
+  const ctx: ValidationContext = { doc, t, tables, byOwner, byTable, jointed, routes };
 
   const issues: Issue[] = [];
   for (const rule of allRules()) {

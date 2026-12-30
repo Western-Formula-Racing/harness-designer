@@ -1,4 +1,4 @@
-import { NOT_CONNECTED_RE } from "./doc";
+import { cell, isBlankCell } from "./doc";
 import type { TableColumns } from "./doc";
 import type { HarnessDoc, WireDefaults, WireUnit } from "./types";
 import { parseSize, sizeForCell, wireUnitOf } from "./wiresize";
@@ -52,12 +52,6 @@ export interface WireRow {
   head?: readonly string[];
 }
 
-/** Nothing written, or a dash standing for it. */
-const blank = (row: string[], col: number): boolean => {
-  const written = String(row[col] ?? "").trim();
-  return !written || NOT_CONNECTED_RE.test(written);
-};
-
 /**
  * Starts a new wire from the defaults: its colour and size, for each one
  * that neither end says anything about, or has a dash for. A property that
@@ -88,7 +82,7 @@ export function applyWireDefaults(
       const col = side?.cols[prop];
       return side && col !== undefined ? [{ row: side.row, col, heading: side.head?.[col] }] : [];
     });
-    if (!sides.length || !sides.every((side) => blank(side.row, side.col))) continue;
+    if (!sides.length || !sides.every(({ row, col }) => isBlankCell(cell(row, col)))) continue;
     for (const { row, col, heading } of sides) {
       while (row.length <= col) row.push("");
       row[col] = prop === "section" ? sizeForCell(value, unit, heading) : value;

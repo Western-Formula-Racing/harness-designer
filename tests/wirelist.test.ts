@@ -68,7 +68,21 @@ describe("buildWireList", () => {
     ]);
   });
 
-  it("skips n.c., dashes and empty cells", () => {
+  it("keeps unresolved destination text directional even when it looks mirrored", () => {
+    const doc = docWith(
+      ["A", "B"],
+      [
+        { id: "ta", node: "a", rows: [["?", "B.?"]] },
+        { id: "tb", node: "b", rows: [["?", "A.?"]] },
+      ],
+    );
+    expect(buildWireList(doc).map(({ from, to }) => [from, to])).toEqual([
+      ["A.?", "B.?"],
+      ["B.?", "A.?"],
+    ]);
+  });
+
+  it("skips disconnected destinations and empty cells", () => {
     const doc = docWith(
       ["A"],
       [
@@ -83,6 +97,7 @@ describe("buildWireList", () => {
             ["5", "-", "", "", ""],
             ["6", "n/a", "", "", ""],
             ["7", "", "", "", ""],
+            ["8", " / ", "", "", ""],
             ["", "B.1", "", "", ""],
             ["9", "Massa scocca", "Massa", "nero", "2.5 mm²"],
           ],

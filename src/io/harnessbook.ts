@@ -8,11 +8,12 @@
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
 import { cavityTables, cell, destLabel, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/doc";
-import { cableLines, wireListHeadings } from "@/core/factories";
+import { routedWireList, wireListHeadings } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
-import { endpointConnector, wireRowsWithLength } from "@/core/routing";
-import type { HarnessDoc, Table } from "@/core/types";
-import { namesCables, namesNets, wireListRows } from "@/core/wirelist";
+import { endpointConnector } from "@/core/routing";
+import type { HarnessDoc, Table, WireRow } from "@/core/types";
+import { wireKey } from "@/core/wirekey";
+import { wireListRows } from "@/core/wirelist";
 import type { Translate } from "@/i18n";
 import { typeLabel } from "@/render/connectorface";
 import { beyondText } from "@/render/tables";
@@ -133,12 +134,12 @@ function wireNotes(doc: HarnessDoc): (from: string, to: string) => string {
       if (!text) return;
       const past = table.beyond?.[index]?.to;
       const note = past ? `${text} → ${past}` : text;
-      const key = [`${owner}.${cell(row, cols.cavity)}`, destLabel(row, cols)].sort().join("|");
+      const key = wireKey(`${owner}.${cell(row, cols.cavity)}`, destLabel(row, cols));
       const known = notes.get(key) ?? [];
       if (!known.includes(note)) notes.set(key, [...known, note]);
     });
   }
-  return (from, to) => (notes.get([from, to].sort().join("|")) ?? []).join("; ");
+  return (from, to) => (notes.get(wireKey(from, to)) ?? []).join("; ");
 }
 
 /* ---------------- the workbook ---------------- */
@@ -176,7 +177,9 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
     return link ? { value: valueOf(text), style: LINK, link } : body(text);
   };
 
-  const at = wiresAt(doc, t, linked);
+  const list = routedWireList(t, doc);
+  const noteOf = wireNotes(doc);
+  const at = wiresAt(doc, t, linked, list.wires, noteOf);
   // the lists read the notes from the drawing, the pin tables are shown as they are exported
   const shown = new Map(notesAsLength(doc, t).tables.map((table) => [table.id, table]));
   const exported = (c: BookConnector): BookConnector =>
@@ -184,7 +187,7 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   const faceOf = (c: BookConnector): DrawnPicture | undefined => pictures.faces.get(c.table?.id ?? "");
   return [
     diagramSheet(doc, t, diagramName, pictures.diagram),
-    connectorsSheet(doc, t, listName, connectors, sheetOf),
+    connectorsSheet(doc, t, listName, connectors, sheetOf, list.wires),
     allSheet(
       t,
       allName,
@@ -192,8 +195,8 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
       byName,
       at,
     ),
-    wiresSheet(doc, t, wiresName, linked),
-    splicesSheet(doc, t, splicesName, linked),
+    wiresSheet(t, wiresName, linked, list, noteOf),
+    splicesSheet(doc, t, splicesName, at),
     ...connectors.map((c) =>
       connectorSheet(t, exported(c), sheetOf.get(c)!, listName, byName, faceOf(c), at),
     ),
@@ -236,9 +239,9 @@ function connectorsSheet(
   name: string,
   connectors: readonly BookConnector[],
   sheetOf: ReadonlyMap<BookConnector, string>,
+  wires: readonly WireRow[],
 ): Sheet {
   const info = pinInfo(doc);
-  const wires = wireRowsWithLength(doc);
   const housed = connectors.some((c) => c.table?.housing);
   const rows: Cell[][] = [
     [
@@ -278,15 +281,13 @@ function connectorsSheet(
 }
 
 function wiresSheet(
-  doc: HarnessDoc,
   t: Translate,
   name: string,
   linked: (text: string) => Cell,
+  { wires, headings, cables }: ReturnType<typeof routedWireList>,
+  noteOf: ReturnType<typeof wireNotes>,
 ): Sheet | undefined {
-  const wires = wireRowsWithLength(doc);
   if (!wires.length) return undefined;
-  const heads = wireListHeadings(t, doc.wireUnit, namesNets(wires), namesCables(wires));
-  const noteOf = wireNotes(doc);
   // the length where the size was, and the size last; a length worked out from the branches stands in for no note
   const order = (row: string[], length: string): string[] => [
     ...row.slice(0, 5),
@@ -294,10 +295,8 @@ function wiresSheet(
     ...row.slice(7),
     row[5]!,
   ];
-  const list = wireListRows(wires, cableLines(t, doc)).map((row) =>
-    order(row, noteOf(row[1]!, row[2]!) || row[6]!),
-  );
-  const titles = order(heads, t("book.length"));
+  const list = wireListRows(wires, cables).map((row) => order(row, noteOf(row[1]!, row[2]!) || row[6]!));
+  const titles = order(headings, t("book.length"));
   // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
   const keep = titles.map((_, c) => c === 5 || list.some((row) => row[c]));
   const rows = [
@@ -313,11 +312,10 @@ function splicesSheet(
   doc: HarnessDoc,
   t: Translate,
   name: string,
-  linked: (text: string) => Cell,
+  at: ReturnType<typeof wiresAt>,
 ): Sheet | undefined {
   const splices = doc.nodes.filter((n) => n.style === "splice" && n.name.trim()).map((n) => n.name.trim());
   if (!splices.length) return undefined;
-  const at = wiresAt(doc, t, linked);
   const rows: Cell[][] = [[heading(t("book.splice")), ...at.heads]];
   for (const splice of [...new Set(splices)].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
@@ -334,9 +332,9 @@ function wiresAt(
   doc: HarnessDoc,
   t: Translate,
   linked: (text: string) => Cell,
+  wires: readonly WireRow[],
+  noteOf: ReturnType<typeof wireNotes>,
 ): { heads: Cell[]; rows: (name: string) => Cell[][] } {
-  const wires = wireRowsWithLength(doc);
-  const noteOf = wireNotes(doc);
   const heads = [
     t("book.wireTo"),
     t("table.head.net"),

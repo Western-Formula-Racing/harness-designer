@@ -12,14 +12,10 @@ import { connectorType } from "@/core/connectortypes";
 import { colorsOf } from "@/core/colors";
 import { cavityTables, cell, findTable, isCavityTable, isOrphanTable, tableColumns } from "@/core/doc";
 import type { TableColumns } from "@/core/doc";
-import { checkMates, mateNeeds } from "@/core/mates";
-import { checkModules, neededNets } from "@/core/modules";
-import { findNet, overrideRows, rowNet } from "@/core/nets";
-import { pinInfo } from "@/core/pininfo";
+import { findNet, rowNet } from "@/core/nets";
 import type { Table } from "@/core/types";
-import { checkWireEnds } from "@/core/wireends";
-import { otherSizeRows } from "@/core/filldefaults";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
+import { tableDiagnostics } from "@/render/tableDiagnostics";
 import { beyondText, HEAD_ROW, needText, suggestedText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
@@ -33,7 +29,7 @@ import { isMenuOpen, openMenu } from "./menu";
 import { attachPinDrag, tablePin } from "./pindrag";
 import { clearCell, editOnSheet } from "./sheet-edit";
 import { showsTables } from "./viewmode";
-import { suggestedWires, suggestionCount } from "@/core/wiresuggest";
+import { suggestionCount } from "@/core/wiresuggest";
 import type { RowSuggestions } from "@/core/wiresuggest";
 import { pickSuggestion, suggestionAt } from "./wiresuggest";
 
@@ -100,7 +96,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   const { t } = app;
   let cursor: Cursor | null = null;
   let frame = 0;
-  let offers = new Map<string, RowSuggestions>();
+  let offers: ReadonlyMap<string, RowSuggestions> = new Map();
   let pictures = false;
   let fontPx = FONT_PX;
   host.tabIndex = 0;
@@ -120,12 +116,8 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     host.setAttribute("aria-label", t("view.mode.tables"));
     host.style.fontSize = `${fontPx}px`;
 
-    const overrides = overrideRows(doc);
-    const sizes = otherSizeRows(doc);
-    const errors = checkWireEnds(doc).rowsByTable;
-    const needs = new Map([...neededNets(checkModules(doc)), ...mateNeeds(checkMates(doc))]);
-    const info = pinInfo(doc);
-    offers = suggestedWires(doc);
+    const { wireErrors, offers: found, marksFor } = tableDiagnostics(doc);
+    offers = found;
 
     const nav = make("nav", "tv__nav");
     nav.setAttribute("aria-label", t("tables.connectors"));
@@ -142,12 +134,9 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
       });
       nav.append(jump);
       list.append(
-        section(table, i + 1, errors.get(table.id), {
-          overrides: overrides.get(table.id),
-          otherSizes: sizes.get(table.id),
-          needs: needs.get(table.id),
+        section(table, i + 1, wireErrors.get(table.id), {
+          ...marksFor(table.id),
           lit: app.renderer.net?.rows.get(table.id),
-          info,
         }),
       );
     });
