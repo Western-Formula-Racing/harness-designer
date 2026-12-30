@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
-import { tableViewItems } from "@/ui/contextmenu";
+import { tableViewItems } from "@/ui/menus/table";
 import type { MenuItem } from "@/ui/menu";
 import { goes, star } from "./nethelpers";
 
