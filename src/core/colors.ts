@@ -123,11 +123,6 @@ export function registerColorName(name: string, hex: string): void {
   custom.set(name.trim().toLowerCase(), hex);
 }
 
-/** List of recognized names, for suggestions in the interface. */
-export function knownColorNames(): string[] {
-  return [...new Set([...Object.keys(BASE_COLORS), ...custom.keys()])].sort();
-}
-
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/;
 
 /** Reads a single value: a known name or a #hex. */

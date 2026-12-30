@@ -5,7 +5,6 @@ import {
   colorsOf,
   isLightColor,
   isVeryDark,
-  knownColorNames,
   luminance,
   registerColorName,
 } from "@/core/colors";
@@ -101,15 +100,13 @@ describe("isLightColor", () => {
 });
 
 describe("registerColorName", () => {
-  it("adds a name registered by plugins and lists it", () => {
+  it("adds a name registered by plugins", () => {
     expect(colorsOf("cavo1+cavo2")).toBeNull(); // names not registered yet
     registerColorName("  CAVO1  ", "#111111");
     expect(colorOf("cavo1")).toBe("#111111");
     expect(colorsOf("cavo1+cavo2")).toBeNull(); // "cavo2" is not registered yet
     registerColorName("cavo2", "#e6c700");
     expect(colorsOf("cavo1+cavo2")).toEqual(["#111111", "#e6c700"]);
-    expect(knownColorNames()).toContain("cavo1");
-    expect(knownColorNames()).toContain("rosso");
   });
 
   it("recognizes the standard codes without registering them", () => {

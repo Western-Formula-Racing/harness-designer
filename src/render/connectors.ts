@@ -29,7 +29,6 @@ export function registerConnectorSymbol(symbol: ConnectorSymbol): () => void {
   return () => symbols.delete(symbol.id);
 }
 
-export const connectorSymbols = (): ConnectorSymbol[] => [...symbols.values()];
 export const visibleConnectorSymbols = (): ConnectorSymbol[] =>
   [...symbols.values()].filter((s) => !s.hidden);
 
