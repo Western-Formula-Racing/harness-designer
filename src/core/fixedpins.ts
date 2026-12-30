@@ -6,7 +6,7 @@
  * A drawing from before this rule may lack a pin or have one too many. It is
  * left as it is, and an edit that brings it nearer to its type is let through.
  */
-import { cell, isCavityTable, tableColumns } from "./cavity";
+import { cell, isCavityTable, isFreeRow, tableColumns } from "./cavity";
 import { connectorType } from "./connectortypes";
 import type { ConnectorType } from "./connectortypes";
 import type { Table } from "./types";
@@ -22,6 +22,15 @@ export function sharesPin(table: Table, row: number): boolean {
   const { cavity } = tableColumns(table);
   const pin = pinOf(table, row);
   return !!pin && table.rows.some((cells, i) => i !== row && cell(cells, cavity) === pin);
+}
+
+/** The rows of a row's pin that have a wire written in them, in the order of the table. */
+export function wiredRowsOfPin(table: Table, row: number): number[] {
+  const cols = tableColumns(table);
+  const pin = pinOf(table, row);
+  return table.rows.flatMap((cells, i) =>
+    pin && cell(cells, cols.cavity) === pin && !isFreeRow(cells, cols) ? [i] : [],
+  );
 }
 
 /** Whether a row is the only one of a pin its connector type has. */

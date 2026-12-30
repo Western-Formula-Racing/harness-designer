@@ -21,6 +21,8 @@ import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
 import { typeLabel } from "@/render/connectorface";
 import type { MenuItem } from "@/ui/menu";
+import { pinAt } from "@/ui/connectortype";
+import { contextMenuItems } from "@/ui/menus/dispatch";
 import { tableItems, tableViewItems } from "@/ui/menus/table";
 import { clearCell } from "@/ui/sheet-edit";
 import { goes, star, type PinRow } from "./nethelpers";
@@ -66,6 +68,13 @@ function open(doc: HarnessDoc, csv = ""): { app: AppContext; store: Store } {
 }
 
 const labels = (items: MenuItem[]): string[] => items.flatMap((i) => ("label" in i ? [i.label] : []));
+
+/** The entries that take a wire out of a pin, whichever wires they name. */
+const wireLabels = (items: MenuItem[]): string[] => {
+  const about = ["menu.clearPin", "menu.clearPinWire", "menu.removeSecondWire"].map((key) => t(key));
+  const named = ["menu.clearWireTo", "menu.removeWireTo"].map((key) => t(key, { to: "" }));
+  return labels(items).filter((l) => about.includes(l) || named.some((n) => l.startsWith(n)));
+};
 
 function run(app: AppContext, label: string, row: number): void {
   const item = tableItems(app, "tC1", row, 0).find((i) => "label" in i && i.label === label);
@@ -183,7 +192,7 @@ describe("clearing a pin and removing its second wire", () => {
   it("clears the only wire of a pin at both ends and keeps the twelve cavities", () => {
     const { app, store } = open(drawing(FIXED));
     const before = JSON.stringify(store.doc);
-    expect(labels(tableItems(app, "tC1", 0, 0))).not.toContain(t("menu.removeSecondWire"));
+    expect(wireLabels(tableItems(app, "tC1", 0, 0))).toEqual([t("menu.clearPin")]);
     run(app, t("menu.clearPin"), 0);
     expect(cavities(store.doc)).toEqual(TWELVE);
     expect([goes(store.doc, "C1")[0], goes(store.doc, "C2")[0]]).toEqual(["", ""]);
@@ -193,10 +202,13 @@ describe("clearing a pin and removing its second wire", () => {
     expect(goes(store.doc, "C2")).toEqual([""]);
   });
 
-  it("says that only this wire goes when the pin has two", () => {
+  it("names the wire of the row when the pin has two, and clears no other", () => {
     const { app, store } = open(drawing(FIXED, true));
+    const named = [t("menu.clearWireTo", { to: "C3.1" }), t("menu.removeWireTo", { to: "C3.1" })];
+    expect(wireLabels(tableItems(app, "tC1", 1, 0))).toEqual(named);
+    expect(wireLabels(tableViewItems(app, "tC1", { row: 1, col: 0 }))).toEqual(named);
     const other = [...store.doc.tables[0]!.rows[0]!];
-    run(app, t("menu.clearPinWire"), 1);
+    run(app, t("menu.clearWireTo", { to: "C3.1" }), 1);
     expect(store.doc.tables[0]!.rows[0]).toEqual(other);
     expect(goes(store.doc, "C1").slice(0, 2)).toEqual(["C2.1", ""]);
     expect([goes(store.doc, "C2"), goes(store.doc, "C3")]).toEqual([["C1.1"], [""]]);
@@ -211,7 +223,7 @@ describe("clearing a pin and removing its second wire", () => {
     const { app, store } = open(drawing(type, true));
     const before = JSON.stringify(store.doc);
     const kept = [...store.doc.tables[0]!.rows[1 - row]!];
-    run(app, t("menu.removeSecondWire"), row);
+    run(app, t("menu.removeWireTo", { to: row ? "C3.1" : "C2.1" }), row);
     expect(cavities(store.doc)).toEqual(TWELVE);
     expect(store.doc.tables[0]!.rows[0]).toEqual(kept);
     expect([goes(store.doc, "C1")[0], goes(store.doc, "C2")[0], goes(store.doc, "C3")[0]]).toEqual([
@@ -219,11 +231,59 @@ describe("clearing a pin and removing its second wire", () => {
       c2,
       c3,
     ]);
-    expect(labels(tableItems(app, "tC1", 0, 0))).not.toContain(t("menu.removeSecondWire"));
+    expect(wireLabels(tableItems(app, "tC1", 0, 0))).toEqual([t("menu.clearPin")]);
     store.undo();
     expect(JSON.stringify(store.doc)).toBe(before);
     store.redo();
     expect(cavities(store.doc)).toEqual(TWELVE);
+  });
+
+  describe("from the pin in the picture", () => {
+    /** The menu on the sheet and in the table view, opened as a right click on pin 1 opens them. */
+    const menus = (app: AppContext): MenuItem[][] => {
+      const { row } = pinAt(app.doc.tables[0], { pin: "1" })!;
+      const target = { type: "table", id: "tC1" } as const;
+      return [contextMenuItems(app, target, { x: 0, y: 0 }, { row }), tableViewItems(app, "tC1", { row })];
+    };
+
+    it.each([
+      ["menu.removeWireTo", "C2.1", ["C3.1"], ["", "C1.1"]],
+      ["menu.removeWireTo", "C3.1", ["C2.1"], ["C1.1", ""]],
+      ["menu.clearWireTo", "C2.1", ["", "C3.1"], ["", "C1.1"]],
+      ["menu.clearWireTo", "C3.1", ["C2.1", ""], ["C1.1", ""]],
+    ] as const)("%s %s acts on the wire it names", (key, to, left, [c2, c3]) => {
+      for (const which of [0, 1]) {
+        const doc = drawing(FIXED, true);
+        doc.tables[0]!.connector!.only = true;
+        const { app, store } = open(doc);
+        const before = JSON.stringify(store.doc);
+        const items = menus(app)[which]!;
+        expect(wireLabels(items)).toEqual([
+          t("menu.clearWireTo", { to: "C2.1" }),
+          t("menu.clearWireTo", { to: "C3.1" }),
+          t("menu.removeWireTo", { to: "C2.1" }),
+          t("menu.removeWireTo", { to: "C3.1" }),
+        ]);
+        const item = items.find((i) => "label" in i && i.label === t(key, { to }));
+        if (item && "run" in item) item.run();
+        expect(goes(store.doc, "C1").slice(0, left.length)).toEqual(left);
+        expect(cavities(store.doc)).toHaveLength(11 + left.length);
+        expect([goes(store.doc, "C2")[0], goes(store.doc, "C3")[0]]).toEqual([c2, c3]);
+        store.undo();
+        expect(JSON.stringify(store.doc)).toBe(before);
+      }
+    });
+
+    it("offers the one wire of a pin whose first row is empty", () => {
+      const doc = drawing(FIXED, true);
+      clearRow(doc, "tC1", 0);
+      for (const items of menus(open(doc).app)) {
+        expect(wireLabels(items)).toEqual([
+          t("menu.clearWireTo", { to: "C3.1" }),
+          t("menu.removeWireTo", { to: "C3.1" }),
+        ]);
+      }
+    });
   });
 
   it.each([0, 1])("keeps the wire when row %i, the same one written twice, is cleared", (row) => {

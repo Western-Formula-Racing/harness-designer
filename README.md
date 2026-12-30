@@ -147,7 +147,7 @@ Double-click the **To** cell and pick the connector, then the pin.
 - A wire that goes to a splice shows the pins on the other side of it: **To** `S1 → ECU`, **PIN** `18`. What is in grey is worked
   out and follows the wiring.
 - To start a pin again, right-click its row and pick **Clear pin**. Its wire goes at both ends, and everything in the
-  row but the pin number. With two wires in the pin, only the wire of that row goes.
+  row but the pin number. With two wires in the pin it reads **Clear wire to …**, and only that wire goes.
 - Double-click **PIN** to change only the pin. **Type it…** lets you write in the cell instead.
 
 Written either way, both understood:
@@ -249,7 +249,8 @@ with whatever names and colours you give it.
 - **Two wires in one pin** (daisy chain, separate wires) are two rows with the same cavity number. Right-click a pin that
   has a wire → **Add double crimp…** and pick where the second one goes: the row is made for you, on the same net, and the
   first wire stays as it is.
-  **Remove second wire**, in the same menu, takes out the row you clicked and its wire, and leaves the other.
+  **Remove wire to …**, in the same menu, takes out the wire it names and its row, and leaves the other. On a pin of the
+  connector picture the menu lists both wires.
 - **Rewire…** takes the net's wires out and makes them again, for example after changing how it is joined. A colour
   you changed by hand stays with its pin, unless the pin loses a second wire. If a wire
   would be lost for good, or a pin has one that goes somewhere else, nothing changes and the message names the pins.

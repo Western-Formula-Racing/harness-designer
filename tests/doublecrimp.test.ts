@@ -129,7 +129,7 @@ describe("adding a double crimp", () => {
     expect(cavities()).toEqual([...pins, "12"]);
     expect(goes(store.doc, "ECU").slice(11)).toEqual(["SA.1", "SB.1"]);
 
-    labelled(tableViewItems(app, "tECU", { row: 12, col: 0 }), t("menu.removeSecondWire")).run();
+    labelled(tableViewItems(app, "tECU", { row: 12, col: 0 }), t("menu.removeWireTo", { to: "SB.1" })).run();
     expect(cavities()).toEqual(pins);
     expect(goes(store.doc, "ECU")[11]).toBe("SA.1");
     expect(goes(store.doc, "SA")).toEqual(["ECU.12"]);

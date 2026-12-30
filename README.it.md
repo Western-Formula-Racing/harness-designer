@@ -135,7 +135,7 @@ Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
 - Un filo che va a una giunzione mostra i pin dall'altra parte: **Verso** `S1 → ECU`, **PIN** `18`. La parte in grigio è calcolata e
   segue i collegamenti.
 - Per ricominciare un pin, clic destro sulla riga e **Svuota pin**. Il filo sparisce ai due capi, e nella riga resta
-  solo il numero del pin. Se il pin ha due fili, sparisce solo quello della riga.
+  solo il numero del pin. Se il pin ha due fili la voce è **Svuota il filo verso …**, e sparisce solo quello.
 - Doppio clic su **PIN** per cambiare solo il pin. **Scrivi…** apre la cella per scriverci dentro.
 
 Si scrive in due modi, entrambi capiti:
@@ -236,8 +236,8 @@ disegno, con i nomi e i colori che gli dai tu.
   un clic nel vuoto la spegne. L'evidenziazione non finisce mai in esportazioni e stampe.
 - **Cambiare il colore di un solo filo**: scegli un altro colore come sempre. Un angolo piegato dice che è
   diverso dalla rete, e la verifica lo elenca. _Usa il colore della rete_ nel menù del tasto destro lo rimette.
-- **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità. **Rimuovi il secondo filo**,
-  nel menu del clic destro, toglie la riga cliccata e il suo filo, e lascia l'altro.
+- **Due fili in un pin** (cascata, fili separati) sono due righe con lo stesso numero di cavità. **Rimuovi il filo verso …**,
+  nel menu del clic destro, toglie il filo che nomina e la sua riga, e lascia l'altro. Su un pin dell'immagine del connettore il menu elenca entrambi i fili.
 - **Ricollega…** toglie i fili della rete e li rifà, per esempio dopo aver cambiato il modo di unirli. Un colore cambiato a mano resta al suo pin, a meno che il pin non perda un secondo filo. Se un filo andrebbe perso, o un pin ne ha uno che va altrove, non cambia nulla e il messaggio dice quali pin.
 - **Un disegno che ha già una colonna Rete** resta com'è finché non lo chiedi: apri **Reti** e premi _Usa queste
   reti_. Importare un CSV con una colonna Rete lo fa da sé.
