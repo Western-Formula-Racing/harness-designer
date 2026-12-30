@@ -193,15 +193,15 @@ registerConnectorSymbol({
 registerConnectorSymbol({
   id: CAN_SPLICE,
   labelKey: "style.cansplice",
-  tip: 33,
+  tip: 13,
   // made by cutting a trunk, not by choosing how an end is drawn
   hidden: true,
   draw(g) {
-    // one sleeve over the two joints, H above L
+    // one sleeve over the two joints, H above L, right on the bundle where it is
     el(
       "rect",
       {
-        x: -31,
+        x: -13,
         y: -9,
         width: 26,
         height: 18,
@@ -215,11 +215,10 @@ registerConnectorSymbol({
     for (const y of [-6, 1]) {
       el(
         "rect",
-        { x: -24, y, width: 12, height: 5, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
+        { x: -6, y, width: 12, height: 5, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
         g,
       );
     }
-    el("line", { x1: -6, y1: 0, x2: 2, y2: 0, stroke: "#8f9aa8", "stroke-width": 4 }, g);
   },
 });
 

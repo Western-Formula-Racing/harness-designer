@@ -10,6 +10,7 @@
 import { autoLinkRow, insertCavityRow } from "./autolink";
 import { segmentPath } from "./branchpath";
 import { cableKey, findCable } from "./cables";
+import { canLine, CONDUCTORS, type CanConductor, type CanNode, type CanPair, type CanTrunk } from "./canbus";
 import {
   cavityTables,
   cell,
@@ -26,110 +27,28 @@ import {
   type CavityTable,
 } from "./cavity";
 import { collapseTable } from "./collapse";
-import { CAN_SPLICE, findNode, findSegment, isCanSplice, nextName, nodeDegree, tableForNode } from "./doc";
+import {
+  CAN_SPLICE,
+  findNode,
+  findSegment,
+  isCanSplice,
+  nextName,
+  nodeDegree,
+  segmentsOf,
+  tableForNode,
+} from "./doc";
 import { cavityTable, cavityTableFor } from "./factories";
 import { fixedType } from "./fixedpins";
 import { alongPolyline, dist } from "./geometry";
-import { connectNodes, nextSpliceName, splitSegment } from "./graphedit";
+import { connectNodes, healJunction, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
 import { parseLengthMm } from "./length";
 import { clearSpot, SPLICE_ROOM } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
-import { endpointConnector, pathNodes, routeWires } from "./routing";
-import type { Cable, HarnessDoc, HNode, Point, Table, WireRow } from "./types";
+import { endpointConnector, routeWires } from "./routing";
+import type { Cable, HarnessDoc, HNode, Point, Segment, Table } from "./types";
 import { usesLengths } from "./wirelengths";
 import type { Translate } from "@/i18n";
-
-export type CanConductor = "H" | "L";
-export const CONDUCTORS: readonly CanConductor[] = ["H", "L"];
-
-const CAN_WORD = /\bcan ?(\d*) ?(high|low|h|l)\b/;
-
-/**
- * Which wire of a CAN bus a name is of, and what is left of the name without
- * saying which: `CAN1_H` and `CAN1_L` leave the same, and so are a pair.
- */
-export function canLine(name: string): { conductor: CanConductor; bus: string } | null {
-  const text = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-  const m = CAN_WORD.exec(text);
-  if (!m) return null;
-  return { conductor: m[2]!.startsWith("h") ? "H" : "L", bus: text.replace(CAN_WORD, `can${m[1] ?? ""}`) };
-}
-
-/** The H and L wires of a bus that run together through a branch. */
-export interface CanTrunk {
-  /** each wire from the same end to the same end, as the tables write them */
-  wires: Record<CanConductor, readonly [string, string]>;
-  /** what is at the two ends, to be shown */
-  ends: readonly [string, string];
-  /** the branch is drawn from the first of the ends towards the second */
-  forward: boolean;
-}
-
-/** Every CAN pair a branch carries. A wire with no partner beside it is not a bus that can be spliced. */
-export function canTrunks(doc: HarnessDoc, segmentId: string): CanTrunk[] {
-  const seg = findSegment(doc, segmentId);
-  if (!seg) return [];
-  const plain = new Set(doc.nodes.filter((n) => n.style === "splice").map((n) => n.name.trim()));
-  // H and L may each end at a splice of its own: `BUS_CAN_H_SPL` and `BUS_CAN_L_SPL` are one place
-  const placeOf = (endpoint: string): string => {
-    const name = endpointConnector(endpoint);
-    return (plain.has(name) && canLine(name)?.bus) || name;
-  };
-
-  const waiting = new Map<string, { conductor: CanConductor; ends: readonly [string, string] }[]>();
-  const out: CanTrunk[] = [];
-  for (const { wire, path, jointed } of routeWires(doc)) {
-    if (jointed || !path.includes(segmentId)) continue;
-    const line = lineOf(wire);
-    if (!line) continue;
-    const flipped = placeOf(wire.from) > placeOf(wire.to);
-    const ends = flipped ? ([wire.to, wire.from] as const) : ([wire.from, wire.to] as const);
-    const key = [line.bus, ...ends.map(placeOf)].join("\u0000");
-    const found = waiting.get(key) ?? [];
-    waiting.set(key, found);
-    const at = found.findIndex((w) => w.conductor !== line.conductor);
-    if (at < 0) {
-      found.push({ conductor: line.conductor, ends });
-      continue;
-    }
-    const other = found.splice(at, 1)[0]!;
-    const start = doc.nodes.find((n) => n.name.trim() === endpointConnector(ends[0]));
-    const nodes = start ? pathNodes(doc, start.id, flipped ? [...path].reverse() : path) : [];
-    out.push({
-      wires: line.conductor === "H" ? { H: ends, L: other.ends } : { H: other.ends, L: ends },
-      ends: [endpointConnector(ends[0]), endpointConnector(ends[1])],
-      forward: nodes.indexOf(seg.a) <= nodes.indexOf(seg.b),
-    });
-  }
-  return out;
-}
-
-const lineOf = (wire: WireRow): ReturnType<typeof canLine> => canLine(wire.net ?? "") ?? canLine(wire.func);
-
-/** The pins of a connector that are named as a CAN pair, by their net or what they do. */
-export function canPins(doc: HarnessDoc, connector: string): Partial<Record<CanConductor, string>> {
-  const out: Partial<Record<CanConductor, string>> = {};
-  const ct = cavityTables(doc).find((c) => c.owner === connector);
-  for (const row of ct?.table.rows ?? []) {
-    const line = canLine(cell(row, ct!.cols.net)) ?? canLine(cell(row, ct!.cols.func));
-    const cavity = cell(row, ct!.cols.cavity);
-    if (line && cavity && isFreeRow(row, ct!.cols)) out[line.conductor] ??= cavity;
-  }
-  return out;
-}
-
-/** The node to join to the bus. */
-export interface CanNode {
-  /** a connector of the drawing, or the name of one to make */
-  connector: string;
-  pins: Record<CanConductor, string>;
-  /** length of the branch drawn to it, when it has none yet */
-  stub: string;
-}
 
 export type CanRefusal =
   | { ok: false; reason: "gone" | "name" | "pins" | "table" }
@@ -148,7 +67,7 @@ export type CanOutcome =
   | CanRefusal;
 
 /** Why a node cannot be joined, or null when it can. Decided before anything is written. */
-function refusal(doc: HarnessDoc, node: CanNode, nets: Record<CanConductor, string>): CanRefusal | null {
+function refusal(doc: HarnessDoc, node: CanNode, nets: CanPair): CanRefusal | null {
   const { connector, pins } = node;
   if (!DEST_RE.test(`${connector}.1`)) return { ok: false, reason: "name" };
   if (CONDUCTORS.some((c) => !DEST_RE.test(`X.${pins[c]}`)) || pins.H === pins.L)
@@ -260,7 +179,7 @@ export function cutLength(len: string, share: number): [string, string] {
 }
 
 /** What a trunk is called at each of its wires now, or null when a wire is no longer in the tables. */
-function readTrunk(tables: readonly CavityTable[], trunk: Pick<CanTrunk, "wires">) {
+function readTrunk(tables: readonly CavityTable[], trunk: CanTrunk) {
   const read = (c: CanConductor) => {
     const [a, b] = trunk.wires[c];
     const near = rowBetween(tables, a, b);
@@ -290,20 +209,19 @@ export type SplicePlace =
  *
  * The splice is on a branch of no length, like any other, where a branch is cut
  * or at a junction that is there, and is drawn on the bundle: beside it, it
- * looks like one more connector the bus goes to. Mutates the
- * document only when it can all be done.
+ * looks like one more connector the bus goes to. One that is put back after being
+ * taken out is `as` it was. Mutates the document only when it can all be done.
  */
 export function spliceCan(
   doc: HarnessDoc,
   t: Translate,
   at: SplicePlace,
-  trunk: Pick<CanTrunk, "wires">,
+  trunk: CanTrunk,
   node?: CanNode,
+  as?: Pick<HNode, "id" | "name">,
 ): CanOutcome {
-  const seg = "segment" in at ? findSegment(doc, at.segment) : undefined;
-  const junction = "node" in at ? findNode(doc, at.node) : undefined;
   const cut = readTrunk(cavityTables(doc), trunk);
-  if (!(seg ?? junction) || !cut) return { ok: false, reason: "gone" };
+  if (!cut) return { ok: false, reason: "gone" };
   const nets = {
     H: said(cut.H.near, "net") || said(cut.H.far, "net"),
     L: said(cut.L.near, "net") || said(cut.L.far, "net"),
@@ -311,26 +229,17 @@ export function spliceCan(
   const no = node ? refusal(doc, node, nets) : null;
   if (no) return no;
 
-  const tail = doc.segments.length;
-  const anchor = seg && "segment" in at ? splitSegment(doc, seg, at.share) : junction;
-  if (!anchor) return { ok: false, reason: "gone" };
-  if (seg && "segment" in at) {
-    seg.len = at.lengths[0].trim();
-    doc.segments[tail]!.len = at.lengths[1].trim();
-  }
-
   const splice: HNode = {
-    id: uid("n"),
-    ...onBundle(doc, anchor),
+    id: as?.id ?? uid("n"),
+    x: 0,
+    y: 0,
     kind: "connector",
     // a node about to be made may be called what the splice would have been
-    name: freeSpliceName(doc, node?.connector),
+    name: as?.name ?? freeSpliceName(doc, node?.connector),
     style: CAN_SPLICE,
     refs: "",
   };
-  doc.nodes.push(splice);
-  const show = connectNodes(doc, anchor.id, splice.id);
-  if (show) show.len = "0 mm";
+  if (!showSplice(doc, splice, at)) return { ok: false, reason: "gone" };
   const typed = CONDUCTORS.some((c) => said(cut[c].near, "type") || said(cut[c].far, "type"));
   const table = spliceTable(doc, t, splice, typed);
   doc.tables.push(table);
@@ -380,6 +289,68 @@ export function spliceCan(
 
   const made = node ? attach(doc, t, splice, node) : undefined;
   return { ok: true, splice: splice.id, name: splice.name, ...(made ? { made } : {}) };
+}
+
+/** Puts a splice at a place of the bundle, on a branch of no length, and says at which junction it is. */
+function showSplice(doc: HarnessDoc, splice: HNode, at: SplicePlace): HNode | null {
+  let anchor = "node" in at ? findNode(doc, at.node) : undefined;
+  if ("segment" in at) {
+    const seg = findSegment(doc, at.segment);
+    const tail = doc.segments.length;
+    anchor = (seg && splitSegment(doc, seg, at.share)) ?? undefined;
+    if (!seg || !anchor) return null;
+    seg.len = at.lengths[0].trim();
+    doc.segments[tail]!.len = at.lengths[1].trim();
+  }
+  if (!anchor) return null;
+  Object.assign(splice, onBundle(doc, anchor));
+  doc.nodes.push(splice);
+  const show = connectNodes(doc, anchor.id, splice.id);
+  if (show) show.len = "0 mm";
+  return anchor;
+}
+
+/** The branch that is there only for the stub of a splice, or for one that is about to be made. */
+function stubBranch(doc: HarnessDoc, connector: string, splice?: HNode): Segment | undefined {
+  const device = doc.nodes.find((n) => n.name.trim() === connector);
+  const [branch, ...others] = device ? segmentsOf(doc, device.id) : [];
+  if (!device || !branch || others.length) return undefined;
+  const foot = findNode(doc, branch.a === device.id ? branch.b : branch.a);
+  const own = (end: string): boolean => endpointConnector(end) === splice?.name.trim();
+  const shared = routeWires(doc).some(
+    ({ wire, path }) => path.includes(branch.id) && !own(wire.from) && !own(wire.to),
+  );
+  return foot?.kind === "junction" && !shared ? branch : undefined;
+}
+
+/**
+ * Moves a splice to another place of the bundle, which is looked for once it is
+ * off it. The branches drawn only for its stubs go along.
+ */
+export function moveSplice(
+  doc: HarnessDoc,
+  splice: HNode,
+  connectors: readonly string[],
+  place: () => SplicePlace | null,
+): boolean {
+  const from = anchorOf(doc, splice);
+  const stubs = connectors.flatMap((name) => {
+    const branch = stubBranch(doc, name, splice);
+    return branch && (branch.a === from.id || branch.b === from.id) ? [branch] : [];
+  });
+  const off = new Set([...stubs, ...segmentsOf(doc, splice.id)]);
+  doc.segments = doc.segments.filter((s) => !off.has(s));
+  doc.nodes = doc.nodes.filter((n) => n !== splice);
+  healJunction(doc, from.id);
+  const at = place();
+  const anchor = at && showSplice(doc, splice, at);
+  if (!anchor) return false;
+  for (const branch of stubs) {
+    if (branch.a === from.id) branch.a = anchor.id;
+    else branch.b = anchor.id;
+    doc.segments.push(branch);
+  }
+  return true;
 }
 
 /** On the bundle itself, or beside it where another splice or connector is in the way. */
@@ -475,7 +446,7 @@ function attach(
 }
 
 /** The point of the bundle a splice is at: the other end of the branch that shows it. */
-function anchorOf(doc: HarnessDoc, splice: HNode): HNode {
+export function anchorOf(doc: HarnessDoc, splice: HNode): HNode {
   const show = doc.segments.find((s) => s.a === splice.id || s.b === splice.id);
   return (show && findNode(doc, show.a === splice.id ? show.b : show.a)) ?? splice;
 }

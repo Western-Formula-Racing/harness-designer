@@ -26,8 +26,7 @@ import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
-import { canPointsOfSplice } from "../canpoints";
-import { addCanNodeFlow } from "../cansplice";
+import { canConnectorItems, openCanSplice } from "../canbus";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -138,6 +137,7 @@ export function nodeItems(app: AppContext, id: string): MenuItem[] {
   if (items.length) items.push({ separator: true });
 
   items.push({ label: t("menu.branchFrom"), shortcut: "B", run: () => startBranchFrom(app, id) });
+  items.push(...canConnectorItems(app, id));
   items.push({ separator: true });
 
   const self = findNode(app.doc, id);
@@ -231,14 +231,9 @@ const noteRefsItem = (app: AppContext, id: string): MenuItem => ({
 
 /** A CAN splice is not one of the things an end can be turned into: it is made by cutting a trunk. */
 function canSpliceNodeItems(app: AppContext, id: string): MenuItem[] {
-  const table = tableForNode(app.doc, id);
   return [
-    { label: app.t("menu.canNode"), run: () => void addCanNodeFlow(app, id) },
-    ...canPointsOfSplice(app, id),
+    { label: app.t("menu.canPoints"), run: () => openCanSplice(app, id) },
     { label: app.t("menu.rename"), run: () => void renameFlow(app, id) },
-    noteRefsItem(app, id),
-    ...(table ? [collapseItem(app, table)] : []),
-    ...(table && isCollapsed(table) ? [trackingItem(app, table)] : []),
     { separator: true },
   ];
 }

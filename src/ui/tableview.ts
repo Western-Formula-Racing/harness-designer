@@ -118,7 +118,8 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   let fontPx = FONT_PX;
   host.tabIndex = 0;
 
-  const shownTables = (): Table[] => app.doc.tables.filter(isCavityTable);
+  const shownTables = (): Table[] =>
+    app.doc.tables.filter((table) => isCavityTable(table) && table.tag === undefined);
   const cellAt = (id: string, row: number, col: number): HTMLElement | null =>
     host.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"][data-row="${row}"][data-col="${col}"]`);
 

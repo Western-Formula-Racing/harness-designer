@@ -263,10 +263,10 @@ export function settleNewModule(
   return place.result;
 }
 
-/** Opens every folded pin table, each at the nearest place where it lies on nothing. */
+/** Opens every folded pin table but those of CAN splices, each at the nearest place where it lies on nothing. */
 export function openTables(doc: HarnessDoc, renderer: RendererApi, snap: boolean): void {
   for (const table of doc.tables) {
-    if (!isCollapsed(table)) continue;
+    if (!isCollapsed(table) || table.tag !== undefined) continue;
     expandTable(doc, table);
     settleNewTable(doc, renderer, snap, table.id);
   }

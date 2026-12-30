@@ -40,6 +40,7 @@ import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
+import { openCanBus } from "@/ui/canbus";
 import { openLengths } from "@/ui/lengths";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
@@ -667,6 +668,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.lengths",
       titleKey: "cmd.lengths",
       run: (a) => openLengths(a),
+    },
+    {
+      id: "doc.can",
+      titleKey: "cmd.can",
+      run: (a) => openCanBus(a),
     },
     {
       id: "insert.netColumn",

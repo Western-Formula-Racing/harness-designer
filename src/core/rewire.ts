@@ -1,6 +1,6 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
-import { canSpliceOfTable, rejoinTrunk } from "./cansplice";
+import { anchorOf, canSpliceOfTable, rejoinTrunk } from "./cansplice";
 import { findNode, findSegment, isCanSplice, isSpliceNode } from "./doc";
 import {
   DEST_RE,
@@ -14,7 +14,7 @@ import {
   writeDest,
   type CavityTable,
 } from "./cavity";
-import { deleteEntity, nextSpliceName } from "./graphedit";
+import { deleteEntity, healJunction, nextSpliceName } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
 import { endpointConnector, findPath, namedNodes, pathNodes } from "./routing";
@@ -584,7 +584,9 @@ export function releaseCavity(doc: HarnessDoc, end: End): void {
  */
 export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): number {
   const wires = connectionCount(doc, name);
-  if (doc.nodes.some((n) => isCanSplice(n) && n.name.trim() === name)) rejoinTrunk(doc, name);
+  const splice = doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === name);
+  const place = splice && anchorOf(doc, splice);
+  if (splice) rejoinTrunk(doc, name);
   const tables = cavityTables(doc);
   for (const ct of tables) {
     if (ct.owner === name) continue;
@@ -597,6 +599,8 @@ export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string):
   doc.tables = doc.tables.filter((t) => !own.has(t.id));
   if (doc.schematic) delete doc.schematic[name];
   if (nodeId) deleteEntity(doc, "node", nodeId);
+  // the branch that was cut to put it there is one again
+  if (place) healJunction(doc, place.id);
   return wires;
 }
 

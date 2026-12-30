@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  addCanNode,
-  canLine,
-  canPins,
-  canTrunks,
-  cutLength,
-  spliceCan,
-  type CanNode,
-  type CanOutcome,
-} from "@/core/cansplice";
+import { canLine, canPins, canTrunks, type CanNode } from "@/core/canbus";
+import { addCanNode, cutLength, spliceCan, type CanOutcome } from "@/core/cansplice";
 import { addCableColumn, cableStates, setGround, setWireCable } from "@/core/cables";
 import { movePin } from "@/core/movepin";
 import { connectNet } from "@/core/netconnect";
@@ -86,9 +78,9 @@ describe("telling the wires of a bus", () => {
 describe("finding a trunk", () => {
   it("finds the pair a branch carries, whichever way the branch is drawn", () => {
     const doc = trunk();
-    expect(canTrunks(doc, "s")).toMatchObject([{ ends: ["A", "B"], forward: true }]);
+    expect(canTrunks(doc, "s")).toEqual([{ wires: { H: ["A.1", "B.3"], L: ["A.2", "B.4"] } }]);
     Object.assign(doc.segments[0]!, { a: "nB", b: "nA" });
-    expect(canTrunks(doc, "s")).toMatchObject([{ ends: ["A", "B"], forward: false }]);
+    expect(canTrunks(doc, "s")).toEqual([{ wires: { H: ["A.1", "B.3"], L: ["A.2", "B.4"] } }]);
   });
 
   it("finds none with half a pair, or on a branch that is not there", () => {
@@ -237,8 +229,6 @@ describe("splicing a node in", () => {
     for (const x of doc.tables) for (const row of x.rows) row[1] = "";
     const pair = {
       wires: { H: ["A.1", "B.3"], L: ["A.2", "B.4"] },
-      ends: ["A", "B"],
-      forward: true,
     } as const;
     spliceCan(doc, t, { segment: "s", share: 0.4, lengths: ["400 mm", "600 mm"] }, pair, node("C"));
     expect(problems(doc)).toEqual([]);

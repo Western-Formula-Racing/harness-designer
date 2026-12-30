@@ -144,6 +144,12 @@ export interface Table {
    * out after every edit, never read from a file.
    */
   beyond?: Record<string, Beyond>;
+  /**
+   * What the tag of a CAN splice says instead of a name, which is also what tells
+   * its table from the others: it is never opened. Worked out after every edit,
+   * never read from a file.
+   */
+  tag?: string;
 }
 
 /** Where a wire comes out past a splice, shared out between the To and the PIN cell. */

@@ -15,6 +15,7 @@ import {
 import { deleteModule } from "./modules";
 import { normalizeConnectors, normalizeMates } from "./normalize";
 import { uid } from "./ids";
+import { parseLengthMm } from "./length";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
 /**
@@ -256,6 +257,54 @@ export function splitSegment(doc: HarnessDoc, seg: Segment, t: number): HNode | 
   normalizeConnectors(doc);
   return mid;
 }
+
+/**
+ * Makes one branch again of the two that meet at a junction nothing else is at,
+ * where that changes nothing that can be seen: it runs as it did, with the same
+ * covering, and its length is the two added up.
+ */
+export function healJunction(doc: HarnessDoc, id: string): boolean {
+  const mid = findNode(doc, id);
+  const [a, b, ...others] = segmentsOf(doc, id);
+  if (mid?.kind !== "junction" || mid.name.trim() || mid.refs.trim() || !a || !b || others.length)
+    return false;
+  const [from, to] = [a, b].map((s) => (s.a === id ? s.b : s.a)) as [string, string];
+  const joined = doc.segments.some((s) => (s.a === from && s.b === to) || (s.a === to && s.b === from));
+  const lengths = [a.len, b.len].map(parseLengthMm);
+  const blank = !a.len.trim() && !b.len.trim();
+  const [pathA, pathB] = [segmentPath(doc, a), segmentPath(doc, b)];
+  if (from === to || joined || a.refs !== b.refs || !pathA || !pathB) return false;
+  if (!blank && lengths.includes(null)) return false;
+
+  const bends = (s: Segment, forward: boolean): Point[] =>
+    forward ? [...(s.points ?? [])] : [...(s.points ?? [])].reverse();
+  const points = [...bends(a, a.b === id), ...bends(b, b.a === id)];
+  const whole: Segment = { ...a, a: from, b: to, len: blank ? "" : `${lengths[0]! + lengths[1]!} mm` };
+  if (points.length) whole.points = points;
+  else delete whole.points;
+  const path = segmentPath(doc, whole);
+  const [longA, longB] = [polylineLength(pathA), polylineLength(pathB)];
+  // round a corner the junction is what holds the shape
+  if (!path || projectionOff(path, mid) > 1 || Math.abs(polylineLength(path) - longA - longB) > 1)
+    return false;
+
+  const share = longA / (longA + longB || 1);
+  for (const it of doc.inlines) {
+    if (it.seg === a.id) it.t = share * (a.b === id ? it.t : 1 - it.t);
+    else if (it.seg === b.id) it.t = share + (1 - share) * (b.a === id ? it.t : 1 - it.t);
+    else continue;
+    it.seg = whole.id;
+    it.t = clamp(it.t, T_MIN, T_MAX);
+  }
+  doc.segments = doc.segments.flatMap((s) => (s === a ? [whole] : s === b ? [] : [s]));
+  doc.nodes = doc.nodes.filter((n) => n !== mid);
+  normalizeConnectors(doc);
+  return true;
+}
+
+/** How far a point is from a run. */
+const projectionOff = (path: readonly Point[], p: Point): number =>
+  dist(alongPolyline(path, projectPolyline(path, p)).point, p);
 
 /**
  * Merges several nodes into one, which keeps its place on the sheet.

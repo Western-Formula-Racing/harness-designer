@@ -1,8 +1,9 @@
 /** Folding cavity tables into the name tags of their connectors, and opening them again. */
 import type { AppContext } from "@/app/context";
 import { collapseTable, expandTable, isCollapsed } from "@/core/collapse";
-import { findTable } from "@/core/doc";
+import { findTable, nodeForTable } from "@/core/doc";
 import { isCavityTable } from "@/core/cavity";
+import { openCanSplice } from "./canbus";
 import { tellPlacedFar } from "./insert";
 import { openTables, settleNewTable } from "./separate";
 
@@ -17,9 +18,16 @@ export function collapse(app: AppContext, tableId: string): void {
 
 /**
  * Opens a folded table where it belongs from its connector, or at the nearest
- * free place if something has been put there in the meantime.
+ * free place if something has been put there in the meantime. That of a CAN
+ * splice is not one to be read: the bus it is on opens instead.
  */
 export function expand(app: AppContext, tableId: string): void {
+  const tagged = findTable(app.doc, tableId);
+  const splice = tagged?.tag === undefined ? undefined : nodeForTable(app.doc, tagged);
+  if (splice) {
+    openCanSplice(app, splice.id);
+    return;
+  }
   let far = false;
   app.store.edit((doc) => {
     const table = findTable(doc, tableId);
@@ -41,4 +49,6 @@ export function setAllCollapsed(app: AppContext, folded: boolean): void {
 }
 
 export const anyTable = (app: AppContext, folded: boolean): boolean =>
-  app.doc.tables.some((table) => isCavityTable(table) && isCollapsed(table) === folded);
+  app.doc.tables.some(
+    (table) => isCavityTable(table) && table.tag === undefined && isCollapsed(table) === folded,
+  );

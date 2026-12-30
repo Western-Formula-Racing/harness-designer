@@ -3,7 +3,7 @@
  * is a row of a cavity table, is built in `tableItems`; the housing and
  * termination lists have their own in `catalogItems`.
  */
-import { findTable, isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
+import { findTable, isSpliceNode, nodeForTable } from "@/core/doc";
 import { destLabel, tableColumns, isCavityTable } from "@/core/cavity";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
 import { fixedType, sharesPin, wiredRowsOfPin } from "@/core/fixedpins";
@@ -207,13 +207,12 @@ export function tableItems(
       items.push({ separator: true });
     }
 
-    const canSplice = isCanSplice(nodeForTable(app.doc, table));
     if (isCavityTable(table)) {
-      if (alone && !canSplice) items.push(...connectorTypeItems(app, table).slice(0, 1));
-      else items.push(collapseItem(app, table), ...(canSplice ? [] : connectorTypeItems(app, table)));
+      if (alone) items.push(...connectorTypeItems(app, table).slice(0, 1));
+      else items.push(collapseItem(app, table), ...connectorTypeItems(app, table));
     }
     // what a connector is made of is picked from the catalogues, not typed
-    if (isCavityTable(table) && !canSplice) {
+    if (isCavityTable(table)) {
       items.push({
         label: table.housing ? t("menu.housingIs", { name: table.housing }) : t("menu.housing"),
         run: () => void assignHousing(app, id),

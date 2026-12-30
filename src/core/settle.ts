@@ -4,6 +4,7 @@
  * have to leave the document in the same state.
  */
 import { syncCables } from "./cables";
+import { syncCanSplices } from "./canbus";
 import { syncCatalogs } from "./catalog";
 import { syncCollapsed } from "./collapse";
 import { syncDefaults } from "./filldefaults";
@@ -26,4 +27,5 @@ export function syncDerived(doc: HarnessDoc): void {
   syncCollapsed(doc);
   syncCatalogs(doc);
   syncBeyond(doc);
+  syncCanSplices(doc);
 }

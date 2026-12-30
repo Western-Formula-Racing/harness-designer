@@ -279,23 +279,23 @@ with whatever names and colours you give it.
 
 ### CAN splices
 
-A CAN bus is one trunk with short branches to its nodes. To add a node, cut into the trunk where it should join:
+A CAN bus is one trunk with short stubs to its nodes. Wire the trunk first, H and L from one end to the other, such as the
+ECU to the firewall. Then everything about its splices is in one window:
 
-1. Right-click a branch the bus runs through → **Splice into the CAN bus here…**. It is offered where an H and an L wire run
-   together, known by their net or function: `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`.
-2. Pick the connector of the node, or type a new name to make one, and its H and L pins. Leave the name empty to put in
-   the splice alone.
-3. Give the length to the node, and correct the two lengths of the branch: they are shared out by where you clicked.
+1. Press **CAN** in the top bar. A right-click on a branch of the bus, on one of its connectors or on a splice opens it too, and
+   so does a click on the tag of a splice.
+2. Give each splice a line: how far it is from the start of the bus, the connector it goes to, and how long the stub is. The H
+   and L pins fill in by themselves where the connector has free pins on the nets of the bus.
+3. Write the length of the whole bus, and press **Save**.
 
-- H and L are cut together and joined in one **CAN splice**. Its table, folded away beside it, has a row for each wire in `H`
-  and in `L`, and a wire from one splice to the next is `S1.H → S2.H`. One undo takes it all back.
-- **Several splices at once**: right-click the branch, or a CAN splice → **CAN splice points…**. One line for each splice, with its
-  distance from the end of the bus, the connector it goes to and the length of the stub. The distances become the lengths of
-  the wires between the splices. To send a stub to another connector, or to other pins, pick them in the same window. A name
-  that is not on the drawing makes a new connector, and the window says so first.
-- **Where it is drawn**: a splice sits on the bundle, where the branch of its node leaves it, so the branch you see is the
-  stub. The wires of the stub are the third row of `H` and of `L` in its table.
-- **Another node** on the same splice: right-click the splice → **Add CAN node…**.
+- **In any order.** The lines need not be in the order of the bus. Change a distance and the splice moves along it, change the
+  connector and the stub goes there, and take a line out with **×** to join the bus again. One undo takes it all back.
+- **On the sheet** a splice is a mark on the bundle, as far along as it is on the bus, or where the branch of its connector leaves
+  if that is about there. Its tag says `200 mm → INV 215 mm`: where it is, what it goes to and the stub. It has no table to
+  read. In the wire list a wire from one splice to the next is `S1.H → S2.H`, and the distances are the lengths of those wires.
+- **A name that is not on the drawing** makes a new connector, and the window says so first.
+- The window lists the buses that have an H and an L wire between the same two connectors, known by their net or function:
+  `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`. With more than one, pick which at the top.
 - **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
   `CAN1-3`, of the same kind. A grounded shield is carried through the splice.
 - **Delete** a CAN splice and the trunk is joined again, with its node disconnected. With more than one node on it, all its

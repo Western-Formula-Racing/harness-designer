@@ -6,12 +6,14 @@
 import { facingVector, findNode, mateOf, nodeForTable, segmentsOf } from "@/core/doc";
 import { branchDirection } from "@/core/branchpath";
 import { dist } from "@/core/geometry";
+import { isCollapsed } from "@/core/collapse";
+import { overlaps } from "@/core/overlap";
 import { moduleShape, pluggedInto } from "@/core/modules";
 import type { SocketPlace } from "@/core/modules";
 import type { HarnessDoc, HNode, Point, Rect, Table } from "@/core/types";
 import { connectorSymbol } from "./connectors";
 import { textWidth } from "./svg";
-import type { TagPlace } from "./tabletag";
+import { tagBox, type TagPlace } from "./tabletag";
 
 /** Length of the arrowheads that mark a mated pair. */
 export const JOINT_ARROW = 7;
@@ -105,6 +107,37 @@ export function labelPlace(doc: HarnessDoc, node: HNode, busy: boolean): Point {
 
 /** Where the tag of a folded table goes: its connector, or nowhere but its own place when it has none. */
 export function tagPlace(doc: HarnessDoc, table: Table): TagPlace | null {
+  const place = ownPlace(doc, table);
+  if (place && table.tag !== undefined) place.down = clearOfTags(doc, table);
+  return place;
+}
+
+/**
+ * How far down the tag of a CAN splice goes so as not to lie on another tag:
+ * splices can be closer together on the bundle than what is said about them is long.
+ */
+function clearOfTags(doc: HarnessDoc, table: Table): number {
+  const folded = doc.tables.filter(isCollapsed);
+  const taken = folded
+    .filter((other) => other.tag === undefined)
+    .map((other) => tagBox(other, ownPlace(doc, other)));
+  for (const other of folded) {
+    if (other.tag === undefined) continue;
+    const place = ownPlace(doc, other);
+    if (!place) continue;
+    const box = tagBox(other, place);
+    let down = 0;
+    for (let hit; (hit = taken.find((t) => overlaps({ ...box, y: box.y + down }, t)));)
+      down = hit.y + hit.h + TAG_GAP - box.y;
+    if (other === table) return down;
+    taken.push({ ...box, y: box.y + down });
+  }
+  return 0;
+}
+
+const TAG_GAP = 2;
+
+function ownPlace(doc: HarnessDoc, table: Table): TagPlace | null {
   const node = nodeForTable(doc, table);
   if (!node) return null;
   const angle = attachAngle(doc, node);

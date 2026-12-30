@@ -30,17 +30,20 @@ export interface TagPlace {
   plug?: Rect;
   /** right up against the connector it is mated with, whose own tag is next to this one */
   mated?: boolean;
+  /** how much further down, to be clear of other tags */
+  down?: number;
 }
 
 const labelOf = (table: Table, node: HNode | undefined): string =>
-  (node ? [node.name, node.refs].filter(Boolean).join(" ") : (table.title ?? "").trim()) || "?";
+  table.tag || (node ? [node.name, node.refs].filter(Boolean).join(" ") : (table.title ?? "").trim()) || "?";
 
 /**
  * Under the connector, or over it when the cable hangs down from it and would
  * run through the tag. A table with no connector leaves its tag where it was.
  */
 function labelBox(table: Table, place: TagPlace | null): Rect {
-  const w = Math.max(44, textWidth(labelOf(table, place?.node), FONT, true) + PAD * 2 + ARROW);
+  const arrow = table.tag === undefined ? ARROW : 0;
+  const w = Math.max(44, textWidth(labelOf(table, place?.node), FONT, true) + PAD * 2 + arrow);
   if (!place) return { x: table.x, y: table.y, w, h: H };
   const { node, cable, tip, plug, mated } = place;
   if (plug) return { x: plug.x + (plug.w - w) / 2, y: plug.y + (plug.h - H) / 2 + 1, w, h: H };
@@ -49,7 +52,12 @@ function labelBox(table: Table, place: TagPlace | null): Rect {
   const middle = (node.x + nose.x) / 2 - w / 2;
   const x = !mated ? middle : cable.x > 0 ? Math.max(middle, nose.x + 3) : Math.min(middle, nose.x - 3 - w);
   if (cable.y > 0.5) return { x, y: nose.y - 6 - H, w, h: H };
-  return { x, y: Math.max(node.y + CLEAR * (1 - Math.abs(cable.y)), nose.y + 6), w, h: H };
+  return {
+    x,
+    y: Math.max(node.y + CLEAR * (1 - Math.abs(cable.y)), nose.y + 6) + (place.down ?? 0),
+    w,
+    h: H,
+  };
 }
 
 interface PlacedNote {
@@ -141,7 +149,9 @@ export function drawTag(
     {
       "data-ent": place ? "node" : "table",
       "data-id": place ? place.node.id : table.id,
-      ...(marks.exporting ? {} : { "data-tag": table.id, "data-tip": t("collapse.open") }),
+      ...(marks.exporting
+        ? {}
+        : { "data-tag": table.id, "data-tip": t(table.tag === undefined ? "collapse.open" : "tag.canBus") }),
       style: "cursor:pointer",
     },
     parent,
@@ -161,7 +171,7 @@ export function drawTag(
     g,
   );
   if (saysTrackingOff(table)) g.append(drawOffMark(box.x + 2, box.y + 9, 8));
-  const arrow = marks.exporting ? 0 : ARROW;
+  const arrow = marks.exporting || table.tag !== undefined ? 0 : ARROW;
   text(
     box.x + (box.w - arrow) / 2,
     box.y + H / 2 + 4.2,

@@ -1,15 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyCanPoints,
-  busOfSplice,
-  fromSource,
-  readCanBus,
-  turned,
-  turnPlan,
-  type CanPoint,
-} from "@/core/canpoints";
-import { canTrunks } from "@/core/cansplice";
+import { busOfSplice, canBuses, canTrunks, readCanBus, turnBus, type CanPoint } from "@/core/canbus";
+import { applyCanPoints, turnPlan } from "@/core/canpoints";
 import { addCableColumn, cableStates, setWireCable } from "@/core/cables";
+import { collapseTable, isCollapsed } from "@/core/collapse";
 import { nodeForTable } from "@/core/doc";
 import { normalizeDoc } from "@/core/normalize";
 import { deleteConnector } from "@/core/rewire";
@@ -17,7 +10,12 @@ import { wireRowsWithLength } from "@/core/routing";
 import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
+import { setWireLengths } from "@/core/wirelengths";
 import { t } from "@/i18n";
+import { overlapsAny } from "@/core/overlap";
+import { syncDerived } from "@/core/settle";
+import { tagPlace } from "@/render/connectorlayout";
+import { tagBox } from "@/render/tabletag";
 import { goes, table, type PinRow } from "./nethelpers";
 
 const loose = (h = "CAN_H", l = "CAN_L"): PinRow[] => [
@@ -137,14 +135,19 @@ describe("several splices along a trunk", () => {
   it("is measured from where its net starts, or from the other end", () => {
     const doc = harness();
     apply(doc, [point("300", "INV", "214"), point("700", "TB", "213")], "1107");
-    const from = (d: HarnessDoc) => readCanBus(d, fromSource(d, busOfSplice(d, spliceId)!))!;
     const spliceId = doc.nodes.find((n) => n.name === "S1")!.id;
+    const from = (d: HarnessDoc) => busOfSplice(d, spliceId)!;
+    // the end that was drawn first, until a net says otherwise
+    expect(from(doc).ends).toEqual(["ECU", "FW"]);
     doc.nets![0]!.from = "FW.1";
     expect(from(doc).ends).toEqual(["FW", "ECU"]);
     doc.nets![0]!.from = "ECU.1";
     expect(from(doc).ends).toEqual(["ECU", "FW"]);
-    const other = readCanBus(doc, turned(fromSource(doc, busOfSplice(doc, spliceId)!)))!;
-    expect(turnPlan(from(doc))).toEqual({ ...from(doc), points: other.points });
+    const other = turnBus(doc, from(doc))!;
+    expect(turnPlan(from(doc))!.points).toEqual(other.points);
+    // saved from that end, it is the end it is read from
+    expect(applyCanPoints(doc, t, other, other)).toMatchObject({ ok: true });
+    expect(from(doc)).toMatchObject({ ends: ["FW", "ECU"], total: "1107" });
     expect(turnPlan({ points: [point("300")], total: "" })).toBeNull();
     expect(
       turnPlan({ points: [point("", "A"), point("", "B")], total: "" })?.points.map(
@@ -263,7 +266,7 @@ describe("a stub that goes to the wrong place", () => {
     const done = send(doc, (points) => {
       points[0]!.nodes = [{ connector: "DBG", pins: { H: "1", L: "2" }, stub: "231" }];
     });
-    expect(done).toMatchObject({ ok: true, splices: [], moved: ["DBG"], made: [] });
+    expect(done).toMatchObject({ ok: true, splices: [], made: [] });
     expect(cuts(doc)).toEqual({
       "ECU.1 S1.H": 300,
       "ECU.2 S1.L": 300,
@@ -315,11 +318,11 @@ describe("a stub that goes to the wrong place", () => {
     const doc = harness();
     apply(doc, [point("300")], "1000");
     const done = send(doc, (points) => points[0]!.nodes.push(point("", "INV", "90").nodes[0]!));
-    expect(done).toMatchObject({ ok: true, moved: ["INV"] });
+    expect(done).toMatchObject({ ok: true, splices: [] });
     expect(cuts(doc)).toMatchObject({ "INV.1 S1.H": 90, "INV.2 S1.L": 90 });
   });
 
-  it("stays where it is when the new place cannot take it, or none is given", () => {
+  it("stays where it is when the new place cannot take it", () => {
     const doc = spliced();
     const before = JSON.stringify(doc);
     expect(send(doc, (points) => (points[0]!.nodes[0]!.connector = "TB"))).toMatchObject({
@@ -328,7 +331,6 @@ describe("a stub that goes to the wrong place", () => {
       row: 0,
     });
     expect(send(doc, (points) => (points[0]!.nodes[0]!.connector = ""))).toMatchObject({ reason: "name" });
-    expect(send(doc, (points) => (points[0]!.nodes = []))).toMatchObject({ reason: "name" });
     expect(JSON.stringify(doc)).toBe(before);
   });
 });
@@ -374,12 +376,7 @@ describe("what cannot be done", () => {
     const ok = point("100", "INV");
     expect(refused([ok, point("far", "TB")])).toEqual({ ok: false, reason: "length", row: 1 });
     expect(refused([ok, point("200", "TB", "short")])).toEqual({ ok: false, reason: "length", row: 1 });
-    expect(refused([ok, point("100", "TB")])).toEqual({ ok: false, reason: "order", row: 1 });
-    expect(refused([point("200", "INV"), point(""), point("100", "TB")])).toEqual({
-      ok: false,
-      reason: "order",
-      row: 2,
-    });
+    expect(refused([ok, point("100", "TB")])).toEqual({ ok: false, reason: "same", row: 1 });
     expect(refused([ok], "100")).toEqual({ ok: false, reason: "total", row: 1 });
     expect(refused([ok], "x")).toEqual({ ok: false, reason: "length", row: 1 });
     expect(refused([ok, point("200", "INV")])).toEqual({
@@ -389,13 +386,226 @@ describe("what cannot be done", () => {
       row: 1,
     });
   });
+});
 
-  it("does not put a splice that is there out of its order, or leave one out", () => {
+describe("a bus as its list says", () => {
+  /** The list of a real bus: four stubs, and distances from the first end. */
+  const list = [point("200", "INV", "215"), point("250", "TB", "400"), point("430", "DBG", "232")];
+  const spliced = (setup?: (doc: HarnessDoc) => void): HarnessDoc => {
     const doc = harness();
-    apply(doc, [point("300", "INV"), point("700", "TB")], "1107");
-    const { points } = readCanBus(doc, trunk(doc, "s1"))!;
-    const [first, last] = points as [CanPoint, CanPoint];
-    expect(apply(doc, [{ ...first, at: "800" }, last], "1107", "s1")).toMatchObject({ reason: "order" });
-    expect(apply(doc, [first], "1107", "s1")).toMatchObject({ reason: "gone" });
+    setup?.(doc);
+    expect(apply(doc, list, "1160")).toMatchObject({ ok: true, splices: ["S1", "S2", "S3"] });
+    return doc;
+  };
+  const cabled = (doc: HarnessDoc): void => {
+    addCableColumn(doc, "Cable");
+    setWireCable(doc, ["ECU.1", "FW.1"], "CAN", "twistedShielded");
+    setWireCable(doc, ["ECU.2", "FW.2"], "CAN");
+  };
+  const bus = (doc: HarnessDoc) => canBuses(doc)[0]!;
+  const save = (doc: HarnessDoc, points: CanPoint[], total = bus(doc).total) =>
+    applyCanPoints(doc, t, bus(doc), { points, total });
+  const order = (doc: HarnessDoc) =>
+    bus(doc).points.map((p) => [p.name, p.at, p.nodes.map((n) => `${n.connector} ${n.stub}`).join()]);
+  const errors = (doc: HarnessDoc) => validateDoc(doc, (k) => k).filter((i) => i.severity === "error");
+
+  it("is the same whatever order it is written in", () => {
+    const doc = harness();
+    apply(doc, [list[2]!, list[0]!, list[1]!], "1160");
+    expect(cuts(doc)).toEqual(cuts(spliced()));
+  });
+
+  it("saved as it is, changes nothing", () => {
+    const doc = spliced(cabled);
+    const before = JSON.stringify(doc);
+    expect(save(doc, bus(doc).points)).toMatchObject({ ok: true });
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
+  it("puts a splice somewhere else along the bus, with its name and its stub", () => {
+    const doc = spliced();
+    const { points } = bus(doc);
+    points[0]!.at = "900";
+    expect(save(doc, points)).toMatchObject({ ok: true, splices: [] });
+    expect(order(doc)).toEqual([
+      ["S2", "250", "TB 400"],
+      ["S3", "430", "DBG 232"],
+      ["S1", "900", "INV 215"],
+    ]);
+    expect(bus(doc).total).toBe("1160");
+    expect(errors(doc)).toEqual([]);
+    // and along the drawing the splices are in that order too
+    const x = (name: string) => doc.nodes.find((n) => n.name === name)!.x;
+    expect(x("S2")).toBeLessThan(x("S3"));
+    expect(x("S3")).toBeLessThan(x("S1"));
+  });
+
+  it("keeps the cables of the stubs and of the trunk when splices change places", () => {
+    const doc = spliced(cabled);
+    const cables = () => Object.fromEntries(cableStates(doc).map((c) => [c.cable.name, c.ends]));
+    const before = cables();
+    const inv = Object.keys(before).find((name) => before[name]!.includes("INV"))!;
+    const first = Object.keys(before).find((name) => before[name]!.includes("ECU"))!;
+    const { points } = bus(doc);
+    points[0]!.at = "900";
+    save(doc, points);
+    expect(Object.keys(cables()).sort()).toEqual(Object.keys(before).sort());
+    expect(cables()[inv]).toContain("INV");
+    expect(cables()[first]).toContain("ECU");
+  });
+
+  it("takes out a splice that is left out, and joins the trunk", () => {
+    const doc = spliced(cabled);
+    const { points } = bus(doc);
+    expect(save(doc, [points[0]!, points[2]!])).toMatchObject({ ok: true, splices: [] });
+    expect(order(doc)).toEqual([
+      ["S1", "200", "INV 215"],
+      ["S3", "430", "DBG 232"],
+    ]);
+    expect(goes(doc, "TB")).toEqual(["", ""]);
+    expect(doc.cables).toHaveLength(5);
+    expect(errors(doc)).toEqual([]);
+  });
+
+  it("without any splice is the wires it was cut from", () => {
+    const doc = spliced();
+    expect(save(doc, [])).toMatchObject({ ok: true });
+    expect(cuts(doc)).toEqual({ "ECU.1 FW.1": 1160, "ECU.2 FW.2": 1160 });
+    // no branch is left in pieces where a splice was
+    expect(doc.nodes.filter((n) => n.kind === "junction").map((n) => n.id)).toEqual(
+      expect.arrayContaining(["nJ1", "nJ2"]),
+    );
+  });
+
+  it("takes out a splice with several nodes as well", () => {
+    const doc = harness();
+    const both = { at: "300", nodes: [...list[0]!.nodes, ...list[1]!.nodes] };
+    apply(doc, [both], "1160");
+    expect(bus(doc).points[0]!.nodes).toHaveLength(2);
+    expect(save(doc, [])).toMatchObject({ ok: true });
+    expect(cuts(doc)).toEqual({ "ECU.1 FW.1": 1160, "ECU.2 FW.2": 1160 });
+  });
+
+  it("lets two splices change what they go to", () => {
+    const doc = spliced();
+    const { points } = bus(doc);
+    [points[0]!.nodes, points[1]!.nodes] = [points[1]!.nodes, points[0]!.nodes];
+    expect(save(doc, points)).toMatchObject({ ok: true });
+    expect(order(doc)).toEqual([
+      ["S1", "200", "TB 400"],
+      ["S2", "250", "INV 215"],
+      ["S3", "430", "DBG 232"],
+    ]);
+  });
+
+  it("does not empty a length it cannot place", () => {
+    const doc = spliced();
+    setWireLengths(
+      doc,
+      [
+        ["ECU.1", "S1.H"],
+        ["ECU.2", "S1.L"],
+      ],
+      "",
+    );
+    // nothing can be measured from the start any more, and the rest is still known
+    expect(order(doc).map((p) => p[1])).toEqual(["", "", ""]);
+    expect(save(doc, bus(doc).points)).toMatchObject({ ok: true });
+    expect(cuts(doc)).toMatchObject({ "S1.H S2.H": 50, "S2.H S3.H": 180, "FW.1 S3.H": 730 });
+  });
+
+  it("takes along the branch drawn for a stub", () => {
+    const doc = harness();
+    apply(doc, [point("200", "DBG", "232")], "1160");
+    const branch = doc.segments.find((s) => s.a === "nDBG" || s.b === "nDBG")!;
+    const segments = doc.segments.length;
+    const { points } = bus(doc);
+    points[0]!.at = "800";
+    save(doc, points);
+    expect(doc.nodes.find((n) => n.name === "S1")!.x).toBeCloseTo((900 * 800) / 1160, 0);
+    const moved = doc.segments.find((s) => s.id === branch.id)!;
+    expect([moved.a, moved.b]).toContain(anchorOf(doc, "S1"));
+    // where it was, the bundle is one branch again
+    expect(doc.segments).toHaveLength(segments);
+  });
+
+  it("leaves a branch where it is when it carries other wires", () => {
+    const doc = harness();
+    for (const [name, to] of [
+      ["INV", "ECU"],
+      ["ECU", "INV"],
+    ] as const)
+      doc.tables.find((x) => x.title === name)!.rows.push(["9", "", "", "", "", to, "9"]);
+    apply(doc, [point("300", "INV", "214")], "1107");
+    const { points } = bus(doc);
+    points[0]!.at = "1000";
+    save(doc, points);
+    expect(anchorOf(doc, "S1")).not.toBe("nJ1");
+    expect(doc.segments.find((s) => s.id === "si")).toMatchObject({ a: "nJ1", b: "nINV" });
+    expect(order(doc)).toEqual([["S1", "1000", "INV 214"]]);
+  });
+
+  it("is listed once, from any branch, with the wires of a stub counted for it", () => {
+    const doc = spliced();
+    expect(canBuses(doc)).toHaveLength(1);
+    for (const id of ["s1", "si"]) expect(canBuses(doc, id).map((b) => b.ends)).toEqual([["ECU", "FW"]]);
+    expect(canBuses(doc, "gone")).toEqual([]);
+  });
+
+  it("is one undo step", () => {
+    const store = new Store();
+    store.load(spliced());
+    const before = JSON.stringify(store.doc);
+    store.edit((doc) => {
+      const { points } = bus(doc);
+      points[2]!.at = "100";
+      save(doc, [points[0]!, points[2]!]);
+    }, "can-splice");
+    expect(order(store.doc).map((p) => p[0])).toEqual(["S3", "S1"]);
+    store.undo();
+    expect(JSON.stringify(store.doc)).toBe(before);
+  });
+});
+
+describe("the table of a CAN splice", () => {
+  const loaded = (): Store => {
+    const doc = harness();
+    apply(doc, [point("300", "INV", "214"), point("700")], "1107");
+    const store = new Store();
+    store.load(doc);
+    return store;
+  };
+  const tableOf = (store: Store, name: string) => store.doc.tables.find((x) => x.title === name)!;
+
+  it("says where the splice is and what it goes to", () => {
+    const store = loaded();
+    expect(tableOf(store, "S1").tag).toBe("300 mm → INV 214 mm");
+    expect(tableOf(store, "S2").tag).toBe("700 mm");
+    expect(tableOf(store, "INV").tag).toBeUndefined();
+    store.edit((doc) => {
+      const [bus] = canBuses(doc);
+      bus!.points[0]!.at = "";
+      applyCanPoints(doc, t, bus!, { points: bus!.points, total: "" });
+    });
+    expect(tableOf(store, "S1").tag).toBe("→ INV 214 mm");
+    expect(tableOf(store, "S2").tag).toBe("S2");
+  });
+
+  it("does not lie on the tag of the next splice, or of a connector", () => {
+    const doc = harness();
+    for (const table of doc.tables) collapseTable(doc, table);
+    apply(doc, [point("300", "INV", "214"), point("330", "DBG", "90"), point("360", "TB", "80")], "1107");
+    syncDerived(doc);
+    const boxes = doc.tables.filter(isCollapsed).map((table) => tagBox(table, tagPlace(doc, table)));
+    expect(boxes).toHaveLength(8);
+    boxes.forEach((box, i) => expect(overlapsAny(box, boxes.slice(0, i))).toBe(false));
+  });
+
+  it("is folded in a file that has it open", () => {
+    const store = loaded();
+    const saved = JSON.parse(JSON.stringify(store.doc)) as HarnessDoc;
+    for (const table of saved.tables) delete table.collapsed;
+    store.load(saved);
+    expect(store.doc.tables.filter((x) => isCollapsed(x)).map((x) => x.title)).toEqual(["S1", "S2"]);
   });
 });

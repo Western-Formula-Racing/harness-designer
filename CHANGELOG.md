@@ -8,11 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Several CAN splices at once.** Right-click a branch the bus runs through, or a CAN splice → **CAN splice points…** lists every
-  splice of the trunk from one end to the other, with how far along it is, the connector and pins it goes to, and the length of its stub.
-  Add as many as the bus has, and they are cut in together, each where its connector leaves the bundle. The same window changes the lengths later, and where a stub goes.
-  A CAN splice is drawn on the bundle and no longer at the end of a branch of its own, where it looked like one more connector.
-  No name is made up for the connector of a new node: pick one of the drawing, those with free CAN pins first.
+- **The CAN bus in one window.** **CAN** in the top bar lists the splices of a bus, one line each: how far it is from the start of the bus,
+  the connector it goes to and the length of the stub. They can be written in any order, moved, sent to another connector or taken
+  out, and the wires, the lengths and the cables follow. It takes the place of _Splice into the CAN bus here…_ and _Add CAN node…_.
+- **A CAN splice has no table to read any more.** On the sheet it is a mark on the bundle with a tag such as `200 mm → INV 215 mm`, and
+  its table is no longer shown there or in the table view. A click on the tag opens the CAN bus.
 - **Wire lengths by hand.** Lengths in the top bar lists the wires with one line for those between the same two places:
   type a length, press Enter, and it is written at both ends of all of them. Pin tables have a **Length** column where one wire can
   be written, at either end. What is written goes before the sum of the branches, in the wire list, the cables and the exports. Lengths kept

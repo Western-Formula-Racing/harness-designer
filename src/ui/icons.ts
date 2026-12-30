@@ -186,6 +186,11 @@ const PATHS: Record<string, IconPath[]> = {
       rule: "evenodd",
     },
   ], // diagram-3
+  // a trunk with two stubs, in the manner of the others
+  canbus: [
+    { d: "M0 4.5h16v1.2H0zM4.4 5.7h1.2v4.8H4.4zm6 0h1.2v4.8h-1.2z" },
+    { d: "M3 10.5h4V14H3zm6 0h4V14H9z" },
+  ],
   ruler: [
     {
       d: "M0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm1 0v6h14V5h-2v3h-1V5h-2v2H9V5H7v3H6V5H4v2H3V5z",

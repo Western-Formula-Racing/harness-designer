@@ -1,161 +1,54 @@
 /**
- * The splice points of a CAN trunk, all at once: how far along the trunk each
- * one is, the node it goes to, and how long the stub to that node is.
- *
- * Nothing new is kept for this. A trunk is the wires from one CAN splice to the
- * next, so the distances are the lengths of those wires added up, and a stub is
- * the length of the wires from a splice to its node.
+ * The splices of a CAN bus, all at once: how far along the trunk each one is,
+ * the node it goes to, and how long the stub to that node is. What is given is
+ * how the bus should be, and it is made so: splices are put in, taken out and
+ * moved along the trunk as the list says.
  */
 import { segmentPath } from "./branchpath";
+import { cableKey, deleteCable, findCable, renameCable } from "./cables";
 import {
-  addCanNode,
+  busOfSplice,
   CONDUCTORS,
-  cutLength,
-  spliceCan,
+  mmText,
+  pairOf,
+  readCanBus,
+  type CanBus,
   type CanConductor,
   type CanNode,
+  type CanPair,
+  type CanPoint,
+  type CanTrunk,
+} from "./canbus";
+import {
+  addCanNode,
+  anchorOf,
+  cutLength,
+  moveSplice,
+  spliceCan,
   type CanOutcome,
   type CanRefusal,
-  type CanTrunk,
   type SplicePlace,
 } from "./cansplice";
-import { cableKey, deleteCable, renameCable } from "./cables";
-import { cavityTables, cell, destLabel, isFreeRow, type CavityTable } from "./cavity";
-import { cloneDoc, findNode, findSegment, isCanSplice, nodeDegree } from "./doc";
+import { cavityTables, cell, DEST_RE, destLabel, type CavityTable } from "./cavity";
+import { cloneDoc, findNode, findSegment, isCanSplice, nodeDegree, segmentsOf } from "./doc";
 import { polylineLength } from "./geometry";
 import { parseLengthMm } from "./length";
-import { endpointConnector, findPath, pathNodes, routeWires } from "./routing";
-import { disconnectWire } from "./rewire";
+import { rowNet } from "./netgraph";
+import { findNet } from "./nets";
+import { endpointConnector, findPath, pathNodes } from "./routing";
+import { deleteConnector, disconnectWire } from "./rewire";
 import type { HarnessDoc, HNode } from "./types";
-import { wireKey } from "./wirekey";
 import { addLengthColumn, setWireLengths } from "./wirelengths";
 import type { Translate } from "@/i18n";
 
-type Pair = Record<CanConductor, string>;
-
-/** One splice on the trunk, there already or to be made. */
-export interface CanPoint {
-  /** id and name of the splice, when it is there */
-  splice?: string;
-  name?: string;
-  /** how far it is from the start of the trunk; empty when nobody has measured it */
-  at: string;
-  /** what is joined there: nothing yet, or one node as a rule */
-  nodes: CanNode[];
-}
-
-/** A trunk from one end to the other, through every splice on the way. */
-export interface CanBus {
-  /** what is at the two ends, and their pins as the tables write them */
-  ends: readonly [string, string];
-  pins: readonly [Pair, Pair];
-  points: CanPoint[];
-  /** from one end to the other, when it is known */
+export interface CanPlan {
+  points: readonly CanPoint[];
+  /** from one end to the other */
   total: string;
 }
 
-const text = (mm: number): string => String(Number(mm.toFixed(1)));
-const canNodeOf = (doc: HarnessDoc, name: string): HNode | undefined =>
-  doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === name);
-
-/** The wires of one conductor of a splice: the first two are the trunk and the rest go to its nodes. */
-const wiresOf = (ct: CavityTable, conductor: CanConductor): string[] =>
-  ct.table.rows
-    .filter((row) => cell(row, ct.cols.cavity) === conductor && !isFreeRow(row, ct.cols))
-    .map((row) => destLabel(row, ct.cols));
-
-/** Follows a trunk both ways from any of its legs to where it ends. */
-export function readCanBus(doc: HarnessDoc, trunk: Pick<CanTrunk, "wires">): CanBus | null {
-  const tables = new Map(cavityTables(doc).map((ct) => [ct.owner, ct]));
-  const seen = new Set<string>();
-
-  /** The splices from an end of the leg outwards, and what is after the last of them. */
-  const walk = (from: Pair, start: Pair): { through: HNode[]; end: Pair } => {
-    const through: HNode[] = [];
-    let [behind, end] = [from, start];
-    for (;;) {
-      const name = endpointConnector(end.H);
-      const splice = canNodeOf(doc, name);
-      const ct = tables.get(name);
-      if (!splice || !ct || seen.has(name) || endpointConnector(end.L) !== name) break;
-      const next = {} as Pair;
-      for (const c of CONDUCTORS) {
-        const legs = wiresOf(ct, c).slice(0, 2);
-        const came = legs.indexOf(behind[c]);
-        // reached by the wire to one of its nodes, it is where that stub starts and no trunk goes on
-        const on = came < 0 ? undefined : legs[1 - came];
-        if (on) next[c] = on;
-      }
-      if (!next.H || !next.L) break;
-      seen.add(name);
-      through.push(splice);
-      behind = { H: `${name}.H`, L: `${name}.L` };
-      end = next;
-    }
-    return { through, end };
-  };
-  const [a, b] = [0, 1].map((i) => ({ H: trunk.wires.H[i]!, L: trunk.wires.L[i]! })) as [Pair, Pair];
-  const back = walk(b, a);
-  const on = walk(a, b);
-  const splices = [...back.through.reverse(), ...on.through];
-
-  const measured = new Map(routeWires(doc).map((r) => [wireKey(r.wire.from, r.wire.to), r.lengthMm]));
-  // a splice drawn at a junction leaves no branch between it and the next, which is not a length
-  const length = (from: Pair, to: Pair): number | null => {
-    const [h, l] = CONDUCTORS.map((c) => measured.get(wireKey(from[c], to[c])));
-    return h && h === l ? h : null;
-  };
-  let [here, sum]: [Pair, number | null] = [back.end, 0];
-  const advance = (to: Pair): string => {
-    const leg = length(here, to);
-    sum = sum === null || leg === null ? null : sum + leg;
-    here = to;
-    return sum === null ? "" : text(sum);
-  };
-  const points = splices.map((splice): CanPoint => {
-    const name = splice.name.trim();
-    const own: Pair = { H: `${name}.H`, L: `${name}.L` };
-    const ct = tables.get(name)!;
-    const low = wiresOf(ct, "L").slice(2);
-    const nodes = wiresOf(ct, "H")
-      .slice(2)
-      .flatMap((high): CanNode[] => {
-        const connector = endpointConnector(high);
-        const at = low.findIndex((end) => endpointConnector(end) === connector);
-        if (at < 0) return [];
-        const [other] = low.splice(at, 1) as [string];
-        const stub = length(own, { H: high, L: other });
-        const pin = (end: string): string => end.slice(connector.length + 1);
-        return [{ connector, pins: { H: pin(high), L: pin(other) }, stub: stub === null ? "" : text(stub) }];
-      });
-    return { splice: splice.id, name, at: advance(own), nodes };
-  });
-  const total = advance(on.end);
-  return {
-    ends: [endpointConnector(back.end.H), endpointConnector(on.end.H)],
-    pins: [back.end, on.end],
-    points,
-    total,
-  };
-}
-
-/** The same trunk seen from its other end. */
-export const turned = ({ wires: { H, L } }: Pick<CanTrunk, "wires">): Pick<CanTrunk, "wires"> => ({
-  wires: { H: [H[1], H[0]], L: [L[1], L[0]] },
-});
-
 /**
- * A trunk the way round it is measured: from the connector its net starts at,
- * when the net says one, and otherwise as it comes.
- */
-export function fromSource(doc: HarnessDoc, trunk: Pick<CanTrunk, "wires">): Pick<CanTrunk, "wires"> {
-  const bus = readCanBus(doc, trunk);
-  const starts = new Set((doc.nets ?? []).map((net) => net.from));
-  return bus && starts.has(bus.pins[1].H) && !starts.has(bus.pins[0].H) ? turned(trunk) : trunk;
-}
-
-/**
- * What is written about a trunk, measured from its other end. Null when there
+ * What is written about a bus, measured from its other end. Null when there
  * are distances and the whole length is not known, as nothing can be told then.
  */
 export function turnPlan(plan: CanPlan): CanPlan | null {
@@ -163,18 +56,24 @@ export function turnPlan(plan: CanPlan): CanPlan | null {
   const points = plan.points.map((point): CanPoint | null => {
     if (!point.at.trim()) return point;
     const at = parseLengthMm(point.at);
-    return at === null || total === null || at >= total ? null : { ...point, at: text(total - at) };
+    return at === null || total === null || at >= total ? null : { ...point, at: mmText(total - at) };
   });
   const known = points.filter((point) => point !== null);
   return known.length === points.length ? { ...plan, points: known.reverse() } : null;
 }
 
-/** The trunk a CAN splice is on, from its first wire. */
-export function busOfSplice(doc: HarnessDoc, spliceId: string): Pick<CanTrunk, "wires"> | null {
-  const name = findNode(doc, spliceId)?.name.trim();
-  const ct = name ? cavityTables(doc).find((c) => c.owner === name) : undefined;
-  const [high, low] = ct ? CONDUCTORS.map((c) => wiresOf(ct, c)[0]) : [];
-  return high && low ? { wires: { H: [`${name}.H`, high], L: [`${name}.L`, low] } } : null;
+/**
+ * Points in the order they come along the trunk, whatever order they were
+ * written in. One nobody has measured stays after the one it was written after.
+ */
+export function inTrunkOrder<T>(points: readonly T[], at: (point: T) => number | null): T[] {
+  const runs: { at: number; points: T[] }[] = [{ at: -1, points: [] }];
+  for (const point of points) {
+    const mm = at(point);
+    if (mm === null) runs.at(-1)!.points.push(point);
+    else runs.push({ at: mm, points: [point] });
+  }
+  return runs.sort((a, b) => a.at - b.at).flatMap((run) => run.points);
 }
 
 export type CanPointsOutcome =
@@ -182,30 +81,22 @@ export type CanPointsOutcome =
       ok: true;
       /** names of the splices made, in order */
       splices: string[];
-      /** the connectors that stubs of splices already there were sent to */
-      moved: string[];
       /** the connectors made for nodes that were not on the drawing, with their tables */
       made: { node: string; table: string }[];
     }
   /** `row` is the point it is about, counting from zero in the order given */
-  | ((CanRefusal | { ok: false; reason: "length" | "order" | "total" }) & { row: number });
-
-export interface CanPlan {
-  points: readonly CanPoint[];
-  total: string;
-}
+  | ((CanRefusal | { ok: false; reason: "length" | "same" | "total" }) & { row: number });
 
 /**
- * Makes a trunk have the splice points given. Those that are there keep their
- * splice and take the lengths written, and a stub of theirs that is given
- * another connector or other pins is moved there; the others are cut in, in order. A point
- * nobody has measured goes where it is in the list. Mutates the document only
- * when all of it can be done, so it is tried first on a copy.
+ * Makes a bus have the splices given, and no others. A splice that is there keeps
+ * its name and its wires, and one whose place among the others changes is taken
+ * out and put back where it goes. Mutates the document only when all of it can be
+ * done, so it is tried first on a copy.
  */
 export function applyCanPoints(
   doc: HarnessDoc,
   t: Translate,
-  trunk: Pick<CanTrunk, "wires">,
+  trunk: CanTrunk,
   plan: CanPlan,
 ): CanPointsOutcome {
   const trial = make(cloneDoc(doc), t, trunk, plan);
@@ -216,38 +107,46 @@ export function applyCanPoints(
 const read = (value: string): number | null | undefined =>
   value.trim() ? (parseLengthMm(value) ?? undefined) : null;
 
-function make(
-  doc: HarnessDoc,
-  t: Translate,
-  trunk: Pick<CanTrunk, "wires">,
+interface Row {
+  /** where it was in the list */
+  row: number;
+  point: CanPoint;
+  at: number | null;
+  stubs: (number | null)[];
+}
+
+/** The plan as numbers, in the order of the trunk, or what is wrong with it. */
+function readPlan(
   plan: CanPlan,
-): CanPointsOutcome {
-  const bus = readCanBus(doc, trunk);
-  if (!bus) return { ok: false, reason: "gone", row: 0 };
-  const rows = plan.points.map((point, row) => ({
-    row,
-    point,
-    at: read(point.at),
-    stubs: point.nodes.map((node) => read(node.stub)),
-  }));
-  const unread = rows.find((r) => r.at === undefined || r.stubs.includes(undefined));
-  if (unread) return { ok: false, reason: "length", row: unread.row };
+): { rows: Row[]; total: number | null } | Extract<CanPointsOutcome, { ok: false }> {
+  const rows: Row[] = [];
+  for (const [row, point] of plan.points.entries()) {
+    const at = read(point.at);
+    const stubs = point.nodes.map((node) => read(node.stub));
+    if (at === undefined || stubs.includes(undefined)) return { ok: false, reason: "length", row };
+    rows.push({ row, point, at, stubs: stubs as Row["stubs"] });
+  }
   const total = read(plan.total);
   if (total === undefined) return { ok: false, reason: "length", row: rows.length };
-
-  // the order they were typed in only matters where a distance is missing
-  if (rows.every((r) => r.at !== null)) rows.sort((a, b) => a.at! - b.at!);
+  const sorted = inTrunkOrder(rows, (r) => r.at);
   let reached = 0;
-  for (const { at, row } of rows) {
-    if (at === null || at === undefined) continue;
-    if (at <= reached) return { ok: false, reason: "order", row };
+  for (const { at, row } of sorted) {
+    if (at === null) continue;
+    if (at === reached) return { ok: false, reason: "same", row };
     reached = at;
   }
   if (total !== null && total <= reached) return { ok: false, reason: "total", row: rows.length };
-  const there = rows.filter((r) => r.point.splice);
-  if (there.length !== bus.points.length) return { ok: false, reason: "gone", row: 0 };
-  const moved = there.find((r, i) => r.point.splice !== bus.points[i]!.splice);
-  if (moved) return { ok: false, reason: "order", row: moved.row };
+  return { rows: sorted, total };
+}
+
+function make(doc: HarnessDoc, t: Translate, trunk: CanTrunk, plan: CanPlan): CanPointsOutcome {
+  const bus = readCanBus(doc, trunk);
+  const asked = readPlan(plan);
+  if ("ok" in asked) return asked;
+  const { rows, total } = asked;
+  const there = new Map(bus?.points.map((point, i) => [point.splice!, { point, i }]));
+  if (!bus || rows.some((r) => r.point.splice && !there.has(r.point.splice)))
+    return { ok: false, reason: "gone", row: 0 };
 
   const written = [total, ...rows.flatMap((r) => [r.at, ...r.stubs])];
   if (written.some((mm) => mm !== null)) addLengthColumn(doc, t("table.head.length"));
@@ -255,29 +154,71 @@ function make(
   const outcome = {
     ok: true as const,
     splices: [] as string[],
-    moved: [] as string[],
     made: [] as { node: string; table: string }[],
   };
-  const legs: { ends: [Pair, Pair]; mm: number | null }[] = [];
-  let [behind, from]: [Pair, number | null] = [bus.pins[0], 0];
-  for (const [i, { row, point, at }] of rows.entries()) {
-    let name = point.name ?? "";
-    if (!point.splice) {
-      const later = rows.slice(i);
-      const next = later.findIndex((r) => r.point.splice);
-      const ahead = next < 0 ? undefined : later[next];
-      const end = ahead ? pairOf(ahead.point.name!) : bus.pins[1];
-      const to = ahead ? ahead.at! : total!;
-      const [first, ...others] = point.nodes;
-      const place = placeFor(doc, [behind.H, end.H], first?.connector, {
+  const wasAt = new Map(bus.points.map((point) => [point.name!, point.at]));
+  const cables = trunkCables(doc, bus);
+  const staying = longestRun(rows.flatMap((r) => (r.point.splice ? [there.get(r.point.splice)!.i] : [])));
+  const stays = (r: Row): boolean => !!r.point.splice && staying.has(there.get(r.point.splice)!.i);
+  const out = new Map<string, TakenOut>();
+  for (const [id, { point, i }] of there) {
+    if (staying.has(i)) continue;
+    const taken = takeOut(doc, point);
+    if (!taken) return { ok: false, reason: "gone", row: 0 };
+    out.set(id, taken);
+  }
+  // every stub that goes is off before any is put on, so that two splices can change nodes
+  const changes = new Map<string, NodeChange>();
+  for (const r of rows.filter(stays)) {
+    const change = dropNodes(doc, there.get(r.point.splice!)!.point, r.point.nodes);
+    if (!change) return { ok: false, reason: "gone", row: r.row };
+    changes.set(r.point.splice!, change);
+  }
+
+  // on the drawing, those that stay are where they were unless what is known of their place changed
+  const settled = (r: Row): boolean =>
+    stays(r) &&
+    (r.at === null ||
+      total === null ||
+      (mmText(r.at) === wasAt.get(r.point.name!) && mmText(total) === bus.total));
+  const legs: { ends: [CanPair, CanPair]; mm: number | null; same: boolean }[] = [];
+  let [behind, from, same]: [CanPair, number | null, boolean] = [bus.pins[0], 0, true];
+  for (const [i, r] of rows.entries()) {
+    const { row, point, at } = r;
+    const later = rows.slice(i);
+    const next = later.findIndex((other, n) => n > 0 && settled(other));
+    const ahead = later[next];
+    const place = (connector: string | undefined, own?: string): SplicePlace | null =>
+      placeFor(doc, [behind.H, ahead ? `${ahead.point.name!}.H` : bus.pins[1].H], connector, {
         from,
-        at: at!,
-        to,
+        at,
+        to: ahead ? ahead.at : total,
         left: next < 0 ? later.length : next,
+        own,
       });
-      if (!place) return { ok: false, reason: "gone", row };
+    let name = point.name ?? "";
+    if (stays(r)) {
+      const splice = findNode(doc, point.splice ?? "")!;
+      const done = addNodes(doc, t, splice, changes.get(splice.id)!);
+      if (!done.ok) return { ...done, row };
+      outcome.made.push(...done.made);
+      if (!settled(r)) {
+        const connectors = point.nodes.map((node) => node.connector);
+        const spot = place(connectors[0], splice.id);
+        const here = anchorOf(doc, splice).id;
+        const stay = !spot || ("node" in spot && spot.node === here);
+        if (!stay && !moveSplice(doc, splice, connectors, () => place(connectors[0])))
+          return { ok: false, reason: "gone", row };
+      }
+    } else {
+      const [first, ...others] = point.nodes;
+      const spot = place(first?.connector);
+      if (!spot) return { ok: false, reason: "gone", row };
+      const beyond = later.slice(1).find(stays);
+      const end = beyond ? pairOf(beyond.point.name!) : bus.pins[1];
       const wires = { H: [behind.H, end.H] as const, L: [behind.L, end.L] as const };
-      const cut = spliceCan(doc, t, place, { wires }, first);
+      const old = point.splice === undefined ? undefined : out.get(point.splice);
+      const cut = spliceCan(doc, t, spot, { wires }, first, old?.node);
       if (!cut.ok) return { ...cut, row };
       if (cut.made) outcome.made.push(cut.made);
       for (const node of others) {
@@ -286,100 +227,247 @@ function make(
         if (more.made) outcome.made.push(more.made);
       }
       name = cut.name;
-      outcome.splices.push(name);
-    } else {
-      const had = bus.points.find((p) => p.splice === point.splice)!.nodes;
-      if (point.nodes.length < had.length) return { ok: false, reason: "name", row };
-      for (const [n, node] of point.nodes.entries()) {
-        const was = had[n];
-        if (was && samePlace(was, node)) continue;
-        const done = was
-          ? moveStub(doc, t, findNode(doc, point.splice)!, was, node)
-          : addCanNode(doc, t, point.splice, node);
-        if (!done.ok) return { ...done, row };
-        if (done.made) outcome.made.push(done.made);
-        outcome.moved.push(node.connector);
-      }
+      if (old) old.restore(doc);
+      else outcome.splices.push(name);
     }
     const own = pairOf(name);
-    legs.push({ ends: [behind, own], mm: gap(from, at!) });
-    [behind, from] = [own, at!];
+    const kept = wasAt.has(name) && stays(r) && (at === null ? "" : mmText(at)) === wasAt.get(name);
+    legs.push({ ends: [behind, own], mm: gap(from, at), same: same && kept });
+    [behind, from, same] = [own, at, kept];
+    const had = stays(r) ? there.get(point.splice!)!.point.nodes : [];
     for (const [n, node] of point.nodes.entries()) {
       const { connector, pins } = node;
       const pin = { H: `${connector}.${pins.H}`, L: `${connector}.${pins.L}` };
-      legs.push({ ends: [own, pin], mm: rows[i]!.stubs[n]! });
+      const mm = r.stubs[n]!;
+      const was = had.find((other) => samePlace(other, node));
+      legs.push({ ends: [own, pin], mm, same: was?.stub === (mm === null ? "" : mmText(mm)) });
     }
   }
-  legs.push({ ends: [behind, bus.pins[1]], mm: gap(from, total) });
-  for (const { ends, mm } of legs) {
+  const whole = (total === null ? "" : mmText(total)) === bus.total;
+  legs.push({ ends: [behind, bus.pins[1]], mm: gap(from, total), same: same && whole });
+  for (const { ends, mm, same: untouched } of legs) {
+    // a piece nobody has told how long it is keeps what its tables say, which may be known without the rest
+    if (mm === null && untouched) continue;
     const wires = CONDUCTORS.map((c) => [ends[0][c], ends[1][c]] as const);
-    setWireLengths(doc, wires, mm === null ? "" : text(mm));
+    setWireLengths(doc, wires, mm === null ? "" : mmText(mm));
   }
+  if (out.size) nameTrunk(doc, bus, cables);
+  measureFrom(doc, bus, outcome.splices[0] ?? rows[0]?.point.name);
   return outcome;
 }
 
+/** The most of the splices that are in the same order as before, by where they were on the bus. */
+function longestRun(places: readonly number[]): Set<number> {
+  let best: number[] = [];
+  const runs: number[][] = [];
+  for (const place of places) {
+    const before = runs.filter((run) => run.at(-1)! < place).sort((a, b) => b.length - a.length)[0] ?? [];
+    const run = [...before, place];
+    runs.push(run);
+    if (run.length > best.length) best = run;
+  }
+  return new Set(best);
+}
+
+/* ---------------- taking out and putting back ---------------- */
+
+interface TakenOut {
+  node: Pick<HNode, "id" | "name">;
+  /** gives it back what it had besides its wires, once it is in the bus again */
+  restore(doc: HarnessDoc): void;
+}
+
+/** Takes a splice out of its bus, which goes on without it. Null when nobody can tell which wires were the trunk. */
+function takeOut(doc: HarnessDoc, point: CanPoint): TakenOut | null {
+  const node = findNode(doc, point.splice ?? "");
+  const [name, before] = [point.name!, trunkLegs(doc, point.name!)];
+  if (!node || !before) return null;
+  const stubs = point.nodes.map((n) => ({ connector: n.connector, cable: dropStub(doc, node, n) }));
+  const placed = doc.schematic?.[name];
+  const refs = node.refs;
+  deleteConnector(doc, name, node.id);
+  // the two ends it was between go to each other now
+  const [a, b] = before;
+  const joined = cavityTables(doc).some(
+    (ct) =>
+      [a, b].includes(ct.owner) &&
+      ct.table.rows.some((r) => [a, b].includes(endpointConnector(destLabel(r, ct.cols)))),
+  );
+  if (!joined || stubs.some((s) => s.cable === null)) return null;
+  return {
+    node: { id: node.id, name },
+    restore(now) {
+      const back = findNode(now, node.id);
+      if (back) back.refs = refs;
+      if (placed) (now.schematic ??= {})[name] = placed;
+      for (const { connector, cable } of stubs) {
+        const piece = cableTo(now, name, connector);
+        if (cable && piece && !findCable(now, cable)) renameCable(now, piece, cable);
+      }
+    },
+  };
+}
+
+/** The connectors or splices on the two sides of a splice. */
+function trunkLegs(doc: HarnessDoc, splice: string): [string, string] | null {
+  const ct = cavityTables(doc).find((c) => c.owner === splice);
+  const [a, b] = (ct?.table.rows ?? [])
+    .filter((r) => cell(r, ct!.cols.cavity) === "H")
+    .map((r) => endpointConnector(destLabel(r, ct!.cols)));
+  return a && b ? [a, b] : null;
+}
+
+/** The cable of the H wire from a splice to a connector or another splice. */
+function cableTo(doc: HarnessDoc, splice: string, connector: string): string {
+  const ct = cavityTables(doc).find((c) => c.owner === splice);
+  const row = ct?.table.rows.find(
+    (r) => cell(r, ct.cols.cavity) === "H" && endpointConnector(destLabel(r, ct.cols)) === connector,
+  );
+  return row ? cell(row, ct!.cols.cable) : "";
+}
+
+/** The cables of the pieces of a trunk, from one end to the other. */
+function trunkCables(doc: HarnessDoc, bus: CanBus): string[] {
+  const names = bus.points.map((p) => p.name!);
+  return names.length
+    ? [...names, bus.ends[1]].map((name, i) => cableTo(doc, i ? names[i - 1]! : name, i ? name : bus.ends[0]))
+    : [];
+}
+
+/** After splices changed places, the pieces of the trunk are called as they were from one end to the other. */
+function nameTrunk(doc: HarnessDoc, bus: CanBus, names: readonly string[]): void {
+  const now = readCanBus(doc, firstLeg(doc, bus));
+  const pieces = now ? trunkCables(doc, now) : [];
+  const different = (list: readonly string[]): boolean =>
+    list.every(Boolean) && new Set(list.map(cableKey)).size === list.length;
+  if (pieces.length !== names.length || !different(pieces) || !different(names)) return;
+  const taken = names.some((name) => findCable(doc, name) && !pieces.map(cableKey).includes(cableKey(name)));
+  if (taken) return;
+  pieces.forEach((piece, i) => void renameCable(doc, piece, `\u0000${i}`));
+  names.forEach((name, i) => void renameCable(doc, `\u0000${i}`, name));
+}
+
+/** The first piece of a bus as the tables have it now. */
+function firstLeg(doc: HarnessDoc, bus: CanBus): CanTrunk {
+  const [start] = bus.pins;
+  const next = (c: CanConductor): string => {
+    const [, connector, cavity] = DEST_RE.exec(start[c]) ?? [];
+    const ct = cavityTables(doc).find((x) => x.owner === connector);
+    const row = ct?.table.rows.find((r) => cell(r, ct.cols.cavity) === cavity);
+    return row ? destLabel(row, ct!.cols) : "";
+  };
+  return { wires: { H: [start.H, next("H")], L: [start.L, next("L")] } };
+}
+
 /**
- * Sends the stub of a splice to another node, or to other pins of the same one.
- * The pins it leaves have no wire any more, and its cable goes along. For a
- * document this has been tried on a copy of: refused, it leaves the stub off.
+ * A bus measured from the end its nets do not start at: from now on they do, so
+ * that it reads the same way when it is looked at again.
  */
-function moveStub(doc: HarnessDoc, t: Translate, splice: HNode, was: CanNode, now: CanNode): CanOutcome {
+function measureFrom(doc: HarnessDoc, bus: CanBus, splice: string | undefined): void {
+  const node = doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === splice);
+  const now = node && busOfSplice(doc, node.id);
+  if (!now || now.pins[0].H === bus.pins[0].H) return;
+  const tables = cavityTables(doc);
+  for (const c of CONDUCTORS) {
+    const [, connector, cavity] = DEST_RE.exec(bus.pins[0][c]) ?? [];
+    const ct = tables.find((x) => x.owner === connector);
+    const row = ct?.table.rows.find((r) => cell(r, ct.cols.cavity) === cavity);
+    const net = row && findNet(doc, rowNet(row, ct!.cols.net));
+    if (net) net.from = bus.pins[0][c];
+  }
+}
+
+/* ---------------- stubs ---------------- */
+
+interface NodeChange {
+  fresh: CanNode[];
+  /** the cables of the stubs taken off, which the new ones are in instead */
+  cables: string[];
+}
+
+/** Takes off a splice the nodes nobody asks for any more. Null when their wires are not there. */
+function dropNodes(doc: HarnessDoc, point: CanPoint, asked: readonly CanNode[]): NodeChange | null {
+  const splice = findNode(doc, point.splice ?? "");
+  const left = point.nodes.filter((node) => !asked.some((other) => samePlace(node, other)));
+  const fresh = asked.filter((node) => !point.nodes.some((other) => samePlace(node, other)));
+  const cables = left.map((node) => splice && dropStub(doc, splice, node));
+  return cables.every((cable) => typeof cable === "string") ? { fresh, cables } : null;
+}
+
+/** Joins the nodes that a splice did not have. */
+function addNodes(
+  doc: HarnessDoc,
+  t: Translate,
+  splice: HNode,
+  { fresh, cables }: NodeChange,
+): { ok: true; made: { node: string; table: string }[] } | CanRefusal {
+  const made: { node: string; table: string }[] = [];
+  for (const [i, node] of fresh.entries()) {
+    const done: CanOutcome = addCanNode(doc, t, splice.id, node);
+    if (!done.ok) return done;
+    if (done.made) made.push(done.made);
+    // a stub sent somewhere else is in the cable it was in
+    const [cable, piece] = [cables[i], cableTo(doc, splice.name.trim(), node.connector)];
+    if (cable && piece && !findCable(doc, cable)) renameCable(doc, piece, cable);
+  }
+  return { ok: true, made };
+}
+
+/**
+ * Takes a stub off a splice, and its cable off the list when it has no other
+ * wires. Returns the name of that cable, or null when the wires are not there.
+ */
+function dropStub(doc: HarnessDoc, splice: HNode, node: CanNode): string | null {
   const name = splice.name.trim();
   const own = (): CavityTable | undefined => cavityTables(doc).find((ct) => ct.owner === name);
-  const rowTo = (c: CanConductor, node: CanNode): string[] | undefined => {
+  const cable = cableTo(doc, name, node.connector);
+  for (const c of CONDUCTORS) {
     const ct = own();
     const pin = `${node.connector}.${node.pins[c]}`;
-    return ct?.table.rows.find((r) => cell(r, ct.cols.cavity) === c && destLabel(r, ct.cols) === pin);
-  };
-  const cableOf = (node: CanNode): string => cell(rowTo("H", node), own()?.cols.cable);
-  const cable = cableOf(was);
-  for (const c of CONDUCTORS) {
-    const row = rowTo(c, was);
-    if (!row || !disconnectWire(doc, [`${name}.${c}`, `${was.connector}.${was.pins[c]}`]))
-      return { ok: false, reason: "gone" };
+    const row = ct?.table.rows.find((r) => cell(r, ct.cols.cavity) === c && destLabel(r, ct.cols) === pin);
+    if (!ct || !row || !disconnectWire(doc, [`${name}.${c}`, pin])) return null;
     // a row of a splice is there for its wire, and goes with it
-    const { table } = own()!;
-    table.rows = table.rows.filter((r) => r !== row);
+    ct.table.rows = ct.table.rows.filter((r) => r !== row);
   }
-  const done = addCanNode(doc, t, splice.id, now);
-  const piece = done.ok ? cableOf(now) : "";
-  const used = cavityTables(doc).some(({ table, cols }) =>
-    table.rows.some((r) => cableKey(cell(r, cols.cable)) === cableKey(cable)),
+  const spliced = cavityTables(doc).some(({ table, cols }) =>
+    table.rows.some((r) => destLabel(r, cols) && cableKey(cell(r, cols.cable)) === cableKey(cable)),
   );
-  if (cable && piece && !used) {
-    deleteCable(doc, cable);
-    renameCable(doc, piece, cable);
-  }
-  return done;
+  if (cable && !spliced) deleteCable(doc, cable);
+  return spliced ? "" : cable;
 }
 
 const samePlace = (a: CanNode, b: CanNode): boolean =>
   a.connector === b.connector && CONDUCTORS.every((c) => a.pins[c] === b.pins[c]);
-const pairOf = (splice: string): Pair => ({ H: `${splice}.H`, L: `${splice}.L` });
 const gap = (from: number | null, to: number | null): number | null =>
   from === null || to === null ? null : to - from;
 
-/** Whether a CAN splice is shown at a junction. */
-const hasSplice = (doc: HarnessDoc, junction: string): boolean =>
-  doc.segments.some(
-    (s) =>
-      (s.a === junction && isCanSplice(findNode(doc, s.b))) ||
-      (s.b === junction && isCanSplice(findNode(doc, s.a))),
-  );
+/* ---------------- on the drawing ---------------- */
+
+/** Whether a CAN splice is shown at a junction, other than the one that is asking. */
+const hasSplice = (doc: HarnessDoc, junction: string, own?: string): boolean =>
+  segmentsOf(doc, junction).some((s) => {
+    const other = s.a === junction ? s.b : s.a;
+    return other !== own && isCanSplice(findNode(doc, other));
+  });
+
+/** How near a junction has to be for a splice to be at it, on the sheet. */
+const AT_JUNCTION = 20;
+/** The same for the junction where its node leaves the bundle, as a share of the leg: a drawing is not to scale. */
+const AT_NODE = 0.1;
 
 /**
  * Where on the drawing a splice goes, on the leg between two points of the trunk.
  *
- * At the junction where the branch of its node leaves the bundle, when the node
- * is drawn: that is where somebody would look for it. Otherwise, and where that
- * junction has a splice already, as far along the leg as it is on the trunk, or
- * sharing it out evenly with the others.
+ * As far along the leg as it is on the trunk, when that is known, and at the
+ * junction where the branch of its node leaves the bundle if that is about there.
+ * Otherwise at that junction, which is where somebody would look for it, or
+ * sharing the leg out evenly with the others.
  */
 function placeFor(
   doc: HarnessDoc,
   leg: readonly [string, string],
   connector: string | undefined,
-  span: { from: number | null; at: number | null; to: number | null; left: number },
+  span: { from: number | null; at: number | null; to: number | null; left: number; own?: string | undefined },
 ): SplicePlace | null {
   const named = (name: string): HNode | undefined => doc.nodes.find((n) => n.name.trim() === name);
   const [a, b] = [named(endpointConnector(leg[0])), named(endpointConnector(leg[1]))];
@@ -389,40 +477,47 @@ function placeFor(
 
   const device = connector ? named(connector) : undefined;
   const way = device && nodeDegree(doc, device.id) > 0 ? findPath(doc, a.id, device.id) : null;
-  if (device && way) {
-    const reached = new Set(pathNodes(doc, a.id, way));
-    const leaves = findNode(doc, nodes.filter((id) => reached.has(id)).at(-1) ?? "");
-    if (leaves?.kind === "junction" && !hasSplice(doc, leaves.id)) return { node: leaves.id };
-  }
+  const reached = new Set(device && way ? pathNodes(doc, a.id, way) : []);
+  const leaves = nodes.filter((id) => reached.has(id)).at(-1);
 
   // the branch that shows a splice beside the bundle is not part of the way
-  const onSplice = (id: string): boolean => {
-    const node = findNode(doc, id);
-    return !!node && isCanSplice(node);
-  };
+  const onSplice = (id: string): boolean => isCanSplice(findNode(doc, id));
+  let long = 0;
+  const along = new Map([[nodes[0]!, 0]]);
   const steps = path.flatMap((id, i) => {
     const [seg, start, end] = [findSegment(doc, id), nodes[i]!, nodes[i + 1]!];
     const drawn = seg && !onSplice(start) && !onSplice(end) ? segmentPath(doc, seg) : null;
-    return seg && drawn ? [{ seg, long: polylineLength(drawn), forward: seg.a === start }] : [];
+    const step = drawn ? polylineLength(drawn) : 0;
+    long += step;
+    along.set(end, long);
+    return seg && step ? [{ seg, long: step, forward: seg.a === start }] : [];
   });
-  const long = steps.reduce((sum, step) => sum + step.long, 0);
-  if (!long) {
-    const junction = nodes.map((id) => findNode(doc, id)).find((n) => n?.kind === "junction");
-    return junction ? { node: junction.id } : null;
-  }
-  const { from, at, to, left } = span;
+  const junctions = nodes.filter((id) => findNode(doc, id)?.kind === "junction");
+  if (!long) return junctions[0] === undefined ? null : { node: junctions[0] };
+
+  const { from, at, to, left, own } = span;
   const known = from !== null && at !== null && to !== null;
-  let rest = long * (known ? (at - from) / (to - from) : 1 / (left + 1));
+  const spot = long * (known ? (at - from) / (to - from) : 1 / (left + 1));
+  const off = (id: string): number => Math.abs(along.get(id)! - spot);
+  const near = junctions
+    .filter((id) => !hasSplice(doc, id, own))
+    .filter((id) =>
+      id === leaves ? !known || off(id) <= Math.max(AT_JUNCTION, long * AT_NODE) : off(id) <= AT_JUNCTION,
+    )
+    .sort((x, y) => Number(y === leaves) - Number(x === leaves) || off(x) - off(y))[0];
+  if (near !== undefined) return { node: near };
+
+  let rest = spot;
   for (const step of steps) {
     if (rest > step.long && step !== steps.at(-1)) {
       rest -= step.long;
       continue;
     }
-    const along = Math.min(1, rest / step.long);
-    const share = step.forward ? along : 1 - along;
+    const part = Math.min(1, rest / step.long);
+    const share = step.forward ? part : 1 - part;
     // a leg of one branch is as long as was written, and its halves with it
     const halves: [string, string] | null =
-      known && steps.length === 1 ? [`${text(at - from)} mm`, `${text(to - at)} mm`] : null;
+      known && steps.length === 1 ? [`${mmText(at - from)} mm`, `${mmText(to - at)} mm`] : null;
     const lengths = halves
       ? ((step.forward ? halves : halves.reverse()) as [string, string])
       : cutLength(step.seg.len, share);

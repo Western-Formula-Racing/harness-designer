@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeCell } from "@/core/celledit";
-import { addCanNode, canTrunks, spliceCan } from "@/core/cansplice";
+import { canTrunks } from "@/core/canbus";
+import { addCanNode, spliceCan } from "@/core/cansplice";
 import { movePin } from "@/core/movepin";
 import { normalizeDoc } from "@/core/normalize";
 import { deleteConnector, disconnectWire, moveWireEnd } from "@/core/rewire";
