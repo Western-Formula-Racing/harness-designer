@@ -502,6 +502,8 @@ export const en = {
   "toast.renamedRefs": "Updated {n} references in the tables",
   "toast.storageFull": "Autosave failed: browser storage is full. Save to a file.",
   "toast.storageOff": "Autosave is not available in this browser. Save to a file.",
+  "toast.autosaveUnreadable":
+    "The drawing left in this browser could not be read. A copy was kept in the browser storage as “{key}”.",
   "toast.otherTab": "This drawing is open in another tab as well: the last autosave wins.",
 
   "find.title": "Find and replace",

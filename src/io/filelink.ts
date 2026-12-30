@@ -3,7 +3,7 @@
  * the page again does not lose it: without that the next Save would ask for a
  * new file.
  *
- * It is written together with the drawing, by the same tab: with two tabs open
+ * It is written together with the drawing (see autosave.ts), by the same tab: with two tabs open
  * the last one to save leaves both its drawing and its file, never the drawing
  * of one with the file of the other.
  */

@@ -505,6 +505,8 @@ export const it = {
   "toast.renamedRefs": "Aggiornati {n} riferimenti nelle tabelle",
   "toast.storageFull": "Salvataggio automatico non riuscito: spazio del browser esaurito. Salva su file.",
   "toast.storageOff": "Salvataggio automatico non disponibile in questo browser. Salva su file.",
+  "toast.autosaveUnreadable":
+    "Lo schema lasciato in questo browser non è leggibile. Una copia è stata conservata nella memoria del browser come «{key}».",
   "toast.otherTab": "Questo schema è aperto anche in un'altra scheda: l'ultimo salvataggio automatico vince.",
 
   "find.title": "Trova e sostituisci",
