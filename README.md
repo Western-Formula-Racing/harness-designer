@@ -136,13 +136,14 @@ only on your computer, so keep a copy somewhere else.
 When a pin has a net and no wire, **To** and **PIN** show in grey where it probably goes: the free pin on the same net, or
 the splice that net already has. Press the **✓** to connect it, at both ends, or the **✓** with a number in the title of the
 table to take them all. When several places fit it says how many, and pressing it opens the list. A dash under **To** means
-that no wire is wanted, and nothing is suggested. A suggestion is not part of the drawing: it is not in the wire list, the
+that no wire is wanted, and nothing is suggested. A pin number already written under **PIN** is kept: only that pin is
+suggested, or nothing. A suggestion is not part of the drawing: it is not in the wire list, the
 check or an export until it is taken.
 
 To choose for yourself, double-click the **To** cell and pick the connector, then the pin.
 
-- If the wire is on a net, the connectors and splices already on that net come first, and among them the ones with a
-  free pin on it. A splice comes before the pins, and those joined to this connector by branches before the rest. Then come the other connectors it is joined to by branches, and then the rest of the drawing. Each says
+- If the wire is on a net, the connectors and splices already on that net come first, and among them the ones that
+  would be suggested: a pin with a dash comes after those that are waiting for a wire. A splice comes before the pins, and those joined to this connector by branches before the rest. Then come the other connectors it is joined to by branches, and then the rest of the drawing. Each says
   how many of its pins are free. A splice or a ring has no pins, so picking it is enough.
 - **Search** in the box at the top, or press `/` first. `Enter` takes the highlighted one. Or press a letter to go to the
   first connector that starts with it, and again for the next. Pins are found by number or by net. The lists of nets, of

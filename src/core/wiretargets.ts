@@ -70,8 +70,9 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
   const all = new Set([...names.map(([name]) => name), ...pins.keys()]);
   all.delete(own);
 
-  const parts = branchParts(doc);
-  const near = (name: string): boolean => sharePart(parts, nodes.get(own), nodes.get(name));
+  const partOf = branchParts(doc, nodes);
+  const ownPart = partOf(own);
+  const near = (name: string): boolean => ownPart !== undefined && partOf(name) === ownPart;
   const out: WireTargets = { net, sameNet: [], joined: [], others: [] };
   for (const name of [...all].sort(byName.compare)) {
     const count = pins.get(name);
@@ -94,7 +95,7 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
 }
 
 /** Somewhere a new wire can end: a pin waiting for one, or a splice or a ring. */
-export interface WirePlace {
+interface WirePlace {
   /** `C3.2`, or a splice by its name */
   to: string;
   connector: string;
@@ -103,10 +104,12 @@ export interface WirePlace {
   root: string;
   /** the pin written beside its empty To, which is the only one it can go to */
   wants: string;
+  /** the part of the drawing its connector is in, by branches */
+  part: number | undefined;
 }
 
 /** The end a new wire starts from. */
-export interface WireStart {
+interface WireStart {
   id: string;
   connector: string;
   net: string;
@@ -116,12 +119,12 @@ export interface WireStart {
 }
 
 /** A pin waiting for a wire, and the row the wire would be written in. */
-export interface OpenPin extends WireStart {
+interface OpenPin extends WireStart {
   tableId: string;
   row: number;
 }
 
-export interface OpenPlaces {
+interface OpenPlaces {
   open: readonly OpenPin[];
   hubsOn(net: string): string[];
   rootOf(point: string): string;
@@ -163,6 +166,7 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     else hubsByRoot.set(root, [name]);
   }
 
+  const partOf = branchParts(doc, namedNodes(doc));
   const hubs = new Map<string, Set<string>>();
   const places = new Map<string, WirePlace[]>();
   const open: OpenPin[] = [];
@@ -182,7 +186,8 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
         if (!net || known.has(hub)) continue;
         // a splice or a ring has no Net cell: it is on the one of the pins wired to it
         hubs.set(netKey(net), known.add(hub));
-        if (usable(hub)) listOf(net).push({ to: hub, connector: hub, hub: true, root, wants: "" });
+        if (usable(hub))
+          listOf(net).push({ to: hub, connector: hub, hub: true, root, wants: "", part: partOf(hub) });
       }
     }
     if (pointed.has(pin.id) || firstTable.get(pin.connector) !== table.id) continue;
@@ -195,20 +200,18 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     const start = { connector: pin.connector, root, wants: typedPin(row, cols) };
     open.push({ ...start, id: pin.id, net, tableId: table.id, row: table.rows.indexOf(row) });
     // a wire that starts here says which row it is for; one that comes here goes where there is room
-    if (receives) listOf(net).push({ ...start, to: pin.id, hub: false });
+    if (receives) listOf(net).push({ ...start, to: pin.id, hub: false, part: partOf(pin.connector) });
   }
 
-  const nodes = namedNodes(doc);
-  const parts = branchParts(doc);
   const fitting: OpenPlaces["fitting"] = (from) => {
     const out: { to: string; connector: string; rank: number }[] = [];
-    const node = nodes.get(from.connector);
-    for (const { to, connector, hub, root, wants } of places.get(netKey(from.net)) ?? []) {
+    const own = partOf(from.connector);
+    for (const { to, connector, hub, root, wants, part } of places.get(netKey(from.net)) ?? []) {
       if (connector === from.connector || root === from.root) continue;
       // a pin already written at either end is kept, and a splice has none to go to
       if (from.wants && to !== `${connector}.${from.wants}`) continue;
       if (wants && from.id !== `${from.connector}.${wants}`) continue;
-      out.push({ to, connector, rank: placeRank(hub, sharePart(parts, node, nodes.get(connector))) });
+      out.push({ to, connector, rank: placeRank(hub, own !== undefined && part === own) });
     }
     return out;
   };
@@ -240,8 +243,14 @@ function fittingRow(
   return places.fitting(start);
 }
 
-/** Which of the parts of the drawing joined by branches each node is in. Mated connectors are not passed through: no wire is. */
-function branchParts(doc: HarnessDoc): Map<string, number> {
+/**
+ * Which of the parts of the drawing that branches hold together a name is in, if
+ * it is on any branch. Mated connectors are not passed through: no wire is.
+ */
+function branchParts(
+  doc: HarnessDoc,
+  nodes: ReadonlyMap<string, HNode>,
+): (name: string) => number | undefined {
   const links = new Map<string, string[]>();
   const link = (from: string, to: string): void => {
     const known = links.get(from);
@@ -262,13 +271,8 @@ function branchParts(doc: HarnessDoc): Map<string, number> {
     for (const id of seen) parts.set(id, part);
     part++;
   }
-  return parts;
+  return (name) => parts.get(nodes.get(name)?.id ?? "");
 }
-
-const sharePart = (parts: ReadonlyMap<string, number>, a?: HNode, b?: HNode): boolean => {
-  const part = a && parts.get(a.id);
-  return part !== undefined && !!b && parts.get(b.id) === part;
-};
 
 export interface TargetPin {
   cavity: string;

@@ -6,8 +6,9 @@
  * It is only ever offered. Nothing of it is written in the document, so it is
  * not in the wire list, the check or an export until somebody takes it.
  */
-import { buildNetGraph } from "./netgraph";
-import { connectEnds, detailsConflict } from "./rewire";
+import { cavityTables, cell } from "./cavity";
+import { connectAll, detailsConflict } from "./rewire";
+import type { RowAt } from "./rewire";
 import type { HarnessDoc } from "./types";
 import { openPlaces } from "./wiretargets";
 
@@ -61,21 +62,21 @@ export function suggestionCount(rows: RowSuggestions | undefined): number {
  */
 export function takeSuggestions(doc: HarnessDoc, tableId: string): { made: number; differ: number } {
   const rows = suggestedWires(doc).get(tableId);
-  const pins = new Map([...buildNetGraph(doc).pins.values()].flatMap((p) => p.rows.map((r) => [r, p.id])));
-  const table = doc.tables.find((t) => t.id === tableId);
-  const wires = [...(rows ?? [])].flatMap(([row, { to }]) => {
-    const from = pins.get(table?.rows[row] ?? []);
-    return from && to ? [{ from, to }] : [];
-  });
-  const done = { made: 0, differ: 0 };
+  const ct = cavityTables(doc).find(({ table }) => table.id === tableId);
+  const wires: { from: string; to: string; at: RowAt }[] = [];
   const used = new Set<string>();
-  for (const { from, to } of wires) {
-    if (used.has(to)) continue;
-    if (detailsConflict(doc, { kind: "new", from }, to)) done.differ++;
-    else if (connectEnds(doc, from, to).ok) {
-      done.made++;
-      if (to.includes(".")) used.add(to);
+  let differ = 0;
+  for (const [row, { to }] of rows ?? []) {
+    if (!ct || !to || used.has(to)) continue;
+    const from = `${ct.owner}.${cell(ct.table.rows[row], ct.cols.cavity)}`;
+    const at = { tableId, row };
+    if (detailsConflict(doc, { kind: "new", from }, to, at)) {
+      differ++;
+      continue;
     }
+    wires.push({ from, to, at });
+    // a splice takes any number of wires, and a pin one
+    if (to.includes(".")) used.add(to);
   }
-  return done;
+  return { made: connectAll(doc, wires), differ };
 }
