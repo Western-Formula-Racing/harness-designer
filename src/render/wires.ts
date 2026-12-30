@@ -19,7 +19,15 @@
  */
 
 import { colorsOf } from "@/core/colors";
-import { declaredColor, findNode, findSegment, nodeDegree, segmentPath, segmentsOf } from "@/core/doc";
+import {
+  declaredColor,
+  findNode,
+  findSegment,
+  nodeDegree,
+  nodeForTable,
+  segmentPath,
+  segmentsOf,
+} from "@/core/doc";
 import { endpointConnector, namedNodes, routeWires } from "@/core/routing";
 import type { RoutedWire } from "@/core/routing";
 import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";
@@ -122,7 +130,11 @@ export interface WireSet {
 }
 
 /** The wires a selection is asking about, or an empty list when it asks about nothing. */
-function wiresFor(doc: HarnessDoc, sel: Selection | WireSet | null, routes: RoutedWire[]): RoutedWire[] {
+export function wiresFor(
+  doc: HarnessDoc,
+  sel: Selection | WireSet | null,
+  routes: RoutedWire[],
+): RoutedWire[] {
   if (!sel) return [];
   if ("wires" in sel) return routes.filter(({ wire }) => sel.wires.has(`${wire.from} ${wire.to}`));
 
@@ -131,8 +143,12 @@ function wiresFor(doc: HarnessDoc, sel: Selection | WireSet | null, routes: Rout
   }
 
   if (sel.type === "node" || sel.type === "table") {
-    const nodeId = sel.type === "node" ? sel.id : (doc.tables.find((t) => t.id === sel.id)?.node ?? "");
-    if (!nodeId || !findNode(doc, nodeId)) return [];
+    let nodeId = sel.id;
+    if (sel.type === "table") {
+      const table = doc.tables.find((t) => t.id === sel.id);
+      nodeId = (table && nodeForTable(doc, table)?.id) ?? "";
+    }
+    if (!findNode(doc, nodeId)) return [];
     const byName = namedNodes(doc);
     const own = new Set(segmentsOf(doc, nodeId).map((s) => s.id));
     return routes.filter((r) => {
