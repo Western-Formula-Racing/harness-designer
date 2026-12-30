@@ -56,7 +56,7 @@ function dragging(first: string, second: string) {
     get doc() {
       return store.doc;
     },
-    t: (key: string, params: object = {}) => [key, ...Object.values(params)].join(" "),
+    t: (key: string, params: Record<string, string> = {}) => [key, ...Object.values(params)].join(" "),
     toast: { show: vi.fn() },
   };
   attachPinDrag(app as unknown as AppContext, host as unknown as HTMLElement, {
