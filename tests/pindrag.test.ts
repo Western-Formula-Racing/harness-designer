@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { Store } from "@/core/store";
+import type { HarnessDoc } from "@/core/types";
 import { attachPinDrag } from "@/ui/pindrag";
 import { FakeElement } from "./fakedom";
-import { at, star } from "./nethelpers";
+import { at, goes, star } from "./nethelpers";
+import type { PinRow } from "./nethelpers";
 
 class Target extends FakeElement {
   offsetWidth = 100;
@@ -45,9 +47,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** A drawing with connector A, and the wire on its pin 1 held over its pin 2. */
-function dragging(first: string, second: string) {
+function dragging(first: string | PinRow, second: string, others: Record<string, PinRow[]> = {}) {
   const store = new Store();
-  store.load(star({ A: [{ cav: "1", net: first }, { cav: "2", net: second }, { cav: "3" }] }));
+  const picked = typeof first === "string" ? { cav: "1", net: first } : first;
+  store.load(star({ A: [picked, { cav: "2", net: second }, { cav: "3" }], ...others }));
   const type = (net: string): void => void store.edit((doc) => (doc.tables[0]!.rows[0]![1] = net));
   const [one, two] = [new Target("1"), new Target("2")];
   const host = new Target("host");
@@ -64,15 +67,16 @@ function dragging(first: string, second: string) {
   });
   const pointer = { pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientY: 0 };
   const move = (x: number): void => win.listeners.get("pointermove")!({ ...pointer, clientX: x });
-  const start = (): void => {
-    over = two;
+  const start = (to = "2"): void => {
+    over = to === "2" ? two : new Target(to);
     host.listeners.get("pointerdown")!({ ...pointer, target: one, clientX: 0 });
     move(20);
   };
   const drop = (): void => win.listeners.get("pointerup")!({ ...pointer, clientX: 20 });
   const label = (): FakeElement | undefined =>
     body.children.find((c) => c.classes().includes("pindrag__label"));
-  return { store, type, start, drop, label, toast: app.toast.show };
+  const status = (): FakeElement | undefined => body.children.find((c) => c.attrs["role"] === "status");
+  return { store, type, start, drop, label, status, toast: app.toast.show };
 }
 
 it("lets go when an undo takes away what was picked up", () => {
@@ -93,6 +97,64 @@ it("lets go when the pin that was picked up is emptied", () => {
   start();
   type("");
   expect(label()).toBeUndefined();
+});
+
+it("lets go when an undo puts another wire of the same net on the pin", () => {
+  const { store, start, drop, label } = dragging({ cav: "1", net: "GND", to: "C", pin: "1" }, "", {
+    C: [
+      { cav: "1", net: "GND", to: "A", pin: "1" },
+      { cav: "2", net: "GND" },
+    ],
+  });
+  store.edit((doc) => {
+    doc.tables[0]!.rows[0]![5] = "2";
+    doc.tables[1]!.rows = [
+      ["1", "GND", "", "", "", ""],
+      ["2", "GND", "", "", "A", "1"],
+    ];
+  });
+  expect(goes(store.doc, "A")[0]).toBe("C.2");
+  start();
+  store.undo();
+  expect(label()).toBeUndefined();
+  drop();
+  expect(goes(store.doc, "A")[0]).toBe("C.1");
+  expect(store.canRedo).toBe(true);
+});
+
+it.each([
+  ["a wire", (doc: HarnessDoc) => doc.tables[1]!.rows[0]!.splice(4, 2, "A", "1")],
+  [
+    "a shield",
+    (doc: HarnessDoc) =>
+      (doc.cables = [
+        { name: "W1", cores: 0, twisted: false, shielded: true, grounds: [{ end: "A", to: "A.1" }] },
+      ]),
+  ],
+])("lets go when %s comes to the pin from elsewhere", (_, change) => {
+  const { store, start, label } = dragging("P", "", { C: [{ cav: "1" }] });
+  // the row on the pin stays as it is, as in a table that is not linked
+  store.doc.tables.forEach((table) => (table.autoLink = false));
+  start();
+  store.edit((doc) => void change(doc));
+  expect(label()).toBeUndefined();
+});
+
+it("tells a screen reader how many pins move instead of naming each", () => {
+  const others = Array.from({ length: 40 }, (_, i) => ({ cav: String(i + 4), net: `N${i}` }));
+  const few = dragging("P", "Q");
+  few.start();
+  expect(few.label()!.attrs["aria-hidden"]).toBe("true");
+  expect(few.status()!.textContent).toBe("pindrag.move P 1 2. pindrag.others: Q 2 → 1");
+  few.drop();
+  expect(few.status()).toBeUndefined();
+  const many = dragging("P", "Q");
+  many.store.edit((doc) => {
+    doc.tables[0]!.rows[2]![1] = "R";
+    doc.tables[0]!.rows.push(...others.map(({ cav, net }) => [cav, net, "", "", "", ""]));
+  });
+  many.start("43");
+  expect(many.status()!.textContent).toBe("pindrag.move P 1 43. pindrag.others: pindrag.pins 42");
 });
 
 it("goes on after an edit somewhere else, and shows what the move is now", () => {

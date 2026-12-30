@@ -649,6 +649,18 @@ body {
   font-weight: 600;
   box-shadow: 0 3px 12px rgb(0 0 0 / 0.3);
 }
+.pindrag__label.is-wide {
+  max-width: calc(100vw - 16px);
+}
+/* read out, not shown */
+.pindrag__status {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .pindrag__label.is-refused {
   border-color: var(--red);
   color: var(--red);
@@ -663,16 +675,13 @@ body {
   padding: 0;
   list-style: none;
   font-weight: 500;
+  column-rule: 1px solid var(--border);
 }
 .pindrag__row {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-}
-.pindrag__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  break-inside: avoid;
 }
 .pindrag__pins {
   flex: none;

@@ -44,6 +44,16 @@ export function pinHasContent(table: Table, pin: string): boolean {
   );
 }
 
+/** Everything on a pin and everything that points to it, to tell later whether it is still the same. */
+export function pinContent(doc: HarnessDoc, table: Table, pin: string): string {
+  const { cavity } = tableColumns(table);
+  const tables = cavityTables(doc);
+  const label = `${tables.find((ct) => ct.table === table)?.owner}.${pin}`;
+  const { wires, shields } = arrivals(doc, tables);
+  const rows = table.rows.filter((row) => cell(row, cavity) === pin);
+  return JSON.stringify([rows, wires.get(label), shields.get(label)]);
+}
+
 /** What to call what is on a pin while it is moved: its net, or where it goes. */
 export function pinContentName(table: Table, pin: string): string {
   const cols = tableColumns(table);
@@ -109,7 +119,9 @@ export interface PinShift {
   name: string;
   from: string;
   to: string;
-  /** the cables whose shield is grounded there, when there is no name to go by */
+  /** where its wires go, when there are several and the name does not say */
+  wires: string[];
+  /** the cables whose shield is grounded there */
   shields: string[];
 }
 
@@ -167,14 +179,29 @@ export function planPinMove(doc: HarnessDoc, tableId: string, from: string, to: 
   };
   const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
   const names = shifted(order, from, to, isFree);
-  const shiftsOf = (tb: Table): PinShift[] =>
-    [...names]
+  const shiftsOf = (tb: Table): PinShift[] => {
+    const cols = tableColumns(tb);
+    const written = new Map<string, string[]>();
+    for (const row of tb.rows) {
+      const [pin, end] = [cell(row, cols.cavity), destLabel(row, cols)];
+      if (names.has(pin) && end) written.set(pin, [...(written.get(pin) ?? []), end]);
+    }
+    return [...names]
       .filter(([pin]) => holds(tb, pin))
       .map(([pin, next]) => {
         const label = labelOf(tb, pin);
-        const name = pinContentName(tb, pin) || (wires.get(label) ?? []).join(" + ");
-        return { name, from: pin, to: next, shields: name ? [] : (shields.get(label) ?? []) };
+        const ends = [...new Set([...(written.get(pin) ?? []), ...(wires.get(label) ?? [])])];
+        const joined = ends.join(" + ");
+        const name = pinContentName(tb, pin) || joined;
+        return {
+          name,
+          from: pin,
+          to: next,
+          wires: ends.length > 1 && name !== joined ? ends : [],
+          shields: shields.get(label) ?? [],
+        };
       });
+  };
   const plan: PinMovePlan = { table, names, shifts: shiftsOf(table), ...(needsRow ? { needsRow } : {}) };
   if (other && across !== table) {
     const has = new Set(across ? pinOrder(across) : []);

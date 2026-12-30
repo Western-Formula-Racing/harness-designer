@@ -5,7 +5,7 @@ import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { en } from "@/i18n/en";
 import { besidePointer } from "@/ui/pindrag";
-import { drawMovePreview } from "@/ui/pinmovepreview";
+import { drawMovePreview, fitMovePreview } from "@/ui/pinmovepreview";
 import { FakeElement, fakeDocument } from "./fakedom";
 import { at, star } from "./nethelpers";
 import type { PinRow } from "./nethelpers";
@@ -138,7 +138,7 @@ describe("planning a pin move on a mated pair", () => {
     const doc = mated(pins("X", ""), pins("", ""));
     ground(doc, "B.2");
     expect(planPinMove(doc, "tA", "1", "2")!.mate!.shifts).toEqual([
-      { name: "", from: "2", to: "1", shields: ["W1"] },
+      { name: "", from: "2", to: "1", wires: [], shields: ["W1"] },
     ]);
     expect(movePin(doc, "tA", "1", "2")).toEqual({ mate: "B" });
     expect(doc.cables![0]!.grounds![0]!.to).toBe("B.1");
@@ -204,6 +204,17 @@ describe("showing a planned move", () => {
     drawMovePreview(host as unknown as HTMLElement, previewPinMove(doc, "tA", from, to)!, t);
     return host;
   };
+  /** As many columns as fit, in a window with room for `room` rows of every list one under the other. */
+  const fitted = (doc: HarnessDoc, columns: number, room: number): FakeElement => {
+    const host = new FakeElement("div");
+    const lists = (): FakeElement[] => host.children.filter((c) => c.tag === "ul");
+    const height = (list: FakeElement): number =>
+      Math.ceil(list.children.length / Number(list.style["columnCount"] ?? 1));
+    const fits = (): boolean => lists().reduce((sum, list) => sum + height(list), 0) <= room;
+    fitMovePreview(host as unknown as HTMLElement, previewPinMove(doc, "tA", "1", "40")!, t, columns, fits);
+    return host;
+  };
+  const forty = Array.from({ length: 40 }, (_, i) => `N${i + 1}`);
 
   it("is one line on an empty pin", () => {
     expect(shown(star({ A: pins("P", "") }), "1", "2").children.map((c) => c.textContent)).toEqual([
@@ -228,13 +239,62 @@ describe("showing a planned move", () => {
     expect(shown(doc, "1", "2").textContent).toContain("Shield of W12 → 1");
   });
 
-  it("leaves out the middle of a long list and keeps its ends", () => {
-    const nets = Array.from({ length: 40 }, (_, i) => `N${i + 1}`);
-    const list = shown(star({ A: pins(...nets) }), "1", "40").children[2]!;
-    expect(list.children).toHaveLength(8);
-    expect(list.children[0]!.textContent).toBe("N4040 → 39");
-    expect(list.children[6]!.textContent).toBe("+ 32 more, each to the next pin");
-    expect(list.children[7]!.textContent).toBe("N22 → 1");
+  it("names every wire and the shield of a double crimp, and keeps one wire short", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "P", to: "C", pin: "3" },
+        { cav: "2", net: "GND", to: "C", pin: "1" },
+        { cav: "2", net: "GND", to: "C", pin: "2" },
+      ],
+      C: [
+        { cav: "1", net: "GND", to: "A", pin: "2" },
+        { cav: "2", net: "GND", to: "A", pin: "2" },
+        { cav: "3", net: "P", to: "A", pin: "1" },
+      ],
+    });
+    ground(doc, "A.2");
+    const text = shown(doc, "1", "2").children.map((c) => c.textContent);
+    expect(text).toEqual(["P: pin 1 → 2", "Making room", "GND (C.1, C.2) + Shield of W12 → 1"]);
+    expect(shown(doc, "2", "1").children[0]!.textContent).toBe("GND (C.1, C.2) + Shield of W1: pin 2 → 1");
+  });
+
+  it("counts a wire that only the other end has written, and does not name wires twice", () => {
+    const doc = star({
+      A: [{ cav: "1", net: "P" }, { cav: "2", net: "GND", to: "C", pin: "1" }, { cav: "3" }],
+      C: [
+        { cav: "1", net: "GND", to: "A", pin: "2" },
+        { cav: "2", net: "GND", to: "A", pin: "2" },
+        { cav: "3", to: "A", pin: "3" },
+        { cav: "4", to: "A", pin: "3" },
+      ],
+    });
+    expect(shown(doc, "1", "2").children[2]!.textContent).toBe("GND (C.1, C.2)2 → 1");
+    expect(shown(doc, "1", "3").children[2]!.children[0]!.textContent).toBe("C.3 + C.43 → 2");
+  });
+
+  it("shows every pin of a long move, in more columns where one is too tall", () => {
+    const one = fitted(star({ A: pins(...forty) }), 5, 40).children[2]!;
+    expect(one.children).toHaveLength(39);
+    const both = fitted(mated(pins(...forty), pins(...forty)), 5, 20);
+    const lists = both.children.filter((c) => c.tag === "ul");
+    expect(lists.map((list) => list.children.length)).toEqual([39, 40]);
+    expect(lists.map((list) => list.style["columnCount"])).toEqual(["4", "4"]);
+  });
+
+  it("leaves out the middle only for what does not fit, and says what is true of it", () => {
+    // pin 20 only has something on the mate, and a shield is among what is left out
+    const doc = mated(pins(...forty.map((net, i) => (i === 19 ? "" : net))), pins(...forty));
+    doc.tables[0]!.autoLink = false;
+    ground(doc, "A.15");
+    const host = fitted(doc, 1, 20);
+    const lists = host.children.filter((c) => c.tag === "ul");
+    expect(lists.map((list) => list.children.length)).toEqual([10, 10]);
+    expect(lists.map((list) => list.children[8]!.textContent)).toEqual([
+      "+ 29 more pins, with all that is on them",
+      "+ 31 more pins, with all that is on them",
+    ]);
+    expect(lists[0]!.children[0]!.textContent).toBe("N4040 → 39");
+    expect(lists[0]!.children[9]!.textContent).toBe("N22 → 1");
   });
 
   it("stays on screen at either edge", () => {
