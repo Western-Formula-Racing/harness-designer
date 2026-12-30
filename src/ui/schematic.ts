@@ -286,7 +286,8 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     if (!outcome.ok) {
       if (outcome.reason === "unchanged") return;
       const other = outcome.reason === "occupied" ? outcome.other : "";
-      opts.notify?.(t(`toast.rewire.${outcome.reason}`, { to, other }), "error");
+      const taken = outcome.reason === "occupied" ? outcome.at : undefined;
+      opts.notify?.(t(`toast.rewire.${outcome.reason}`, { to: taken ?? to, other }), "error");
       return;
     }
     const kept = op.kind === "move" ? op.ends[op.moving === 0 ? 1 : 0] : op.from;

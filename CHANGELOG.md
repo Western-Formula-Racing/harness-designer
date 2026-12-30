@@ -105,6 +105,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Moving a wire that only one end has written** no longer replaces another wire in the pin that stays: it is refused, and the
+  message names the pin that is taken.
 - **Clearing one of two rows that hold the same wire** no longer takes it out of the other row and the far end.
 - **A wire to a cavity the connector type does not have** no longer adds that cavity to the connector.
 - **Labels on a branch can be undone and are saved.** Typing in one is one undo step, and Esc puts the old text back.
