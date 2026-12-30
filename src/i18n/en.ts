@@ -177,7 +177,8 @@ export const en = {
   "menu.canPointsOf": "CAN splice points {a} – {b}…",
   "dialog.canPoints.title": "CAN splice points, {a} to {b}",
   "dialog.canPoints.note":
-    "One line for each splice: how far along the bus it is, measured from {name}, what it goes to, and how long the stub is. Lengths are in mm; leave empty what you have not measured, and the order of the list is kept. To take out a splice that is there, delete it on the drawing.",
+    "One line for each splice: how far along the bus it is, measured from {name}, what it goes to, and how long the stub is. Lengths are in mm; leave empty what you have not measured, and the order of the list is kept. To send a stub somewhere else, pick another connector. To take out a splice that is there, delete it on the drawing.",
+  "dialog.canPoints.new": "Not on the drawing, so a new connector will be made: {list}",
   "dialog.canPoints.confirm": "Apply",
   "dialog.canPoints.splice": "Splice",
   "dialog.canPoints.from": "From {name}",
@@ -195,6 +196,7 @@ export const en = {
   "toast.canPointsTurn": "Write the length of the whole bus first, to measure from its other end",
   "dialog.canPoints.total": "Whole bus, {a} to {b}",
   "toast.canPoints": "CAN splices put in the bus: {list}",
+  "toast.canPointsMoved": "Stubs now going to: {list}",
   "toast.canPointsSaved": "CAN splice lengths saved",
   "toast.can.length": "That is not a length. Write 300, 300 mm or 0.3 m",
   "toast.can.order": "Each splice has to be further along the bus than the one before",

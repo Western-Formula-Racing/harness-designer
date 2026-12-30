@@ -11,7 +11,7 @@ import {
 } from "@/core/cansplice";
 import { segmentPath } from "@/core/branchpath";
 import { cavityTables } from "@/core/cavity";
-import { findNode, findSegment, findTable, isCanSplice, nextName, nodeDegree } from "@/core/doc";
+import { findNode, findSegment, findTable, isCanSplice, nodeDegree } from "@/core/doc";
 import { projectPolyline } from "@/core/geometry";
 import { datalist } from "./controls";
 import { openDialog } from "./dialogs";
@@ -51,7 +51,7 @@ async function spliceFlow(app: AppContext, segmentId: string, world: Point, trun
   // the window names the halves by the ends of the trunk, which the branch may be drawn against
   const inOrder = <T>([a, b]: readonly [T, T]): [T, T] => (trunk.forward ? [a, b] : [b, a]);
   const [near, far] = inOrder(halves);
-  await ask(app, app.t("dialog.canSplice.title"), { ...fresh(app), near, far }, trunk, (doc, answers) =>
+  await ask(app, app.t("dialog.canSplice.title"), { ...NOTHING, near, far }, trunk, (doc, answers) =>
     spliceCan(
       doc,
       app.t,
@@ -65,20 +65,14 @@ async function spliceFlow(app: AppContext, segmentId: string, world: Point, trun
 /** Joins one more node to a CAN splice. */
 export async function addCanNodeFlow(app: AppContext, spliceId: string): Promise<void> {
   const name = findNode(app.doc, spliceId)?.name ?? "";
-  await ask(app, app.t("dialog.canNode.title", { name }), fresh(app), null, (doc, answers) => {
+  await ask(app, app.t("dialog.canNode.title", { name }), NOTHING, null, (doc, answers) => {
     const node = nodeOf(answers);
     return node ? addCanNode(doc, app.t, spliceId, node) : { ok: false, reason: "name" };
   });
 }
 
-const fresh = (app: AppContext): Answers => ({
-  connector: nextName(app.doc, "C"),
-  high: "1",
-  low: "2",
-  stub: "",
-  near: "",
-  far: "",
-});
+/** Nothing is suggested: a made up name would put a connector on the drawing that nobody asked for. */
+const NOTHING: Answers = { connector: "", high: "", low: "", stub: "", near: "", far: "" };
 
 const nodeOf = ({ connector, high, low, stub }: Answers): CanNode | undefined =>
   connector.trim()
@@ -95,14 +89,14 @@ export function settleMade(app: AppContext, doc: HarnessDoc, made: { node: strin
   settleNewTable(doc, app.renderer, snap, made.table);
 }
 
-/** The connectors a bus can be joined to: those drawn, with a pin table. */
-export const joinable = (app: AppContext): string[] => [
-  ...new Set(
-    cavityTables(app.doc)
-      .map((ct) => ct.owner)
-      .filter((name) => app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n))),
-  ),
-];
+/** The connectors a bus can be joined to: those drawn, with a pin table, and first the ones with CAN pins free. */
+export function joinable(app: AppContext): string[] {
+  const names = [...new Set(cavityTables(app.doc).map((ct) => ct.owner))].filter((name) =>
+    app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n)),
+  );
+  const waiting = new Set(names.filter((name) => Object.keys(canPins(app.doc, name)).length));
+  return [...waiting, ...names.filter((name) => !waiting.has(name))];
+}
 
 /** Asks until what was answered can be done or the window is closed, and does it as one undo step. */
 async function ask(

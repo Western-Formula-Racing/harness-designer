@@ -244,6 +244,122 @@ describe("several splices along a trunk", () => {
   });
 });
 
+describe("a stub that goes to the wrong place", () => {
+  const spliced = (setup?: (doc: HarnessDoc) => void): HarnessDoc => {
+    const doc = harness();
+    setup?.(doc);
+    apply(doc, [point("300", "INV", "214"), point("700", "TB", "213")], "1107");
+    return doc;
+  };
+  const send = (doc: HarnessDoc, change: (points: CanPoint[]) => void) => {
+    const bus = readCanBus(doc, trunk(doc, "s1"))!;
+    change(bus.points);
+    return apply(doc, bus.points, bus.total, "s1");
+  };
+
+  it("is sent to another connector, with its splice and the trunk left alone", () => {
+    const doc = spliced();
+    const nodes = doc.nodes.length;
+    const done = send(doc, (points) => {
+      points[0]!.nodes = [{ connector: "DBG", pins: { H: "1", L: "2" }, stub: "231" }];
+    });
+    expect(done).toMatchObject({ ok: true, splices: [], moved: ["DBG"], made: [] });
+    expect(cuts(doc)).toEqual({
+      "ECU.1 S1.H": 300,
+      "ECU.2 S1.L": 300,
+      "S1.H S2.H": 400,
+      "S1.L S2.L": 400,
+      "FW.1 S2.H": 407,
+      "FW.2 S2.L": 407,
+      "DBG.1 S1.H": 231,
+      "DBG.2 S1.L": 231,
+      "S2.H TB.1": 213,
+      "S2.L TB.2": 213,
+    });
+    expect(goes(doc, "INV")).toEqual(["", ""]);
+    expect(doc.tables.find((x) => x.title === "S1")!.rows).toHaveLength(6);
+    expect(doc.nodes).toHaveLength(nodes);
+  });
+
+  it("can have H and L turned round on the same connector", () => {
+    const doc = spliced();
+    send(doc, (points) => (points[0]!.nodes[0]!.pins = { H: "2", L: "1" }));
+    // the pins say which net they are on, and that is not overruled
+    expect(goes(doc, "INV")).toEqual(["S1.H", "S1.L"]);
+    const bare = spliced((d) => {
+      for (const row of d.tables.find((x) => x.title === "INV")!.rows) row[1] = "";
+    });
+    for (const row of bare.tables.find((x) => x.title === "INV")!.rows) row[1] = "";
+    expect(send(bare, (points) => (points[0]!.nodes[0]!.pins = { H: "2", L: "1" }))).toMatchObject({
+      ok: true,
+    });
+    expect(goes(bare, "INV")).toEqual(["S1.L", "S1.H"]);
+  });
+
+  it("takes its cable along and leaves none behind", () => {
+    const doc = spliced((d) => {
+      addCableColumn(d, "Cable");
+      setWireCable(d, ["ECU.1", "FW.1"], "CAN", "twistedShielded");
+      setWireCable(d, ["ECU.2", "FW.2"], "CAN");
+    });
+    const names = () => doc.cables!.map((c) => c.name).sort();
+    const had = names();
+    const stub = cableStates(doc).find((c) => c.ends?.includes("INV"))!.cable.name;
+    send(doc, (points) => (points[0]!.nodes[0]!.connector = "DBG"));
+    expect(names()).toEqual(had);
+    expect(cableStates(doc).find((c) => c.cable.name === stub)).toMatchObject({ lengthMm: 214 });
+    expect(cableStates(doc).find((c) => c.cable.name === stub)!.ends).toContain("DBG");
+  });
+
+  it("is given to a splice that had none", () => {
+    const doc = harness();
+    apply(doc, [point("300")], "1000");
+    const done = send(doc, (points) => points[0]!.nodes.push(point("", "INV", "90").nodes[0]!));
+    expect(done).toMatchObject({ ok: true, moved: ["INV"] });
+    expect(cuts(doc)).toMatchObject({ "INV.1 S1.H": 90, "INV.2 S1.L": 90 });
+  });
+
+  it("stays where it is when the new place cannot take it, or none is given", () => {
+    const doc = spliced();
+    const before = JSON.stringify(doc);
+    expect(send(doc, (points) => (points[0]!.nodes[0]!.connector = "TB"))).toMatchObject({
+      reason: "occupied",
+      pin: "TB.1",
+      row: 0,
+    });
+    expect(send(doc, (points) => (points[0]!.nodes[0]!.connector = ""))).toMatchObject({ reason: "name" });
+    expect(send(doc, (points) => (points[0]!.nodes = []))).toMatchObject({ reason: "name" });
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+});
+
+describe("where a splice is drawn", () => {
+  const at = (doc: HarnessDoc, name: string) => {
+    const { x, y } = doc.nodes.find((n) => n.name === name)!;
+    return [x, y];
+  };
+
+  it("is on the bundle, where the branch of its node leaves it", () => {
+    const doc = harness();
+    apply(doc, [point("300", "INV"), point("700", "TB")], "1107");
+    expect([at(doc, "S1"), at(doc, "S2")]).toEqual([
+      [300, 0],
+      [600, 0],
+    ]);
+  });
+
+  it("is further along when that junction has a splice already", () => {
+    const doc = harness();
+    doc.segments.find((s) => s.id === "st")!.a = "nJ1";
+    apply(doc, [point("", "INV"), point("", "TB")]);
+    expect(at(doc, "S1")).toEqual([300, 0]);
+    const [x, y] = at(doc, "S2");
+    expect(x).toBeGreaterThan(334);
+    expect(x).toBeLessThan(900);
+    expect(y).toBe(0);
+  });
+});
+
 describe("what cannot be done", () => {
   const refused = (points: CanPoint[], total = "1000") => {
     const doc = harness();

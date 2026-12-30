@@ -14,15 +14,18 @@ import {
   spliceCan,
   type CanConductor,
   type CanNode,
+  type CanOutcome,
   type CanRefusal,
   type CanTrunk,
   type SplicePlace,
 } from "./cansplice";
+import { cableKey, deleteCable, renameCable } from "./cables";
 import { cavityTables, cell, destLabel, isFreeRow, type CavityTable } from "./cavity";
 import { cloneDoc, findNode, findSegment, isCanSplice, nodeDegree } from "./doc";
 import { polylineLength } from "./geometry";
 import { parseLengthMm } from "./length";
 import { endpointConnector, findPath, pathNodes, routeWires } from "./routing";
+import { disconnectWire } from "./rewire";
 import type { HarnessDoc, HNode } from "./types";
 import { wireKey } from "./wirekey";
 import { addLengthColumn, setWireLengths } from "./wirelengths";
@@ -179,6 +182,8 @@ export type CanPointsOutcome =
       ok: true;
       /** names of the splices made, in order */
       splices: string[];
+      /** the connectors that stubs of splices already there were sent to */
+      moved: string[];
       /** the connectors made for nodes that were not on the drawing, with their tables */
       made: { node: string; table: string }[];
     }
@@ -192,7 +197,8 @@ export interface CanPlan {
 
 /**
  * Makes a trunk have the splice points given. Those that are there keep their
- * splice and take the lengths written; the others are cut in, in order. A point
+ * splice and take the lengths written, and a stub of theirs that is given
+ * another connector or other pins is moved there; the others are cut in, in order. A point
  * nobody has measured goes where it is in the list. Mutates the document only
  * when all of it can be done, so it is tried first on a copy.
  */
@@ -249,6 +255,7 @@ function make(
   const outcome = {
     ok: true as const,
     splices: [] as string[],
+    moved: [] as string[],
     made: [] as { node: string; table: string }[],
   };
   const legs: { ends: [Pair, Pair]; mm: number | null }[] = [];
@@ -280,6 +287,19 @@ function make(
       }
       name = cut.name;
       outcome.splices.push(name);
+    } else {
+      const had = bus.points.find((p) => p.splice === point.splice)!.nodes;
+      if (point.nodes.length < had.length) return { ok: false, reason: "name", row };
+      for (const [n, node] of point.nodes.entries()) {
+        const was = had[n];
+        if (was && samePlace(was, node)) continue;
+        const done = was
+          ? moveStub(doc, t, findNode(doc, point.splice)!, was, node)
+          : addCanNode(doc, t, point.splice, node);
+        if (!done.ok) return { ...done, row };
+        if (done.made) outcome.made.push(done.made);
+        outcome.moved.push(node.connector);
+      }
     }
     const own = pairOf(name);
     legs.push({ ends: [behind, own], mm: gap(from, at!) });
@@ -298,16 +318,62 @@ function make(
   return outcome;
 }
 
+/**
+ * Sends the stub of a splice to another node, or to other pins of the same one.
+ * The pins it leaves have no wire any more, and its cable goes along. For a
+ * document this has been tried on a copy of: refused, it leaves the stub off.
+ */
+function moveStub(doc: HarnessDoc, t: Translate, splice: HNode, was: CanNode, now: CanNode): CanOutcome {
+  const name = splice.name.trim();
+  const own = (): CavityTable | undefined => cavityTables(doc).find((ct) => ct.owner === name);
+  const rowTo = (c: CanConductor, node: CanNode): string[] | undefined => {
+    const ct = own();
+    const pin = `${node.connector}.${node.pins[c]}`;
+    return ct?.table.rows.find((r) => cell(r, ct.cols.cavity) === c && destLabel(r, ct.cols) === pin);
+  };
+  const cableOf = (node: CanNode): string => cell(rowTo("H", node), own()?.cols.cable);
+  const cable = cableOf(was);
+  for (const c of CONDUCTORS) {
+    const row = rowTo(c, was);
+    if (!row || !disconnectWire(doc, [`${name}.${c}`, `${was.connector}.${was.pins[c]}`]))
+      return { ok: false, reason: "gone" };
+    // a row of a splice is there for its wire, and goes with it
+    const { table } = own()!;
+    table.rows = table.rows.filter((r) => r !== row);
+  }
+  const done = addCanNode(doc, t, splice.id, now);
+  const piece = done.ok ? cableOf(now) : "";
+  const used = cavityTables(doc).some(({ table, cols }) =>
+    table.rows.some((r) => cableKey(cell(r, cols.cable)) === cableKey(cable)),
+  );
+  if (cable && piece && !used) {
+    deleteCable(doc, cable);
+    renameCable(doc, piece, cable);
+  }
+  return done;
+}
+
+const samePlace = (a: CanNode, b: CanNode): boolean =>
+  a.connector === b.connector && CONDUCTORS.every((c) => a.pins[c] === b.pins[c]);
 const pairOf = (splice: string): Pair => ({ H: `${splice}.H`, L: `${splice}.L` });
 const gap = (from: number | null, to: number | null): number | null =>
   from === null || to === null ? null : to - from;
+
+/** Whether a CAN splice is shown at a junction. */
+const hasSplice = (doc: HarnessDoc, junction: string): boolean =>
+  doc.segments.some(
+    (s) =>
+      (s.a === junction && isCanSplice(findNode(doc, s.b))) ||
+      (s.b === junction && isCanSplice(findNode(doc, s.a))),
+  );
 
 /**
  * Where on the drawing a splice goes, on the leg between two points of the trunk.
  *
  * At the junction where the branch of its node leaves the bundle, when the node
- * is drawn: that is where somebody would look for it. Otherwise as far along
- * the leg as it is on the trunk, or sharing it out evenly with the others.
+ * is drawn: that is where somebody would look for it. Otherwise, and where that
+ * junction has a splice already, as far along the leg as it is on the trunk, or
+ * sharing it out evenly with the others.
  */
 function placeFor(
   doc: HarnessDoc,
@@ -326,7 +392,7 @@ function placeFor(
   if (device && way) {
     const reached = new Set(pathNodes(doc, a.id, way));
     const leaves = findNode(doc, nodes.filter((id) => reached.has(id)).at(-1) ?? "");
-    if (leaves?.kind === "junction") return { node: leaves.id };
+    if (leaves?.kind === "junction" && !hasSplice(doc, leaves.id)) return { node: leaves.id };
   }
 
   // the branch that shows a splice beside the bundle is not part of the way

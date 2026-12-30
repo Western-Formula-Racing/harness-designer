@@ -11,7 +11,7 @@ import {
   type CanPoint,
   type CanPointsOutcome,
 } from "@/core/canpoints";
-import { canPins, canTrunks, type CanConductor, type CanTrunk } from "@/core/cansplice";
+import { canPins, canTrunks, type CanConductor, type CanNode, type CanTrunk } from "@/core/cansplice";
 import { parseLengthMm } from "@/core/length";
 import { usesLengths } from "@/core/wirelengths";
 import { joinable, settleMade } from "./cansplice";
@@ -48,13 +48,22 @@ interface Draft {
   turn?: boolean;
 }
 
-const emptyPoint = (): CanPoint => ({ at: "", nodes: [{ connector: "", pins: { H: "", L: "" }, stub: "" }] });
+const emptyNode = (): CanNode => ({ connector: "", pins: { H: "", L: "" }, stub: "" });
+const emptyPoint = (): CanPoint => ({ at: "", nodes: [emptyNode()] });
+
+/** The points as they are edited: a splice with nothing on it has a line to say what goes there. */
+const toEdit = (points: readonly CanPoint[]): CanPoint[] =>
+  points.map((point) => (point.nodes.length ? point : { ...point, nodes: [emptyNode()] }));
+
+const nodesThere = (point: CanPoint, there: readonly CanPoint[]): number =>
+  there.find((p) => p.splice && p.splice === point.splice)?.nodes.length ?? 0;
 
 /** A point as it is handed over: one with no connector is a splice with nothing on it yet. */
-const filled = (point: CanPoint): CanPoint => ({
+const filled = (point: CanPoint, there: readonly CanPoint[]): CanPoint => ({
   ...point,
   nodes: point.nodes
-    .filter((node) => node.connector.trim())
+    // a stub that is there is not taken off by emptying its line, which is refused with a reason
+    .filter((node, n) => node.connector.trim() || n < nodesThere(point, there))
     .map(({ connector, pins, stub }) => ({
       connector: connector.trim(),
       pins: { H: pins.H.trim(), L: pins.L.trim() },
@@ -67,7 +76,7 @@ async function canPointsFlow(app: AppContext, any: Wires): Promise<void> {
   let trunk = fromSource(app.doc, any);
   let bus = readCanBus(app.doc, trunk);
   if (!bus) return;
-  let draft: Draft | null = { points: bus.points, total: bus.total };
+  let draft: Draft | null = { points: toEdit(bus.points), total: bus.total };
   if (!draft.points.length) draft.points.push(emptyPoint());
   let wrong: number | undefined;
   for (;;) {
@@ -87,7 +96,8 @@ async function canPointsFlow(app: AppContext, any: Wires): Promise<void> {
     draft.points = draft.points.filter(
       (p) => p.splice || p.at.trim() || p.nodes.some((n) => n.connector.trim()),
     );
-    const plan = { points: draft.points.map(filled), total: draft.total };
+    const there = readCanBus(app.doc, trunk)?.points ?? [];
+    const plan = { points: draft.points.map((point) => filled(point, there)), total: draft.total };
     let result: CanPointsOutcome | undefined;
     app.store.edit((doc) => {
       const had = usesLengths(doc);
@@ -101,11 +111,11 @@ async function canPointsFlow(app: AppContext, any: Wires): Promise<void> {
     if (!done) return;
     if (done.ok) {
       app.refreshProps();
-      app.toast.show(
-        done.splices.length
-          ? app.t("toast.canPoints", { list: done.splices.join(", ") })
-          : app.t("toast.canPointsSaved"),
-      );
+      const said = [
+        done.splices.length && app.t("toast.canPoints", { list: done.splices.join(", ") }),
+        done.moved.length && app.t("toast.canPointsMoved", { list: done.moved.join(", ") }),
+      ].filter(Boolean);
+      app.toast.show(said.join(". ") || app.t("toast.canPointsSaved"));
       return;
     }
     const name = plan.points[done.row]?.nodes[0]?.connector ?? "";
@@ -161,21 +171,22 @@ function form(
       table.className = "canpoints nets";
       const picture = document.createElement("p");
       picture.className = "small canpoints__line";
+      const making = document.createElement("p");
+      making.className = "small canpoints__new";
+      const drawn = new Set(app.doc.nodes.map((n) => n.name.trim()));
       const draw = (): void => {
         picture.textContent = trunkLine(bus, draft);
+        const names = draft.points.flatMap((p) => p.nodes.map((n) => n.connector.trim()));
+        const made = [...new Set(names)].filter((name) => name && !drawn.has(name));
+        making.hidden = !made.length;
+        making.textContent = made.length ? t("dialog.canPoints.new", { list: made.join(", ") }) : "";
       };
 
-      const input = (
-        label: string,
-        value: string,
-        change: (value: string) => void,
-        locked = false,
-      ): HTMLInputElement => {
+      const input = (label: string, value: string, change: (value: string) => void): HTMLInputElement => {
         const el = document.createElement("input");
         el.type = "text";
         el.autocomplete = "off";
         el.value = value;
-        el.disabled = locked;
         el.setAttribute("aria-label", label);
         el.addEventListener("input", () => {
           change(el.value);
@@ -199,15 +210,15 @@ function form(
           t("dialog.canPoints.to", { n: number }),
           node?.connector ?? "",
           (v) => node && (node.connector = v),
-          there,
         );
         connector.setAttribute("list", "can-connectors");
+        const was = node && { connector: node.connector, pins: { ...node.pins } };
         connector.addEventListener("change", () => {
-          const pins = canPins(app.doc, connector.value.trim());
-          for (const c of ["H", "L"] as const) {
-            if (!node || !pins[c]) continue;
-            fields[c].value = node.pins[c] = pins[c];
-          }
+          if (!node) return;
+          const name = connector.value.trim();
+          // pins of the connector that was here say nothing about another one
+          const pins = was && name === was.connector ? was.pins : canPins(app.doc, name);
+          for (const c of ["H", "L"] as const) fields[c].value = node.pins[c] = pins[c] ?? "";
         });
         place(connector);
         for (const c of ["H", "L"] as const) {
@@ -215,17 +226,11 @@ function form(
             t("dialog.canPoints.pin", { c, n: number }),
             node?.pins[c] ?? "",
             (v) => node && (node.pins[c] = v),
-            there,
           );
           place(fields[c]);
         }
         place(
-          input(
-            t("dialog.canPoints.stub", { n: number }),
-            node?.stub ?? "",
-            (v) => node && (node.stub = v),
-            there && !node,
-          ),
+          input(t("dialog.canPoints.stub", { n: number }), node?.stub ?? "", (v) => node && (node.stub = v)),
         );
         const last = row.insertCell();
         if (!there)
@@ -278,7 +283,7 @@ function form(
       const buttons = document.createElement("div");
       buttons.className = "canpoints__buttons";
       buttons.append(add, turn);
-      body.append(note, table, datalist("can-connectors", joinable(app)), buttons, total, picture);
+      body.append(note, table, datalist("can-connectors", joinable(app)), buttons, total, picture, making);
       return fields[wrong ?? 0] ?? total.querySelector("input");
     },
     confirmValue: () => draft,

@@ -33,10 +33,10 @@ import { alongPolyline, dist } from "./geometry";
 import { connectNodes, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
 import { parseLengthMm } from "./length";
-import { clearSpot } from "./netconnect";
+import { clearSpot, SPLICE_ROOM } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { endpointConnector, pathNodes, routeWires } from "./routing";
-import type { Cable, HarnessDoc, HNode, Table, WireRow } from "./types";
+import type { Cable, HarnessDoc, HNode, Point, Table, WireRow } from "./types";
 import { usesLengths } from "./wirelengths";
 import type { Translate } from "@/i18n";
 
@@ -288,8 +288,9 @@ export type SplicePlace =
  * with the wires of a node when one is given. A cable is cut with its wires: the
  * piece past the splice, and the one to the node, are cables of their own.
  *
- * The splice is drawn beside the bundle on a branch of no length, like any
- * other: where a branch is cut, or at a junction that is there. Mutates the
+ * The splice is on a branch of no length, like any other, where a branch is cut
+ * or at a junction that is there, and is drawn on the bundle: beside it, it
+ * looks like one more connector the bus goes to. Mutates the
  * document only when it can all be done.
  */
 export function spliceCan(
@@ -320,7 +321,7 @@ export function spliceCan(
 
   const splice: HNode = {
     id: uid("n"),
-    ...clearSpot(doc, anchor),
+    ...onBundle(doc, anchor),
     kind: "connector",
     // a node about to be made may be called what the splice would have been
     name: freeSpliceName(doc, node?.connector),
@@ -379,6 +380,12 @@ export function spliceCan(
 
   const made = node ? attach(doc, t, splice, node) : undefined;
   return { ok: true, splice: splice.id, name: splice.name, ...(made ? { made } : {}) };
+}
+
+/** On the bundle itself, or beside it where another splice or connector is in the way. */
+function onBundle(doc: HarnessDoc, anchor: HNode): Point {
+  const taken = doc.nodes.some((n) => n.kind === "connector" && dist(n, anchor) < SPLICE_ROOM);
+  return taken ? clearSpot(doc, anchor) : { x: anchor.x, y: anchor.y };
 }
 
 function freeSpliceName(doc: HarnessDoc, besides = ""): string {

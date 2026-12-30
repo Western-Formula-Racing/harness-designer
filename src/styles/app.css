@@ -1468,14 +1468,11 @@ body {
   width: 100%;
   box-sizing: border-box;
 }
-.canpoints input:disabled {
-  opacity: 0.6;
-}
 /* the connector has the longest name in the line */
 .canpoints td:nth-child(3) {
   width: 36%;
 }
-.canpoints .is-wrong input:not(:disabled) {
+.canpoints .is-wrong input {
   border-color: var(--red);
 }
 .canpoints__buttons {
@@ -1492,6 +1489,10 @@ body {
 .canpoints__total input {
   width: 100px;
 }
+.canpoints__new {
+  color: var(--red);
+}
+
 .canpoints__line {
   margin: 12px 0 0;
   overflow-wrap: anywhere;

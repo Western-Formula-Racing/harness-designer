@@ -180,6 +180,7 @@ export const it = {
   "dialog.canPoints.title": "Punti di giunzione CAN, da {a} a {b}",
   "dialog.canPoints.note":
     "Una riga per ogni splice: a che distanza è lungo il bus, misurata da {name}, dove va e quanto è lunga la derivazione. Le lunghezze sono in mm; lascia vuoto quello che non hai misurato, e vale l’ordine della lista. Per togliere uno splice che c’è già, eliminalo dal disegno.",
+  "dialog.canPoints.new": "Non è sul disegno, quindi verrà creato un nuovo connettore: {list}",
   "dialog.canPoints.confirm": "Applica",
   "dialog.canPoints.splice": "Splice",
   "dialog.canPoints.from": "Da {name}",
@@ -197,6 +198,7 @@ export const it = {
   "toast.canPointsTurn": "Scrivi prima la lunghezza del bus intero, per misurare dall’altro capo",
   "dialog.canPoints.total": "Bus intero, da {a} a {b}",
   "toast.canPoints": "Splice CAN inseriti nel bus: {list}",
+  "toast.canPointsMoved": "Le derivazioni ora vanno a: {list}",
   "toast.canPointsSaved": "Lunghezze degli splice CAN salvate",
   "toast.can.length": "Non è una lunghezza. Scrivi 300, 300 mm o 0,3 m",
   "toast.can.order": "Ogni splice deve essere più avanti sul bus di quello prima",

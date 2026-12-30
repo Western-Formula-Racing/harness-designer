@@ -171,7 +171,7 @@ function distancesFrom(doc: HarnessDoc, start: string): Map<string, number> {
 const SPLICE_OFF = 60;
 
 /** Room a splice needs round it to be read: its symbol and its name. */
-const SPLICE_ROOM = 34;
+export const SPLICE_ROOM = 34;
 
 /**
  * A clear place for a splice round a node: close to it if there is one, and
