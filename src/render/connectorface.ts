@@ -140,17 +140,38 @@ export function drawFace(
     );
   }
 
-  const captions = [`${t("connector.wireSide")} · ${type.part}`, ...(type.note ? [t(type.note)] : [])];
-  captions.forEach((line, i) => {
-    const caption = text(
+  /** A line under the picture; the first says which way round it is, before anything else. */
+  const line = (n: number): SVGTextElement =>
+    text(
       width / 2,
-      top + PAD + face.box.h * k + 6 + LINE_H * (i + 1) - 3,
-      ellipsize(line, CAPTION_FONT, width - PAD),
+      top + PAD + face.box.h * k + 6 + LINE_H * (n + 1) - 3,
+      "",
       { "font-size": CAPTION_FONT, "text-anchor": "middle", fill: palette().textDim },
       g,
     );
-    if (!marks.exporting) caption.setAttribute("data-tip", line);
-  });
+  const room = width - PAD;
+  const side = t("connector.wireSide");
+  const part = ` · ${type.part}`;
+  const wide = textWidth(side, CAPTION_FONT, true);
+  const caption = line(0);
+  // smaller in a table with no room for it, and never cut: a pin-out read from the other side is mirrored
+  const label = el(
+    "tspan",
+    {
+      "font-size": Math.min(CAPTION_FONT, (CAPTION_FONT * room) / wide),
+      "font-weight": 700,
+      fill: palette().text,
+    },
+    caption,
+  );
+  label.textContent = side;
+  el("tspan", {}, caption).textContent = ellipsize(part, CAPTION_FONT, room - wide);
+  if (!marks.exporting) caption.setAttribute("data-tip", side + part);
+  if (type.note) {
+    const note = line(1);
+    note.textContent = ellipsize(t(type.note), CAPTION_FONT, room);
+    if (!marks.exporting) note.setAttribute("data-tip", t(type.note));
+  }
 }
 
 function drawPin(

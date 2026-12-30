@@ -182,6 +182,7 @@ the maker uses.
 3. Click a pin to find its row and light its net, or a row to find its pin.
 
 - The picture is always the **wire side**, the side the wires go in, as you see it when you crimp and insert them.
+  It says so under the picture, in prints and exports too.
 - A pin is filled with the colour of its wire. An empty one is a dashed hole, with a coloured ring when it is waiting
   for a wire of that colour; a ring in a filled pin is the tracer. Two wires in one pin take half each. Point at a pin
   to read its net and where its wire goes.
