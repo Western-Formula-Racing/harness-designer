@@ -74,17 +74,19 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 
 ### `src/render/`: dal documento all'SVG
 
-| File               | Contenuto                                                                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `svg.ts`           | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                   |
-| `connectors.ts`    | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                |
-| `tables.ts`        | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                       |
-| `connectorface.ts` | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                      |
-| `tabletag.ts`      | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                            |
-| `modules.ts`       | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                               |
-| `boot.ts`          | Il simbolo della giunzione (il «boot» del fascio)                                                                                                      |
-| `renderer.ts`      | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa |
-| `schematic.ts`     | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente          |
+| File                 | Contenuto                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svg.ts`             | Aiutanti minimi: creazione di elementi nel namespace SVG, testo, misura e troncamento delle stringhe                                                    |
+| `connectors.ts`      | Registro dei simboli di terminale (`plug`, `ring`, `faston`, `pin`, `splice`, `none`), aperto ai plugin                                                 |
+| `tables.ts`          | Disegno delle tabelle e del cartiglio, con il calcolo delle larghezze di colonna                                                                        |
+| `connectorface.ts`   | La figura del connettore dentro la sua tabella, disegnata con i colori del foglio                                                                       |
+| `tabletag.ts`        | L’etichetta di una tabella ridotta, sotto il suo connettore                                                                                             |
+| `modules.ts`         | I moduli sul foglio, il corpo dei connettori innestati e il segno giallo                                                                                |
+| `boot.ts`            | Il simbolo della giunzione (il «boot» del fascio)                                                                                                       |
+| `renderer.ts`        | Il `Renderer`: svuota `#world` e ridisegna tutto, gestisce vista, riquadri, ricerca del nodo vicino e produce l'SVG autonomo per esportazione e stampa  |
+| `connectorlayout.ts` | Dove vanno le cose intorno a un connettore: punta, nome, presa ed etichetta della tabella ridotta. Disegno, riquadri ed esportazione chiedono tutti qui |
+| `overlays.ts`        | Ciò che si sovrappone mentre si lavora e non si stampa: selezione, puntamento, rete accesa e anteprime                                                  |
+| `schematic.ts`       | Il disegno della vista schema: riquadri, fili colorati, evidenziazione, e una vista propria perché affiancate le due si muovono separatamente           |
 
 ### `src/ui/`: interfaccia
 
@@ -109,7 +111,10 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `nets.ts`          | Pannello delle reti, menù della cella Rete, collegamento con conferma                                                                                             |
 | `connectortype.ts` | Scegliere il tipo di connettore, con conferma se si perdono pin in uso, e aprire la figura                                                                        |
 | `wireto.ts`        | Scegliere da un elenco dove va un filo, connettore e pin                                                                                                          |
-| `modules.ts`       | La finestra di un modulo, i moduli tenuti per altri disegni e il pannello con ciò che non va in un connettore innestato                                           |
+| `modules.ts`       | Mettere un modulo sul foglio e ruotarlo                                                                                                                           |
+| `moduleLibrary.ts` | I moduli tenuti per altri disegni e ciò che è stato detto delle parti di una scheda                                                                               |
+| `moduleWindow.ts`  | La finestra di un modulo                                                                                                                                          |
+| `plugCheck.ts`     | Il pannello con ciò che non va in un connettore innestato                                                                                                         |
 | `config.ts`        | Salvare e importare la configurazione del progetto, con la scelta di che cosa vince dove è diversa                                                                |
 | `collapse.ts`      | Ridurre e riaprire le tabelle, una o tutte                                                                                                                        |
 | `scale.ts`         | Interruttore e pannello della scala                                                                                                                               |

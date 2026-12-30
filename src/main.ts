@@ -49,7 +49,7 @@ import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
 import { TYPE_ROW } from "./render/tables";
 import { openCableMenu } from "./ui/cables";
-import { openPlugCheck } from "@/ui/modules";
+import { openPlugCheck } from "@/ui/plugCheck";
 import { refreshNets } from "./ui/nets";
 import { renderGuide } from "./ui/guide";
 import { renderPluginGuide } from "./ui/pluginGuide";

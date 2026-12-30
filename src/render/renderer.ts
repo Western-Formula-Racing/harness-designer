@@ -11,7 +11,6 @@ import {
   isOrphanTable,
   mateOf,
   nodeDegree,
-  nodeForTable,
   segmentEnds,
   segmentPath,
   segmentsOf,
@@ -20,49 +19,47 @@ import {
 import { alongPolyline, clamp, dist, readableAngle } from "@/core/geometry";
 import { mateHasProblem } from "@/core/mates";
 import type { MateCheck } from "@/core/mates";
-import { findModule, hasProblem, moduleShape, pluggedInto, wrongPins } from "@/core/modules";
-import type { SocketCheck, SocketPlace } from "@/core/modules";
+import { findModule, hasProblem, moduleShape, wrongPins } from "@/core/modules";
+import type { SocketCheck } from "@/core/modules";
 import type { NetHighlight } from "@/core/netview";
 import { branchLengthMm } from "@/core/routing";
 import { SQUARE, niceNumber, scaleState } from "@/core/scale";
 import type { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Inline, Point, Rect, Segment, Selection, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
+import {
+  JOINT_ARROW,
+  attachAngle,
+  labelPlace,
+  labelReach,
+  labelText,
+  mouthOf,
+  nodeBox,
+  plugOf,
+  tagPlace,
+} from "./connectorlayout";
+import { drawOverlays } from "./overlays";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
-import { drawModule, drawPlug, drawPlugTarget, drawWarning } from "./modules";
+import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
 import { drawTable, tableSize } from "./tables";
 import { drawTag, tagBox } from "./tabletag";
-import type { TagPlace } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
 import { el, text, textWidth } from "./svg";
 import { NET_DIM, palette, withPaper } from "./palette";
 import { centered, ViewportLayout } from "./viewport";
-import { BEND_R, drawWirePreview, fillet, filletedPath } from "./wires";
+import { BEND_R, W_OUTER, drawWirePreview, fillet, filletedPath } from "./wires";
 import type { Sight } from "./wires";
 
 /* ---------------- rendering constants ---------------- */
 
-/** Thicknesses of the branch double line and of the transparent hit area. */
-const W_OUTER = 9;
+/** The inner line of the branch double line and the transparent hit area. */
 const W_INNER = 5.5;
 const W_HIT = 16;
 /** Radius of the invisible circle that makes a junction grabbable. */
 const NODE_HIT_R = 11;
-/** Length of the arrowheads that mark a mated pair. */
-const JOINT_ARROW = 7;
-/**
- * Clearance between the face of a connector and where the arrow of its joint
- * begins. Started any nearer, the arrowhead is drawn under the symbol, which is
- * painted over it: the arrow then looks as though it stops short of nothing.
- */
-const JOINT_GAP = 4;
-/** How far above its connector the name of a mated one sits. */
-const LABEL_LIFT = 20;
-/** What the name of a plugged connector leaves free before the point where the two meet. */
-const NAME_CLEAR = 4;
 /** The buttons that point a connector: how far past its nose, and how big. */
 const FACE_PICK_OUT = 26;
 const FACE_PICK_R = 11;
@@ -71,8 +68,6 @@ const BEND_HANDLE_R = 5;
 const ZOOM = { min: 0.15, max: 4, fit: 2 };
 /** Margin around the content, in document units. */
 const CONTENT_MARGIN = 70;
-/** Space between the nose of a connector and its name. */
-const LABEL_GAP = 6;
 /** Box used when the document is empty. */
 const EMPTY_BOX: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
@@ -93,14 +88,6 @@ export interface RendererOptions {
   svg: SVGSVGElement;
   world: SVGGElement;
   zoomLabel?: HTMLElement | null;
-}
-
-/** How far from a connector its name ends, along the axis it is written on. */
-function labelReach(node: HNode): number {
-  const label = [node.name, node.refs].filter(Boolean).join(" ");
-  if (!label) return 0;
-  const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
-  return tip + LABEL_GAP + textWidth(label, 12.5, true);
 }
 
 /** Coalesce redraws into one SVG rebuild per frame. */
@@ -265,7 +252,7 @@ export class Renderer implements RendererApi {
     // folded tables, on top of the connectors they are the tags of
     for (const table of doc.tables) {
       if (!isCollapsed(table)) continue;
-      const place = this.tagPlace(doc, table);
+      const place = tagPlace(doc, table);
       const rowsLit = !!net?.rows.has(table.id);
       drawTag(table, place, this.t, layer(gConnectors, rowsLit || (!!place && litNode(place.node.id))), {
         lit: rowsLit,
@@ -283,11 +270,11 @@ export class Renderer implements RendererApi {
     const picked = this.store.selection;
     if (!exporting && picked?.type === "node") {
       const node = findNode(doc, picked.id);
-      if (node?.kind === "connector" && !this.plugOf(doc, node.id)) this.drawFacingPicker(node, gConnectors);
+      if (node?.kind === "connector" && !plugOf(doc, node.id)) this.drawFacingPicker(node, gConnectors);
     }
 
     this.drawScaleBar(doc, gSegLabels);
-    if (!exporting) this.drawOverlays(doc, gOverlay);
+    if (!exporting) drawOverlays(doc, gOverlay, this, this.store, this.t);
 
     if (this.zoomLabel) {
       this.zoomLabel.textContent = this.t("canvas.zoom", { percent: Math.round(view.k * 100) });
@@ -566,41 +553,9 @@ export class Renderer implements RendererApi {
     );
   }
 
-  /**
-   * Angle of the attached branch, from the node towards the bundle.
-   *
-   * A connector told where to point uses that instead: it faces the way it was
-   * told, and the cable is behind it. Otherwise it faces along whatever branch
-   * it has, which is right almost always and is what a drawing that has never
-   * been asked the question gets.
-   */
-  /** Where the tag of a folded table goes: its connector, or nowhere but its own place when it has none. */
-  private tagPlace(doc: HarnessDoc, table: Table): TagPlace | null {
-    const node = nodeForTable(doc, table);
-    if (!node) return null;
-    const angle = this.attachAngle(doc, node);
-    const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
-    const plug = this.plugOf(doc, node.id)?.plug;
-    return {
-      node,
-      cable: { x: Math.cos(angle), y: Math.sin(angle) },
-      tip,
-      ...(plug ? { plug } : {}),
-      ...(this.isPluggedTogether(doc, node) ? { mated: true } : {}),
-    };
-  }
-
-  /** The place a connector has in the module it is plugged into, if it is and is not being pulled out of it. */
-  private plugOf(doc: HarnessDoc, nodeId: string): SocketPlace | undefined {
-    const at = pluggedInto(doc, nodeId);
-    const place = at && moduleShape(doc, at.module).sockets.find((s) => s.socket === at.socket);
-    const node = findNode(doc, nodeId);
-    return place && node && node.x === place.spot.x && node.y === place.spot.y ? place : undefined;
-  }
-
   /** The yellow mark on a connector that is not wired as its module needs; pressing it says which pins. */
   private drawPlugWarning(doc: HarnessDoc, check: SocketCheck, parent: SVGGElement): void {
-    const place = this.plugOf(doc, check.node.id);
+    const place = plugOf(doc, check.node.id);
     if (!place) return;
     const n = wrongPins(check).length;
     const g = drawWarning(place.plug.x + 1, place.plug.y + 3, 10, parent);
@@ -618,18 +573,8 @@ export class Renderer implements RendererApi {
 
   /** The room a table takes on the sheet: its tag's, while it is folded. */
   private tableRect(doc: HarnessDoc, table: Table): Rect {
-    if (isCollapsed(table)) return tagBox(table, this.tagPlace(doc, table));
+    if (isCollapsed(table)) return tagBox(table, tagPlace(doc, table));
     return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t) };
-  }
-
-  private attachAngle(doc: HarnessDoc, node: HNode): number {
-    if (node.facing) {
-      const away = facingVector(node.facing);
-      return Math.atan2(-away.y, -away.x);
-    }
-    const seg = segmentsOf(doc, node.id)[0];
-    const dir = seg ? branchDirection(doc, seg, node.id) : null;
-    return dir ? Math.atan2(dir.y, dir.x) : 0;
   }
 
   /**
@@ -716,8 +661,8 @@ export class Renderer implements RendererApi {
       // arrow cutting diagonally across from one body to the other says the two
       // are near each other, which is not what a joint is. Where the two axes
       // do not line up the curve takes up the difference.
-      const a = this.mouthOf(doc, node);
-      const b = this.mouthOf(doc, other);
+      const a = mouthOf(doc, node);
+      const b = mouthOf(doc, other);
       const span = dist(a.at, b.at);
       if (span <= JOINT_ARROW * 2.5) continue; // nose to nose: the pairing is plain to see
 
@@ -763,24 +708,10 @@ export class Renderer implements RendererApi {
     }
   }
 
-  /** Whether a connector is right up against the one it is mated with, and no arrow is needed to say so. */
-  private isPluggedTogether(doc: HarnessDoc, node: HNode): boolean {
-    const other = mateOf(doc, node.id);
-    return !!other && dist(this.mouthOf(doc, node).at, this.mouthOf(doc, other).at) <= JOINT_ARROW * 2.5;
-  }
-
-  /** Just past the nose of a connector, and the way it points. */
-  private mouthOf(doc: HarnessDoc, n: HNode): { at: Point; away: Point } {
-    const angle = this.attachAngle(doc, n) + Math.PI; // away from the bundle
-    const away = { x: Math.cos(angle), y: Math.sin(angle) };
-    const nose = (connectorSymbol(n.style)?.tip ?? 40) + JOINT_GAP;
-    return { at: { x: n.x + away.x * nose, y: n.y + away.y * nose }, away };
-  }
-
   /** The same yellow mark where two mated connectors meet, when they are not on the same nets. */
   private drawMateWarning(doc: HarnessDoc, check: MateCheck, parent: SVGGElement): void {
     const [a, b] = check.nodes;
-    const [from, to] = [this.mouthOf(doc, a), this.mouthOf(doc, b)];
+    const [from, to] = [mouthOf(doc, a), mouthOf(doc, b)];
     // on the arrow between them, whichever way it bends; plugged together there is no arrow
     const span = dist(from.at, to.at);
     const bend = span <= JOINT_ARROW * 2.5 ? 0 : clamp(span * 0.45, JOINT_ARROW * 2, 90) * 0.375;
@@ -804,9 +735,9 @@ export class Renderer implements RendererApi {
   }
 
   private drawConnector(doc: HarnessDoc, node: HNode, parent: SVGGElement): void {
-    const angle = this.attachAngle(doc, node);
+    const angle = attachAngle(doc, node);
     const symbol = connectorSymbol(node.style) ?? connectorSymbol("plug");
-    const plug = this.plugOf(doc, node.id);
+    const plug = plugOf(doc, node.id);
 
     const g = el(
       "g",
@@ -827,7 +758,7 @@ export class Renderer implements RendererApi {
       symbol?.draw(rotated);
     }
 
-    const label = [node.name, node.refs].filter(Boolean).join(" ");
+    const label = labelText(node);
     // folded, its table is a tag that says the name
     const table = tableForNode(doc, node.id);
     if (!label || (table && isCollapsed(table))) return;
@@ -839,7 +770,7 @@ export class Renderer implements RendererApi {
     // connector faces, so a pair reads as a pair rather than as two names with
     // a line drawn through them.
     const busy = !!mateOf(doc, node.id) || this.store.isSelected({ type: "node", id: node.id });
-    const at = this.labelPlace(doc, node, busy);
+    const at = labelPlace(doc, node, busy);
 
     text(
       at.x,
@@ -859,38 +790,14 @@ export class Renderer implements RendererApi {
     );
   }
 
-  /** The middle of a connector's name: past its nose, or over its body when `busy` with something else there. */
-  private labelPlace(doc: HarnessDoc, node: HNode, busy: boolean): Point {
-    const plug = this.plugOf(doc, node.id)?.plug;
-    if (plug) return { x: plug.x + plug.w / 2, y: plug.y + plug.h / 2 + 1 };
-    const angle = this.attachAngle(doc, node);
-    const tip = (connectorSymbol(node.style) ?? connectorSymbol("plug"))?.tip ?? 40;
-    if (this.isPluggedTogether(doc, node)) {
-      const w = textWidth([node.name, node.refs].filter(Boolean).join(" "), 12.5, true);
-      const nose = { x: -Math.cos(angle), y: -Math.sin(angle) };
-      // one over the other: beside its own body, clear of the one it is plugged into
-      if (Math.abs(nose.y) > 0.5) return { x: node.x + 18 + w / 2, y: node.y + nose.y * tip * 0.4 };
-      // side by side: not past the point where the two meet, or it runs into the other name
-      const along = Math.min(tip * 0.4, tip - NAME_CLEAR - w / 2);
-      return { x: node.x + Math.sign(nose.x) * along, y: node.y + nose.y * tip * 0.4 - LABEL_LIFT };
-    }
-    if (busy)
-      return {
-        x: node.x - Math.cos(angle) * tip * 0.4,
-        y: node.y - Math.sin(angle) * tip * 0.4 - LABEL_LIFT,
-      };
-    const d = (tip + labelReach(node) + LABEL_GAP) / 2;
-    return { x: node.x - Math.cos(angle) * d, y: node.y - Math.sin(angle) * d };
-  }
-
   /** Where the names of the connectors are written, for what must not cover them. */
   nameRects(): Rect[] {
     const doc = this.store.doc;
     return doc.nodes
       .filter((node) => node.kind === "connector" && labelReach(node))
       .map((node) => {
-        const { x, y } = this.labelPlace(doc, node, !!mateOf(doc, node.id));
-        const w = textWidth([node.name, node.refs].filter(Boolean).join(" "), 12.5, true);
+        const { x, y } = labelPlace(doc, node, !!mateOf(doc, node.id));
+        const w = textWidth(labelText(node), 12.5, true);
         return { x: x - w / 2, y: y - 8, w, h: 16 };
       });
   }
@@ -942,213 +849,6 @@ export class Renderer implements RendererApi {
     );
   }
 
-  /* ---------------- sovrapposizioni ---------------- */
-
-  /**
-   * The answer to a wire picked in the schematic: its road across the harness.
-   *
-   * Drawn like a selected branch and no louder, because it is the same kind of
-   * statement (this is the thing you asked about), and a second, brighter way
-   * of saying it would only compete with the selection itself.
-   */
-  private drawHighlight(doc: HarnessDoc, parent: SVGGElement): void {
-    if (!this.highlight) return;
-    for (const id of this.highlight.segments) this.drawSegmentSelection(doc, id, parent);
-    for (const id of this.highlight.nodes) {
-      const node = findNode(doc, id);
-      if (!node) continue;
-      el(
-        "circle",
-        {
-          cx: node.x,
-          cy: node.y,
-          r: 15,
-          fill: "none",
-          stroke: palette().selection,
-          "stroke-width": 2,
-          "pointer-events": "none",
-        },
-        parent,
-      );
-    }
-  }
-
-  /** The lit net on the sheet: a ring on each connector it reaches, broken where a pin still has no wire. */
-  private drawNet(doc: HarnessDoc, net: NetHighlight, parent: SVGGElement): void {
-    for (const id of net.nodes) {
-      const node = findNode(doc, id);
-      if (!node) continue;
-      const open = net.openNodes.has(id);
-      el(
-        "circle",
-        {
-          cx: node.x,
-          cy: node.y,
-          r: 15,
-          fill: "none",
-          stroke: open ? palette().foundEdge : palette().selection,
-          "stroke-width": open ? 2.6 : 2,
-          ...(open ? { "stroke-dasharray": "5 4" } : {}),
-        },
-        parent,
-      );
-    }
-  }
-
-  private drawOverlays(doc: HarnessDoc, parent: SVGGElement): void {
-    if (this.net) this.drawNet(doc, this.net, parent);
-    else this.drawHighlight(doc, parent);
-    const hover = this.hoverNodeId ? findNode(doc, this.hoverNodeId) : undefined;
-    if (hover) {
-      el(
-        "circle",
-        {
-          cx: hover.x,
-          cy: hover.y,
-          r: 15,
-          fill: "rgba(61,139,253,.14)",
-          stroke: palette().selection,
-          "stroke-width": 1.8,
-          "pointer-events": "none",
-        },
-        parent,
-      );
-    }
-
-    // preview of the branch being drawn: it starts at the last point placed, which is also the selected one
-    const sel = this.store.selection;
-    if (this.store.tool === "branch" && this.branchPreviewTo && sel?.type === "node") {
-      const from = findNode(doc, sel.id);
-      const to = hover ?? this.branchPreviewTo;
-      if (from) {
-        el(
-          "line",
-          {
-            x1: from.x,
-            y1: from.y,
-            x2: to.x,
-            y2: to.y,
-            stroke: palette().selection,
-            "stroke-width": 2,
-            "stroke-dasharray": "5 4",
-            "pointer-events": "none",
-          },
-          parent,
-        );
-      }
-    }
-
-    if (this.plugTarget) {
-      const { place, fits } = this.plugTarget;
-      const label = fits ? this.t("module.release") : this.t("module.wrongType");
-      drawPlugTarget(place, label, fits, parent);
-    }
-
-    this.drawSelection(doc, parent);
-  }
-
-  /**
-   * A selected branch, lit along its own line and no wider than it needs to be.
-   *
-   * One stroke, tight to the cable. It used to carry a soft halo spreading well
-   * past the bundle and a ring at each end, and between them they took up more
-   * of the sheet than the branch does: on a drawing where branches run close
-   * together the glow reached the neighbours and the rings sat on top of
-   * whatever met at the junction. What has to be visible is which branch is
-   * selected, and the branch itself is the thing that says it.
-   *
-   * Nothing is dashed, so nothing here can be read as a wire.
-   */
-  private drawSegmentSelection(doc: HarnessDoc, segId: string, parent: SVGGElement): void {
-    const seg = findSegment(doc, segId);
-    const path = seg ? segmentPath(doc, seg) : null;
-    if (!path) return;
-    el(
-      "path",
-      {
-        d: filletedPath(path, BEND_R),
-        fill: "none",
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round",
-        stroke: palette().selection,
-        "stroke-width": W_OUTER + 2,
-        opacity: 0.55,
-      },
-      parent,
-    );
-  }
-
-  /**
-   * Everything selected, drawn the same way whether one element or several were
-   * picked. Ctrl adds to the selection and the elements it adds are not lesser
-   * ones, so they get the same outline rather than a fainter one.
-   */
-  private drawSelection(doc: HarnessDoc, parent: SVGGElement): void {
-    for (const sel of this.store.selected()) this.drawOneSelection(doc, sel, parent);
-  }
-
-  private drawOneSelection(doc: HarnessDoc, sel: Selection, parent: SVGGElement): void {
-    // A branch is a line, so it is lit along its length rather than boxed. A
-    // rectangle round a diagonal branch encloses mostly empty sheet, and its
-    // dashed edges run alongside the strands closely enough to be mistaken for
-    // one of them, which defeats the preview it sits on top of.
-    if (sel.type === "segment") {
-      this.drawSegmentSelection(doc, sel.id, parent);
-      return;
-    }
-
-    const box = this.entityBBox(sel);
-    if (!box) return;
-    el(
-      "rect",
-      {
-        x: box.x,
-        y: box.y,
-        width: box.w,
-        height: box.h,
-        fill: "none",
-        stroke: palette().selection,
-        "stroke-width": 1.6,
-        "stroke-dasharray": "6 4",
-        rx: 4,
-      },
-      parent,
-    );
-
-    // table to connector link: the twin element is highlighted as well
-    const linked = this.linkedBBox(doc, sel);
-    if (!linked) return;
-    el(
-      "rect",
-      {
-        x: linked.x,
-        y: linked.y,
-        width: linked.w,
-        height: linked.h,
-        fill: "none",
-        stroke: palette().selection,
-        "stroke-width": 1.4,
-        "stroke-dasharray": "2 4",
-        rx: 4,
-        opacity: 0.55,
-      },
-      parent,
-    );
-  }
-
-  private linkedBBox(doc: HarnessDoc, sel: Selection): Rect | null {
-    if (sel.type === "node") {
-      const table = tableForNode(doc, sel.id);
-      return table ? this.tableBox(doc, table.id) : null;
-    }
-    if (sel.type === "table") {
-      const table = findTable(doc, sel.id);
-      const node = table ? nodeForTable(doc, table) : undefined;
-      return node ? nodeBox(node) : null;
-    }
-    return null;
-  }
-
   private tableBox(doc: HarnessDoc, id: string): Rect | null {
     const table = findTable(doc, id);
     if (!table) return null;
@@ -1163,7 +863,7 @@ export class Renderer implements RendererApi {
     if (selection.type === "node") {
       const node = findNode(doc, selection.id);
       if (!node) return null;
-      const plug = this.plugOf(doc, node.id)?.plug;
+      const plug = plugOf(doc, node.id)?.plug;
       if (plug) return plug;
       const box = nodeBox(node);
       const table = tableForNode(doc, node.id);
@@ -1231,7 +931,7 @@ export class Renderer implements RendererApi {
       add(node.x, node.y);
       if (node.kind !== "connector") continue;
       // a name longer than the margin runs off the end of the page otherwise
-      const angle = this.attachAngle(doc, node);
+      const angle = attachAngle(doc, node);
       const past = labelReach(node) + 8 - CONTENT_MARGIN;
       if (past > 0) add(node.x - Math.cos(angle) * past, node.y - Math.sin(angle) * past);
     }
@@ -1331,9 +1031,4 @@ export class Renderer implements RendererApi {
       `</svg>`
     );
   }
-}
-
-/** Selection box of a node, taking in both symbol and label. */
-function nodeBox(node: HNode): Rect {
-  return { x: node.x - 30, y: node.y - 24, w: 60, h: 48 };
 }

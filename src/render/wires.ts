@@ -71,6 +71,8 @@ const SPIRAL_LEAN = 3.5;
  * different radius from the cable it belongs to reads as a mistake.
  */
 export const BEND_R = 16;
+/** Thickness of the outer line of a branch, which its selection is drawn around. */
+export const W_OUTER = 9;
 /** A bend can tighten as a strand cuts the inside of a corner, but not to a point. */
 const MIN_BEND_R = 3.5;
 /**
