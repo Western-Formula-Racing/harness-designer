@@ -10,7 +10,7 @@ import { connectorType } from "./connectortypes";
 import type { ConnectorType } from "./connectortypes";
 import { cavityTables, cell, findTable, isBlankCell, isCavityTable, isFreeRow, tableColumns } from "./doc";
 import type { CavityTable } from "./doc";
-import { isPointedAt, releaseCavity, renameCavities } from "./rewire";
+import { pointedLabels, releaseCavity, renameCavities } from "./rewire";
 import type { End } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
 
@@ -46,8 +46,7 @@ const hasContent = (row: readonly string[], cavity: number): boolean =>
  * table's to touch: it belongs to no connector, or a second table of the same
  * connector has the pin as well and goes on having it.
  */
-function endOf(doc: HarnessDoc, table: Table, label: string): End | null {
-  const tables = cavityTables(doc);
+function endOf(tables: readonly CavityTable[], table: Table, label: string): End | null {
   const own = tables.find((ct) => ct.table.id === table.id);
   if (!own || !label) return null;
   const shared = tables.some(
@@ -73,11 +72,16 @@ export function pinsLost(doc: HarnessDoc, table: Table, type: ConnectorType): st
   if (cavity === undefined) return [];
   const keeps = new Set(type.labels);
   const lost = new Set<string>();
+  const tables = cavityTables(doc);
+  const pointed = pointedLabels(tables);
   for (const row of table.rows) {
     const label = cell(row, cavity);
     if (keeps.has(label) || lost.has(label)) continue;
-    const end = endOf(doc, table, label);
-    if (hasContent(row, cavity) || (end && (isPointedAt(doc, end) || groundsAt(doc, end))))
+    const end = endOf(tables, table, label);
+    if (
+      hasContent(row, cavity) ||
+      (end && (pointed.has(`${end.connector}.${end.cavity}`) || groundsAt(doc, end)))
+    )
       lost.add(label || "?");
   }
   return [...lost];
@@ -137,12 +141,14 @@ export function setConnectorType(doc: HarnessDoc, tableId: string, typeId: strin
   if (!type) return false;
 
   const names = rename ? renamedPins(table, type) : null;
-  const own: CavityTable | undefined = cavityTables(doc).find((ct) => ct.table.id === tableId);
+  // renaming and releasing only rewrite cells, so the list holds for the whole change
+  const tables = cavityTables(doc);
+  const own = tables.find((ct) => ct.table.id === tableId);
   if (names && own) renameCavities(doc, own, names);
 
   const keeps = new Set(type.labels);
   for (const label of new Set(table.rows.map((row) => cell(row, cavity)))) {
-    const end = keeps.has(label) ? null : endOf(doc, table, label);
+    const end = keeps.has(label) ? null : endOf(tables, table, label);
     if (end) releaseCavity(doc, end);
   }
 
