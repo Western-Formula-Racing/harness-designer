@@ -262,6 +262,20 @@ describe("activating and disabling", () => {
   });
 });
 
+it("does not run a stored plugin whose id a built-in has taken", async () => {
+  const stored = await setup();
+  const ran: string[] = [];
+  const named = (name: string) => ({ id: "acme.same", name, activate: () => void ran.push(name) });
+  await stored.host.install(source(named("user"), "user.copy"));
+  ran.length = 0;
+
+  vi.resetModules();
+  const next = await setup([source(named("builtin"), "builtin.copy")]);
+  await next.host.loadAll();
+  expect(ran).toEqual(["builtin"]);
+  expect(next.host.list().map((p) => p.name)).toEqual(["builtin"]);
+});
+
 describe("failures", () => {
   it("revokes what a throwing activate had registered and leaves others running", async () => {
     const env = await setup();

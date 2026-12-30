@@ -271,6 +271,8 @@ export function createPluginHost(opts: {
     if (clash && clash !== entry) {
       // same plugin reinstalled from another source: the new entry replaces the old
       deactivate(clash);
+      // it may still be waiting its turn to load, and nothing could turn it off after
+      clash.enabled = false;
       entries.delete(declaredId);
     }
     entries.delete(oldId);
