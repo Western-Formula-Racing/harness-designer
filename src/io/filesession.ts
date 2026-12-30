@@ -48,8 +48,10 @@ export interface FileSession extends FileApi {
   queueAutosave(): void;
   /** which file the drawing belongs to, to be kept beside it; undefined while that is not known yet */
   link(): FileLink | null | undefined;
-  /** takes back the file of the drawing on screen, when the page has been loaded again */
-  restore(link: FileLink | null): Promise<void>;
+  /** the fingerprint of the drawing that Open may replace without a question, to be kept beside it */
+  safe(): string;
+  /** takes back the file of the drawing on screen, when the page has been loaded again, with what `safe` gave */
+  restore(link: FileLink | null, safe?: string): Promise<void>;
   /** the name of a file that was opened without a link, for the first Save to propose */
   openedAs(name: string): void;
 }
@@ -288,7 +290,13 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       return { ...place, seen: disk.isStale ? "" : linked.seen };
     },
 
-    async restore(link: FileLink | null): Promise<void> {
+    safe: () => fingerprint(safeText),
+
+    async restore(link: FileLink | null, safe = ""): Promise<void> {
+      // as the page left it: an edit made while the file is looked for is in no file
+      const text = serializeDoc(store.doc);
+      const print = fingerprint(text);
+      if (!link && print === safe) safeText = text;
       try {
         const handle = link && (await followLink(link));
         // the drawing may have been replaced, or given another file, at every wait
@@ -298,10 +306,9 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         if (!restoring) return;
         place = { kind: link.kind, key: link.key };
         placeOf = handle;
-        const text = serializeDoc(store.doc);
         await disk.restore(handle, link.seen, () => restoring);
         if (disk.linked?.handle !== handle) return;
-        if (!disk.isStale && fingerprint(text) === link.seen) safeText = text;
+        if (!disk.isStale && (print === safe || print === link.seen)) safeText = text;
       } catch {
         /* the drawing is on screen all the same, with no file */
       } finally {

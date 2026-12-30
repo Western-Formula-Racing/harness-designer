@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ToastApi } from "@/app/context";
+import { sampleDoc } from "@/core/sample";
 import { Store } from "@/core/store";
 import type { Translate } from "@/i18n";
 import type { FileHandleLike } from "@/io/diskfile";
@@ -602,6 +603,83 @@ describe("a new drawing begun while the file of the last one is being found", ()
     s.edit("edited");
     await s.pass(3000);
     expect([s.file.title(), s.second.title()]).toEqual(["mine", "edited"]);
+  });
+});
+
+describe("Open, after the page is loaded again", () => {
+  /** Another page, with what the first one left in the browser. */
+  const loadedAgain = async (first: Setup): Promise<Setup> => {
+    const left = { doc: first.store.snapshot(), link: first.session.link(), safe: first.session.safe() };
+    const s = setup();
+    s.file.state.text = first.file.state.text;
+    s.store.load(left.doc, { reason: "init" });
+    // an answer nobody asks for would be left for the next search
+    if (left.link) vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
+    await s.session.restore(left.link ?? null, left.safe);
+    return s;
+  };
+  const asked = async (s: Setup): Promise<number> => {
+    await s.session.open();
+    return s.dialogs.confirm.mock.calls.length;
+  };
+  const sample = (): Setup => {
+    const s = setup();
+    s.session.detach();
+    s.store.load(sampleDoc(t), { reason: "init" });
+    return s;
+  };
+
+  it("does not ask about the sample, or a file, that nobody touched", async () => {
+    expect(await asked(await loadedAgain(sample()))).toBe(0);
+    // the file is not written as the editor writes it, so its own text cannot tell
+    const linked = await loadedAgain(await linkedToFile());
+    expect(linked.session.autosaving).toBe(true);
+    expect(await asked(linked)).toBe(0);
+  });
+
+  it("asks when it was edited, before or after", async () => {
+    const before = sample();
+    before.edit("work");
+    expect(await asked(await loadedAgain(before))).toBe(1);
+    const after = await loadedAgain(sample());
+    after.edit("work");
+    expect(await asked(after)).toBe(1);
+  });
+
+  it("asks when the edits could not reach the file", async () => {
+    const s = await linkedToFile();
+    s.file.state.failWrites = true;
+    s.edit("nowhere");
+    await s.pass();
+    expect(await asked(await loadedAgain(s))).toBe(1);
+  });
+
+  it("asks when the file no longer holds the drawing, or cannot be found", async () => {
+    const s = await linkedToFile();
+    s.file.outside(drawing("theirs"));
+    const changed = await loadedAgain(s);
+    expect(changed.session.stale).toBe(true);
+    expect(await asked(changed)).toBe(1);
+
+    const first = await linkedToFile();
+    const lost = setup();
+    lost.store.load(first.store.snapshot(), { reason: "init" });
+    vi.mocked(followLink).mockResolvedValueOnce(null);
+    await lost.session.restore(first.session.link() ?? null, first.session.safe());
+    expect(await asked(lost)).toBe(1);
+  });
+
+  it("asks about an edit made while the file was being found", async () => {
+    const first = await linkedToFile();
+    const s = setup();
+    s.store.load(first.store.snapshot(), { reason: "init" });
+    const found = deferred<FileHandleLike | null>();
+    vi.mocked(followLink).mockReturnValueOnce(found.promise);
+    const restoring = s.session.restore(first.session.link() ?? null, first.session.safe());
+    s.edit("quick");
+    found.resolve(s.file.handle);
+    await restoring;
+    expect(await asked(s)).toBe(1);
   });
 });
 
