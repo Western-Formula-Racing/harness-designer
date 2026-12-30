@@ -100,7 +100,9 @@ schematic and in the table view.
 
 - On an empty pin nothing else moves. On a pin in use, the wires make room by one, up to the first empty pin. Net, colour, size, **To**, **PIN**, notes and
   anything else in the row go with it, and the connectors at the other end are told the new pin.
-- On a mated connector the other half moves the same way, since pin 3 of one is pin 3 of the other.
+- On a mated connector the other half moves the same way, since pin 3 of one is pin 3 of the other. If it lacks one of
+  the pins it stays as it is.
+- Before you let go, a list by the pointer shows every wire that will move, on both halves, with its old and new pin.
 - `Esc` lets go without moving anything, and `Ctrl+Z` puts it back.
 - To move a table drag its title, and to move a box in the schematic drag its name.
 

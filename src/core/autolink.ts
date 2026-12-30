@@ -90,18 +90,18 @@ const tableWidth = (table: Table): number =>
 export function insertCavityRow(target: CavityTable, cavity: string): string[] {
   const row = padRow([], tableWidth(target.table));
   row[target.cols.cavity] = cavity;
-
-  const asNumber = Number.parseInt(cavity, 10);
-  let at = target.table.rows.length;
-  if (Number.isFinite(asNumber)) {
-    const index = target.table.rows.findIndex((r) => {
-      const value = Number.parseInt(cell(r, target.cols.cavity), 10);
-      return Number.isFinite(value) && value > asNumber;
-    });
-    if (index >= 0) at = index;
-  }
-  target.table.rows.splice(at, 0, row);
+  target.table.rows.splice(newCavityIndex(target, cavity), 0, row);
   return row;
+}
+
+/** Where the row of a cavity the table does not have yet belongs. */
+export function newCavityIndex(target: CavityTable, cavity: string): number {
+  const asNumber = Number.parseInt(cavity, 10);
+  const index = target.table.rows.findIndex((r) => {
+    const value = Number.parseInt(cell(r, target.cols.cavity), 10);
+    return Number.isFinite(value) && value > asNumber;
+  });
+  return index >= 0 ? index : target.table.rows.length;
 }
 
 /**

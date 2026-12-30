@@ -7,9 +7,10 @@
  * the row goes with the wire, and whatever names one of the pins, the other end of a
  * wire, a net or a shield, is told its new name.
  */
-import { insertCavityRow } from "./autolink";
+import { insertCavityRow, newCavityIndex } from "./autolink";
 import { findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
-import { cavityTables, cell, isBlankCell, tableColumns } from "./cavity";
+import { cavityTables, cell, destLabel, isBlankCell, tableColumns } from "./cavity";
+import type { CavityTable } from "./cavity";
 import { rowNet } from "./netgraph";
 import { pointedLabels, renameCavities } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
@@ -100,10 +101,86 @@ function reseat(doc: HarnessDoc, table: Table, names: ReadonlyMap<string, string
   table.rows = rows;
 }
 
+/** What is on one pin, and the pin it goes to. */
+export interface PinShift {
+  /** its net, or where it goes or comes from; empty when nothing says */
+  name: string;
+  from: string;
+  to: string;
+}
+
+export interface PinMovePlan {
+  table: Table;
+  /** the cavity table that has no row for the target pin yet */
+  needsRow?: CavityTable;
+  /** the new name of every pin involved, the free one that is filled included */
+  names: ReadonlyMap<string, string>;
+  /** what moves, starting with what was picked up */
+  shifts: PinShift[];
+  /** the connector plugged into this one, which only moves when it has every pin involved */
+  mate?: { name: string; table: Table | undefined; shifts: PinShift[]; missing: string[] };
+}
+
 export interface MovedPin {
   /** the connector plugged into this one, when its wires were moved the same way */
   mate?: string;
 }
+
+/** Everything `movePin` would do, without doing it. Null when there is nothing to do. */
+export function planPinMove(doc: HarnessDoc, tableId: string, from: string, to: string): PinMovePlan | null {
+  const table = findTable(doc, tableId);
+  if (!table || from === to || fixedPins(doc, table)) return null;
+  let order = pinOrder(table);
+  if (!order.includes(from)) return null;
+  const tables = cavityTables(doc);
+  const ownerOf = (tb: Table): CavityTable | undefined => tables.find((ct) => ct.table === tb);
+  let needsRow: CavityTable | undefined;
+  if (!order.includes(to)) {
+    // a pin the picture has and the table has no row for
+    needsRow = ownerOf(table);
+    if (!needsRow) return null;
+    const pins = table.rows.map((row) => cell(row, needsRow!.cols.cavity));
+    pins.splice(newCavityIndex(needsRow, to), 0, to);
+    order = [...new Set(pins.filter(Boolean))];
+  }
+  const node = nodeForTable(doc, table);
+  const other = node && mateOf(doc, node.id);
+  const across = other && tableForNode(doc, other.id);
+  const pointed = pointedLabels(tables);
+  // a pin with nothing written on it is taken all the same when a wire is written to go there
+  const holds = (tb: Table, pin: string): boolean => {
+    const connector = ownerOf(tb)?.owner;
+    return pinHasContent(tb, pin) || (!!connector && pointed.has(`${connector}.${pin}`));
+  };
+  const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
+  const names = shifted(order, from, to, isFree);
+  const shiftsOf = (tb: Table): PinShift[] =>
+    [...names]
+      .filter(([pin]) => holds(tb, pin))
+      .map(([pin, next]) => ({
+        name: pinContentName(tb, pin) || wiresInto(tables, `${ownerOf(tb)?.owner}.${pin}`),
+        from: pin,
+        to: next,
+      }));
+  const plan: PinMovePlan = { table, names, shifts: shiftsOf(table), ...(needsRow ? { needsRow } : {}) };
+  if (other && across !== table) {
+    const has = new Set(across ? pinOrder(across) : []);
+    const missing = [...names.keys()].filter((pin) => !has.has(pin));
+    const shifts = across && !missing.length ? shiftsOf(across) : [];
+    plan.mate = { name: other.name, table: across, shifts, missing };
+  }
+  return plan;
+}
+
+/** The far ends of the wires written to go to a pin that may say nothing itself. */
+const wiresInto = (tables: readonly CavityTable[], label: string): string =>
+  tables
+    .flatMap(({ table, cols, owner }) =>
+      table.rows
+        .filter((row) => destLabel(row, cols) === label)
+        .map((row) => `${owner}.${cell(row, cols.cavity)}`),
+    )
+    .join(" + ");
 
 /**
  * Puts what is on one pin on another, the others making room when it is taken.
@@ -112,31 +189,12 @@ export interface MovedPin {
  * has to be called from inside a store edit.
  */
 export function movePin(doc: HarnessDoc, tableId: string, from: string, to: string): MovedPin | null {
-  const table = findTable(doc, tableId);
-  if (!table || from === to || !pinOrder(table).includes(from)) return null;
-  if (fixedPins(doc, table)) return null;
-  const tables = cavityTables(doc);
-  if (!pinOrder(table).includes(to)) {
-    // a pin the picture has and the table has no row for
-    const own = tables.find((ct) => ct.table === table);
-    if (!own) return null;
-    insertCavityRow(own, to);
-  }
-  const node = nodeForTable(doc, table);
-  const other = node && mateOf(doc, node.id);
-  const across = other && tableForNode(doc, other.id);
-  const has = new Set(across ? pinOrder(across) : []);
-  // gathered after any row has been inserted and before the pins are renamed
-  const pointed = pointedLabels(tables);
-  // a pin with nothing written on it is taken all the same when a wire is written to go there
-  const holds = (tb: Table, pin: string): boolean => {
-    const connector = tables.find((ct) => ct.table === tb)?.owner;
-    return pinHasContent(tb, pin) || (!!connector && pointed.has(`${connector}.${pin}`));
-  };
-  const isFree = (pin: string): boolean => !holds(table, pin) && !(across && holds(across, pin));
-  const names = shifted(pinOrder(table), from, to, isFree);
-  reseat(doc, table, names);
-  if (!other || !across || across === table || ![...names.keys()].every((pin) => has.has(pin))) return {};
-  reseat(doc, across, names);
-  return { mate: other.name };
+  const plan = planPinMove(doc, tableId, from, to);
+  if (!plan) return null;
+  if (plan.needsRow) insertCavityRow(plan.needsRow, to);
+  reseat(doc, plan.table, plan.names);
+  const { mate } = plan;
+  if (!mate?.table || mate.missing.length) return {};
+  reseat(doc, mate.table, plan.names);
+  return mate.shifts.length ? { mate: mate.name } : {};
 }

@@ -9,8 +9,9 @@
 import type { AppContext } from "@/app/context";
 import { findTable } from "@/core/doc";
 import { cell, isCavityTable, tableColumns } from "@/core/cavity";
-import { canPickUpPin, movePin, pinContentName } from "@/core/movepin";
+import { canPickUpPin, movePin, pinContentName, planPinMove } from "@/core/movepin";
 import type { MovedPin } from "@/core/movepin";
+import { drawMovePreview } from "./pinmovepreview";
 
 /** A pin somewhere on screen, and the elements it is shown by. */
 export interface PinSpot {
@@ -31,6 +32,8 @@ export interface PinDragOptions {
 }
 
 const DRAG_THRESHOLD_PX = 3;
+const LABEL_OFFSET_PX = 14;
+const SCREEN_MARGIN_PX = 8;
 /** How near the edge of a view that scrolls the pointer makes it scroll. */
 const EDGE_PX = 48;
 
@@ -49,6 +52,13 @@ export function tablePin(app: AppContext, el: Element): PinSpot | null {
   return { table: table.id, pin, shownBy: [...(host?.querySelectorAll(cells) ?? [hit])] };
 }
 
+/** Beside the pointer, on whichever side has room, and never past the edge of the screen. */
+export function besidePointer(at: number, size: number, screen: number): number {
+  const after = at + LABEL_OFFSET_PX;
+  const fits = after + size + SCREEN_MARGIN_PX <= screen;
+  return Math.max(SCREEN_MARGIN_PX, fits ? after : at - LABEL_OFFSET_PX - size);
+}
+
 /** Whether pressing here picks up a pin, so that the view does not start a drag of its own. */
 export const picksUpPin = (app: AppContext, spot: PinSpot | null): boolean => {
   const table = spot && findTable(app.doc, spot.table);
@@ -64,6 +74,9 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
   let frame = 0;
   let marker: HTMLElement | null = null;
   let label: HTMLElement | null = null;
+  /** what the label is about, so that it is only worked out again when that changes */
+  let described: string | null = null;
+  let labelSize = { width: 0, height: 0 };
 
   const stop = (): void => {
     held = null;
@@ -72,6 +85,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     marker?.remove();
     label?.remove();
     marker = label = null;
+    described = null;
     document.documentElement.classList.remove("is-pin-dragging");
   };
 
@@ -80,6 +94,17 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     node.className = className;
     document.body.append(node);
     return node;
+  };
+
+  const describe = (elsewhere: boolean): void => {
+    const about = elsewhere ? "elsewhere" : `pin ${target?.pin ?? ""}`;
+    if (!held || !label || about === described) return;
+    described = about;
+    const plan = target && planPinMove(app.doc, held.from.table, held.from.pin, target.pin);
+    if (plan) drawMovePreview(label, plan, t);
+    else label.textContent = elsewhere ? t("pindrag.sameConnector") : held.name;
+    label.classList.toggle("is-refused", elsewhere);
+    labelSize = { width: label.offsetWidth, height: label.offsetHeight };
   };
 
   const show = (): void => {
@@ -98,14 +123,9 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
       marker.style.width = `${Math.max(...boxes.map((b) => b.right)) - left}px`;
       marker.style.height = `${Math.max(...boxes.map((b) => b.bottom)) - top}px`;
     }
-    label.textContent = elsewhere
-      ? t("pindrag.sameConnector")
-      : target
-        ? t("pindrag.to", { name: held.name, pin: target.pin })
-        : held.name;
-    label.classList.toggle("is-refused", elsewhere);
-    label.style.left = `${at.x + 14}px`;
-    label.style.top = `${at.y + 14}px`;
+    describe(elsewhere);
+    label.style.left = `${besidePointer(at.x, labelSize.width, window.innerWidth)}px`;
+    label.style.top = `${besidePointer(at.y, labelSize.height, window.innerHeight)}px`;
   };
 
   /** Follows the view as well as the pointer: it scrolls, zooms and is redrawn under a hand that is still. */
@@ -153,6 +173,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     document.documentElement.classList.add("is-pin-dragging");
     marker = overlay("pindrag__marker");
     label = overlay("pindrag__label");
+    label.setAttribute("role", "status");
     follow();
   };
 
@@ -194,4 +215,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
   window.addEventListener("blur", stop);
   window.addEventListener("keydown", onKey, true);
   app.store.on("load", stop);
+  app.store.on("doc", () => {
+    described = null;
+  });
 }
