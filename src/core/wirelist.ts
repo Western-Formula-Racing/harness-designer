@@ -88,6 +88,27 @@ export const namesNets = (rows: readonly WireRow[]): boolean => rows.some((r) =>
 /** And the same for cables. */
 export const namesCables = (rows: readonly WireRow[]): boolean => rows.some((r) => !!r.cable);
 
+export type WireColumn = "num" | "from" | "to" | "func" | "color" | "section" | "length" | "net" | "cable";
+
+/** The columns of the wire list in order, so that a cell and its heading are found by name. */
+export const wireColumns = (nets: boolean, cables: boolean): WireColumn[] => [
+  "num",
+  "from",
+  "to",
+  "func",
+  "color",
+  "section",
+  "length",
+  ...(nets ? (["net"] as const) : []),
+  ...(cables ? (["cable"] as const) : []),
+];
+
+const cut = (mm: number | null | undefined): string => (mm ? formatLengthMm(mm) : "");
+
+/** What stands in the length column of a wire: its own cut length, or the cable it is cut with. */
+export const wireLength = (wire: WireRow, cables: readonly CableLine[]): string =>
+  cables.find((c) => c.wires.has(wire.index))?.within ?? cut(wire.lengthMm);
+
 /**
  * The wire list as cells. The cut length is left blank rather than guessed when
  * it is unknown, so a blank in that column reads as "measure it", never as zero.
@@ -97,20 +118,21 @@ export const namesCables = (rows: readonly WireRow[]): boolean => rows.some((r) 
  * cut twice, once in the cable and once on the reel.
  */
 export function wireListRows(rows: readonly WireRow[], cables: readonly CableLine[] = []): string[][] {
-  const nets = namesNets(rows);
-  const inCables = namesCables(rows);
-  const cells = (r: WireRow, number: string, length: string): string[] => [
-    number,
-    r.from,
-    r.to,
-    r.func,
-    r.color,
-    r.section,
-    length,
-    ...(nets ? [r.net ?? ""] : []),
-    ...(inCables ? [r.cable ?? ""] : []),
-  ];
-  const cut = (mm: number | null | undefined): string => (mm ? formatLengthMm(mm) : "");
+  const columns = wireColumns(namesNets(rows), namesCables(rows));
+  const cells = (r: WireRow, number: string, length: string): string[] => {
+    const named: Record<WireColumn, string> = {
+      num: number,
+      from: r.from,
+      to: r.to,
+      func: r.func,
+      color: r.color,
+      section: r.section,
+      length,
+      net: r.net ?? "",
+      cable: r.cable ?? "",
+    };
+    return columns.map((column) => named[column]);
+  };
 
   const out: string[][] = [];
   const done = new Set<CableLine>();
@@ -120,7 +142,7 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
     if (!cable) {
       // with no cable in the list the numbers are the ones the wires came with
       number++;
-      out.push(cells(row, String(cables.length ? number : row.index), cut(row.lengthMm)));
+      out.push(cells(row, String(cables.length ? number : row.index), wireLength(row, cables)));
       continue;
     }
     if (done.has(cable)) continue;
@@ -138,7 +160,7 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
     out.push(cells(whole, String(number), cut(cable.lengthMm)));
     rows
       .filter((r) => cable.wires.has(r.index))
-      .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, cable.within)));
+      .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, wireLength(r, cables))));
   }
   return out;
 }
