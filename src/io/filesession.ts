@@ -90,6 +90,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   /** Where the linked file can be found again, once that is known. */
   let place: Pick<FileLink, "kind" | "key"> | null = null;
   let placeOf: FileHandleLike | null = null;
+  /** the file of the last page is still being looked for, and the drawing is still the one it belongs to */
   let restoring = true;
 
   const keepPlace = async (kind: FileLink["kind"]): Promise<void> => {
@@ -157,11 +158,12 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   };
 
   disk.onChange(() => {
+    if (disk.attached) restoring = false;
     if (!disk.isStale) pausedTold = false;
   });
 
-  /** Loads text read from the file as the drawing; throws if it is not a drawing. */
-  const adopt = (text: string, reason: "open" | "reload"): void => {
+  /** Loads text read from a file as the drawing, and gives the drawing as text; throws if it is not one. */
+  const adopt = (text: string, reason: "open" | "reload"): string => {
     const parsed: unknown = JSON.parse(text);
     // it would open as an empty drawing, and be saved over as one
     if (isConfig(parsed)) throw new Error(t("config.notDrawing"));
@@ -175,11 +177,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       loading = false;
     }
     const after = serializeDoc(store.doc);
-    // the drawing now is the file: the autosave that load queued has nothing to write
-    disk.markLoaded(after);
     safeText = after;
     if (reason === "reload") guard.arm(before, after, store.historyPosition);
     else guard.clear();
+    return after;
   };
 
   const complain = (title: string, err: unknown): Promise<void> =>
@@ -290,15 +291,16 @@ export function createFileSession(options: FileSessionOptions): FileSession {
     async restore(link: FileLink | null): Promise<void> {
       try {
         const handle = link && (await followLink(link));
-        // something may have been opened or saved while it was being looked for
-        if (!link || !handle || disk.attached) return;
+        // the drawing may have been replaced, or given another file, at every wait
+        if (!link || !handle || !restoring) return;
         // a file of the folder that is gone, or a page now served by something else
         if (link.kind === "saves") await handle.getFile();
-        if (disk.attached) return;
+        if (!restoring) return;
         place = { kind: link.kind, key: link.key };
         placeOf = handle;
         const text = serializeDoc(store.doc);
-        await disk.restore(handle, link.seen);
+        await disk.restore(handle, link.seen, () => restoring);
+        if (disk.linked?.handle !== handle) return;
         if (!disk.isStale && fingerprint(text) === link.seen) safeText = text;
       } catch {
         /* the drawing is on screen all the same, with no file */
@@ -333,9 +335,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       await looking;
       if (!(await mayReplace())) return;
       let text: string | null;
+      const take = (read: string): string => adopt(read, "open");
       let kind: FileLink["kind"] = "handle";
       try {
-        if (DiskFile.supported()) text = await disk.pick();
+        if (DiskFile.supported()) text = await disk.pick(take);
         else {
           const names = (saves && options.pickSave && (await listSaves())) || [];
           const picked = names.length ? await options.pickSave?.(names) : "elsewhere";
@@ -346,20 +349,13 @@ export function createFileSession(options: FileSessionOptions): FileSession {
             return;
           }
           kind = "saves";
-          text = await disk.attach(saveHandle(picked.name));
+          text = await disk.attach(saveHandle(picked.name), take);
         }
       } catch (err) {
         await complain(t("topbar.open"), err);
         return;
       }
       if (text === null) return;
-      try {
-        adopt(text, "open");
-      } catch (err) {
-        disk.detach();
-        await complain(t("topbar.open"), err);
-        return;
-      }
       await keepPlace(kind);
       toast.show(t("toast.openedFile", { name: base() }));
     },
@@ -431,7 +427,8 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       window.clearTimeout(timer);
       timer = undefined;
       try {
-        adopt(await disk.readText(), "reload");
+        // the drawing now is the file: the autosave that load queued has nothing to write
+        disk.markLoaded(adopt(await disk.readText(), "reload"));
       } catch (err) {
         // read, but not usable: keep what is on screen, and keep the file safe from autosave
         disk.flagChanged();
@@ -447,6 +444,7 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       guard.clear();
       proposed = "";
       replacing = true;
+      restoring = false;
       place = placeOf = null;
       disk.detach();
     },

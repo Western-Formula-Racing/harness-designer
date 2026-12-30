@@ -5,6 +5,8 @@ import type { Translate } from "@/i18n";
 import type { FileHandleLike } from "@/io/diskfile";
 import { createFileSession } from "@/io/filesession";
 import type { FileSession } from "@/io/filesession";
+import { fingerprint, followLink } from "@/io/filelink";
+import type { FileLink } from "@/io/filelink";
 
 vi.mock("@/io/filelink", async (original) => ({
   ...(await original<typeof import("@/io/filelink")>()),
@@ -62,6 +64,12 @@ function memoryFile(initial: string, name = "harness.json") {
 }
 
 const drawing = (title: string): string => JSON.stringify({ meta: { title } });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
 
 const t = ((key: string) => key) as Translate;
 
@@ -467,6 +475,136 @@ describe("a file that is not a drawing", () => {
   });
 });
 
+describe("an Open that fails", () => {
+  /** Linked to its own file, with a second one about to be picked. */
+  const about = async (): Promise<Setup> => {
+    const s = await opened();
+    s.pickers.open = s.second.handle;
+    return s;
+  };
+  /** The next edit goes to the file the drawing always had, and the other is left as it was. */
+  const stillItsOwn = async (s: Setup, other: string): Promise<void> => {
+    expect(s.dialogs.alert).toHaveBeenCalledTimes(1);
+    expect([s.session.name, s.session.autosaving, s.screen()]).toEqual(["harness.json", true, "mine"]);
+    s.edit("edited");
+    await s.pass(3000);
+    expect(s.file.title()).toBe("edited");
+    expect([s.second.state.text, s.second.state.writes]).toEqual([other, 0]);
+  };
+
+  it("because the file cannot be read leaves the drawing with its own file", async () => {
+    const s = await about();
+    vi.spyOn(s.second.handle, "getFile").mockRejectedValueOnce(new Error("gone"));
+    await s.session.open();
+    await stillItsOwn(s, drawing("other file"));
+  });
+
+  it("because the file is no drawing leaves the drawing with its own file", async () => {
+    const s = await about();
+    s.second.outside("this is not json");
+    await s.session.open();
+    await stillItsOwn(s, "this is not json");
+  });
+
+  it("links nothing to a drawing that had no file", async () => {
+    const s = setup();
+    vi.spyOn(s.file.handle, "getFile").mockRejectedValueOnce(new Error("gone"));
+    await s.session.open();
+    expect(s.session.attached).toBe(false);
+    s.edit("edited");
+    await s.pass(3000);
+    expect([s.file.title(), s.file.state.writes]).toEqual(["mine", 0]);
+  });
+
+  it("keeps a file on hold on hold", async () => {
+    const s = await about();
+    s.file.outside(drawing("theirs"));
+    await s.pass(3000);
+    s.second.outside("this is not json");
+    await s.session.open();
+    expect([s.session.name, s.session.stale]).toEqual(["harness.json", true]);
+    s.edit("edited");
+    await s.pass(3000);
+    expect(s.file.title()).toBe("theirs");
+  });
+});
+
+describe("a new drawing begun while the file of the last one is being found", () => {
+  const link = (s: Setup): FileLink => ({
+    kind: "handle",
+    key: "k",
+    seen: fingerprint(s.file.state.text),
+  });
+  const begin = (s: Setup): void => {
+    s.session.detach();
+    s.store.load({ meta: { title: "new" } });
+  };
+  const notLinked = async (s: Setup): Promise<void> => {
+    expect([s.session.attached, s.session.link()]).toEqual([false, null]);
+    s.edit("new drawing");
+    await s.pass(3000);
+    expect([s.file.title(), s.file.state.writes]).toEqual(["mine", 0]);
+  };
+
+  it("is not given that file when the handle arrives", async () => {
+    const s = setup();
+    const found = deferred<FileHandleLike | null>();
+    vi.mocked(followLink).mockReturnValueOnce(found.promise);
+    const restoring = s.session.restore(link(s));
+    begin(s);
+    // the browser's copy is written before the search ends, and must not keep the old link
+    expect(s.session.link()).toBeNull();
+    found.resolve(s.file.handle);
+    await restoring;
+    await notLinked(s);
+  });
+
+  it("is not given that file when the saves folder answers", async () => {
+    const s = setup();
+    const read = deferred<File>();
+    vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
+    const getFile = vi.spyOn(s.file.handle, "getFile").mockReturnValueOnce(read.promise);
+    const restoring = s.session.restore({ ...link(s), kind: "saves" });
+    await s.pass(0);
+    expect(getFile).toHaveBeenCalledTimes(1);
+    begin(s);
+    read.resolve(new File([s.file.state.text], "harness.json"));
+    await restoring;
+    await notLinked(s);
+  });
+
+  it("is not given that file when the browser says whether it can be written", async () => {
+    const s = setup();
+    const allowed = deferred<PermissionState>();
+    vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
+    const query = vi.spyOn(s.file.handle, "queryPermission").mockReturnValueOnce(allowed.promise);
+    const restoring = s.session.restore(link(s));
+    await s.pass(0);
+    expect(query).toHaveBeenCalledTimes(1);
+    begin(s);
+    allowed.resolve("granted");
+    await restoring;
+    await notLinked(s);
+  });
+
+  it("keeps the file it was opened from, when another was opened meanwhile", async () => {
+    const s = setup();
+    const allowed = deferred<PermissionState>();
+    vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
+    vi.spyOn(s.file.handle, "queryPermission").mockReturnValueOnce(allowed.promise);
+    const restoring = s.session.restore(link(s));
+    await s.pass(0);
+    s.pickers.open = s.second.handle;
+    await s.session.open();
+    allowed.resolve("granted");
+    await restoring;
+    expect(s.session.name).toBe("second.json");
+    s.edit("edited");
+    await s.pass(3000);
+    expect([s.file.title(), s.second.title()]).toEqual(["mine", "edited"]);
+  });
+});
+
 describe("Save", () => {
   it("says why it failed, and writes nothing", async () => {
     const s = await opened();
@@ -492,7 +630,6 @@ describe("the link kept beside a drawing the file must not be given", () => {
   /** The page is loaded again: another session, with the drawing and the link the first one left. */
   const pageLoadedAgain = async (s: Setup): Promise<FileSession> => {
     const link = s.session.link();
-    const { followLink } = await import("@/io/filelink");
     vi.mocked(followLink).mockResolvedValueOnce(s.file.handle);
     const again = createFileSession({ ...s, t, openWithoutLink: vi.fn() });
     await again.restore(link ?? null);
