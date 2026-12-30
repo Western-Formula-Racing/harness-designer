@@ -3,7 +3,15 @@
  * cavity, on the same net, and with nothing else of the first wire's.
  */
 import { rowHasDestination } from "./autolink";
-import { cavityTables, cell, destLabel, isUnwrittenRow, setCell, type CavityTable } from "./cavity";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  isFreeRow,
+  isUnwrittenRow,
+  setCell,
+  type CavityTable,
+} from "./cavity";
 import { netKey, rowNet } from "./netgraph";
 import { parseEnd, pointedAt, type RowAt } from "./rewire";
 import type { HarnessDoc } from "./types";
@@ -25,7 +33,8 @@ function oneWire(doc: HarnessDoc, tableId: string, row: number): OneWire | null 
   const pin = parseEnd(`${ct.owner}.${cavity}`);
   if (!pin?.cavity) return null;
   const rows = ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === cavity);
-  const [wired, another] = rows.filter((r) => parseEnd(destLabel(r, ct.cols)));
+  // text that names no pin, such as "S2 → W1", still says that a wire is there
+  const [wired, another] = rows.filter((r) => !isFreeRow(r, ct.cols));
   if (!wired || another || !rowHasDestination(doc, ct.table, ct.table.rows.indexOf(wired))) return null;
   // one that only its other end has written is in the pin as well
   const first = parseEnd(destLabel(wired, ct.cols));

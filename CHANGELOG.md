@@ -57,7 +57,8 @@ All notable changes to this project are documented here. The format follows
 - **Save keeps to one file.** The file a drawing belongs to is remembered when the page is loaded again, and Safari and
   Firefox save in place too, in the `saves` folder, when the app is run from the project.
 - **Splices say where the wire ends up**: To and PIN read `S1 → ECU` and `18`, and so does the connector picture.
-- **Remove second wire**, in the right-click menu of a pin with two wires, takes out one of them and leaves the other.
+- **Remove wire to …** and **Clear wire to …**, in the right-click menu of a pin with two wires, take out the wire they name
+  and leave the other. On a pin of the connector picture both wires are listed.
 - **Clear pin**, in the right-click menu of a pin table, empties a row and takes its wire out at both ends. Deleting a splice
   takes its wires out of the tables too.
 - **Pick where a wire goes.** The To and PIN cells open a list: the connectors this one is joined to, then their pins,
@@ -105,6 +106,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Moving a wire that only one end has written** no longer replaces another wire in the pin that stays: it is refused, and the
+  message names the pin that is taken.
 - **Clearing one of two rows that hold the same wire** no longer takes it out of the other row and the far end.
 - **A wire to a cavity the connector type does not have** no longer adds that cavity to the connector.
 - **Labels on a branch can be undone and are saved.** Typing in one is one undo step, and Esc puts the old text back.

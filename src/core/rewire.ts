@@ -54,8 +54,8 @@ export const endLabel = (end: End): string => (end.cavity ? `${end.connector}.${
 
 export type RewireOutcome =
   | { ok: true }
-  /** the cavity asked for already has a wire, going to `other` */
-  | { ok: false; reason: "occupied"; other: string }
+  /** the cavity asked for, or the one at `at`, already has a wire, going to `other` */
+  | { ok: false; reason: "occupied"; other: string; at?: string }
   /** a wire from a connector to itself is not a wire */
   | { ok: false; reason: "same-connector" }
   /** the end is dropped where it already was */
@@ -314,6 +314,15 @@ function occupant(f: Found | null, other: End): string | null {
 }
 
 /**
+ * Refuses to move a wire whose kept end has no row for it: one written only at the
+ * end it leaves, in a pin whose own row has a different wire, which would be lost.
+ */
+function keptElsewhere(fk: Found | null, kept: End, old: End): RewireOutcome | null {
+  const other = occupant(fk, old);
+  return other ? { ok: false, reason: "occupied", at: endLabel(kept), other } : null;
+}
+
+/**
  * A cavity that some other cavity already sends its wire to, though none of its
  * own rows says so (a wire written on one side only). Returns that other cavity.
  * One that a row does answer is the other wire of a cavity with two, and leaves
@@ -550,6 +559,8 @@ export function moveWireEnd(
   if (busy) return { ok: false, reason: "occupied", other: busy };
 
   const fk = rowOf(tables, kept, old);
+  const refused = keptElsewhere(fk, kept, old);
+  if (refused) return refused;
   // the two cavities already have a wire between them: moved there this one
   // would lie on top of it and be lost
   const between = rowOf(tables, target, kept);
@@ -620,6 +631,8 @@ export function connectViaSplice(
   const taken =
     destText(ft) || (op.kind === "new" ? destText(fk) : "") || (pointedAt(tables, target, kept) ?? "");
   if (taken) return { ok: false, reason: "occupied", other: taken };
+  const refused = old && keptElsewhere(fk, kept, old);
+  if (refused) return refused;
 
   const fo = old ? rowOf(tables, old, kept) : null;
   const { name: splice, split } = addSpliceBetween(doc, kept.connector, target.connector);
