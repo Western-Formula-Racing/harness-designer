@@ -9,33 +9,25 @@ export const it = {
 
   /* ---------------- top bar ---------------- */
   "topbar.new": "Nuovo",
-  "topbar.new.tip": "Nuovo documento vuoto",
   "topbar.sample": "Esempio",
-  "topbar.sample.tip": "Carica lo schema di esempio",
   "topbar.open": "Apri…",
-  "topbar.open.tip": "Apri un file .json",
   "topbar.save": "Salva",
-  "topbar.save.tip": "Salva su file .json (Ctrl+S)",
   "topbar.insert": "Inserisci",
   "topbar.insert.tip": "Inserisci tabelle, note, revisioni, cartiglio",
   "topbar.export": "Esporta",
-  "topbar.export.tip": "Esporta Excel, SVG, PNG, CSV o stampa",
   "topbar.check": "Verifica",
   "topbar.check.tip": "Controlla la coerenza di tabelle, incroci e riferimenti",
   "topbar.undo.tip": "Annulla (Ctrl+Z)",
   "topbar.redo.tip": "Ripristina (Ctrl+Y)",
   "topbar.fit": "Adatta vista",
-  "topbar.fit.tip": "Adatta la vista al contenuto (F)",
   "topbar.snap": "Griglia",
   "topbar.square": "Squadra",
   "topbar.square.tip":
     "Rami solo orizzontali o verticali: l’angolo si forma da sé e segue il nodo che sposti",
   "topbar.snap.tip": "Aggancia gli elementi alla griglia",
-  "topbar.plugins": "Plugin",
   "topbar.plugins.tip": "Gestisci le estensioni installate",
   "topbar.language.tip": "Lingua dell'interfaccia",
   "topbar.commands": "Comandi",
-  "topbar.commands.tip": "Cerca un comando (Ctrl+K)",
   "topbar.menu": "Menù",
   "topbar.menu.close": "Chiudi il menù",
   "topbar.section.document": "Documento",
@@ -46,7 +38,6 @@ export const it = {
   "topbar.section.tools": "Strumenti",
 
   /* ---------------- vista schema ---------------- */
-  "view.mode": "Vista",
   "view.mode.tip": "Scegli cosa mostrare: foglio, schema, entrambi o le tabelle (V)",
   "view.mode.board": "Solo foglio",
   "view.mode.schematic": "Solo schema",
@@ -69,13 +60,11 @@ export const it = {
   "cmd.schematicReset": "Rimetti a posto i riquadri dello schema",
   "toast.schematicReset": "Riquadri dello schema rimessi in disposizione automatica",
   "toast.schematicPlaced": "Nessun riquadro spostato a mano: la disposizione è già automatica",
-  "common.on": "ON",
 
   /* ---------------- appearance and navigation ---------------- */
   "topbar.file": "File",
   "topbar.file.tip": "Nuovo, apri, esempio ed esportazioni",
   "topbar.branch": "Ramo",
-  "topbar.branch.tip": "Disegna un ramo del fascio (B)",
   "topbar.check.count": "Verifica: {n} da controllare",
   "topbar.check.none": "Verifica: nessun problema",
   "theme.tip": "Aspetto dell'interfaccia",
@@ -133,7 +122,6 @@ export const it = {
     "Un errore nel tuo plugin non ferma il programma: viene isolato e mostrato nel pannello, con il plugin segnato come non riuscito.",
   "guide.plugins.rules.trust":
     "I plugin girano con gli stessi permessi della pagina. Installa solo ciò di cui ti fidi, e dillo anche a chi userà il tuo.",
-  "common.off": "OFF",
 
   /* ---------------- canvas ---------------- */
   "canvas.zoom": "{percent}%",
@@ -246,59 +234,15 @@ export const it = {
   "export.png": "Esporta PNG",
   "export.csv": "Distinta fili CSV",
   "export.print": "Stampa",
-  "export.json": "Salva JSON",
 
   /* ---------------- pannello proprietà ---------------- */
-  "props.title": "Proprietà",
-  "props.empty": "Nessuna selezione.",
-  "props.emptyHelp":
-    "Seleziona un elemento sul foglio per modificarne le proprietà, oppure usa il tasto destro per disegnare e modificare.",
   "props.quickGuide": "Guida rapida",
-  "props.guide.rightClick": "<b>Tasto destro</b> ovunque: menù con tutte le azioni disponibili.",
-  "props.guide.branch":
-    "<b>Disegno ramo</b> (tasto <b>B</b>): clic in sequenza per i punti; il nodo evidenziato in azzurro è quello a cui ti aggancerai.",
-  "props.guide.drag":
-    "Trascina gli elementi per spostarli; trascina il vuoto per la vista, rotella per lo zoom.",
-  "props.guide.keys":
-    "<b>Canc</b> elimina la selezione, <b>Ctrl+Z</b> annulla, <b>Ctrl+K</b> cerca un comando.",
 
-  "props.node.connector": "Nodo / Connettore",
-  "props.node.junction": "Giunzione",
-  "props.node.junctionNote":
-    "Nodo interno del fascio. I connettori e gli splice si applicano alle estremità: disegna un ramo da qui e trasforma la sua estremità in terminale.",
-  "props.field.type": "Tipo",
-  "props.field.type.junction": "Giunzione",
-  "props.field.type.connector": "Connettore",
-  "props.field.style": "Stile connettore",
-  "props.field.name": "Nome (es. C1, P1, QC1)",
-  "props.field.refs": "Riferimenti note (es. [1, 2, 5])",
-  "props.field.x": "X",
-  "props.field.y": "Y",
-  "props.createCavity": "Crea tabella cavità",
   "props.delete": "Elimina",
 
-  "props.segment.title": "Ramo del fascio",
-  "props.field.length": "Lunghezza (es. 12 ft, 30 cm)",
-  "props.field.covering": "Coperture / riferimenti (es. [20, 14])",
-  "props.addInline": "Aggiungi etichetta inline",
-  "props.split": "Dividi ramo",
-
-  "props.inline.title": "Etichetta / componente inline",
-  "props.field.text": "Testo",
-  "props.field.color": "Colore (nome o #hex)",
-  "props.field.position": "Posizione lungo il ramo (da 0 a 1)",
-
   "props.table.title": "Tabella",
-  "props.field.tableTitle": "Titolo",
   "props.field.linkedNode": "Connettore collegato",
   "props.linkedNode.none": "(nessuno)",
-  "props.table.colorHelp":
-    "Nella colonna Colore scrivi un colore (rosso, nero, #hex…) o più colori separati da virgola per un campione a fasce.",
-  "props.table.addRow": "+ Riga",
-  "props.table.removeRow": "− Riga",
-  "props.table.addCol": "+ Colonna",
-  "props.table.removeCol": "− Colonna",
-  "props.table.deleteTable": "Elimina tabella",
   "props.table.rowMenu": "Azioni riga {n}",
   "props.table.insertAbove": "Inserisci riga sopra",
   "props.table.insertBelow": "Inserisci riga sotto",
@@ -308,15 +252,7 @@ export const it = {
   "props.table.moveDown": "Sposta giù",
   "props.table.deleteColumn": "Elimina colonna {n}",
   "props.table.importCsv": "Importa CSV…",
-  "props.table.autoLink": "Tracciamento automatico",
-  "props.table.autoLinkHelp":
-    "Compilando «Verso» e «PIN» viene riempita da sé la cavità corrispondente nel connettore di arrivo, con lo stesso colore e la stessa sezione.",
-  "props.table.autoLinkOffHelp":
-    "Tabella isolata: quello che scrivi qui resta un appunto. Non compila gli altri connettori, non viene compilata da loro e non partecipa al controllo dei due capi.",
   "props.table.autoLinkOff": "Tracciamento automatico disattivato",
-  "props.table.colorCell": "Colore riga {r}: {value}",
-  "props.table.headerCell": "Intestazione colonna {n}",
-  "props.table.cell": "Riga {r}, colonna {c}",
   "props.linkedNode.unnamed": "(connettore senza nome)",
 
   "props.titleblock.title": "Cartiglio",
@@ -332,15 +268,12 @@ export const it = {
   /* ---------------- intestazioni tabelle predefinite ---------------- */
   "table.head.cavity": "Cavità",
   "table.head.dest": "Verso",
-  "table.head.conductor": "Conduttore",
   "table.head.color": "Colore",
   "table.head.section": "Sezione",
   "table.head.type": "Tipo filo",
   "table.head.length": "Lunghezza",
-  "table.head.contactPn": "PN contatto",
   "table.head.notes": "Note",
   "table.head.function": "Funzione",
-  "table.head.din": "DIN",
   "table.head.pin": "PIN",
   "table.head.num": "#",
   "table.head.note": "Nota",
@@ -424,8 +357,6 @@ export const it = {
   "dialog.covering.label": "Coperture (es. [20, 14])",
   "dialog.text.title": "Testo dell'etichetta",
   "dialog.text.label": "Testo",
-  "dialog.tableTitle.title": "Titolo della tabella",
-  "dialog.tableTitle.label": "Titolo",
   "dialog.refs.title": "Riferimenti alle note",
   "dialog.refs.label": "Riferimenti (es. [1, 2, 5])",
   "dialog.coordinates.title": "Coordinate del nodo",
@@ -637,7 +568,6 @@ export const it = {
   "toast.titleTaken": "Un'altra tabella ha già questo nome",
   "toast.titleUnlinked":
     "Questa è la tabella di {name}: il titolo deve iniziare con quel nome. Rinomina il connettore per rinominare entrambi. Se la tabella è di un altro connettore, sceglilo con Collega a un connettore… nel menu del tasto destro della tabella.",
-  "toast.offlineReady": "Applicazione disponibile anche offline",
   "toast.updateReady": "È pronta una versione più recente",
   "toast.updateReload": "Ricarica",
   "toast.wirelistUpdated": "Distinta fili aggiornata: {n} fili",
@@ -703,7 +633,6 @@ export const it = {
   "menu.termination": "Terminale…",
   "table.title.housings": "Alloggiamenti",
   "table.title.terminations": "Terminali",
-  "table.head.termination": "Terminazione",
   "catalog.head.name": "Nome",
   "catalog.head.cavities": "N. di cavità",
   "catalog.head.manufacturer": "Produttore",
