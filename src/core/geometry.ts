@@ -1,4 +1,4 @@
-import type { Point, Rect } from "./types";
+import type { Point } from "./types";
 
 /** Snap grid step, in document units. */
 export const GRID = 10;
@@ -109,19 +109,4 @@ export function readableAngle(radians: number): number {
   if (deg > 90) deg -= 180;
   if (deg < -90) deg += 180;
   return deg;
-}
-
-export function rectUnion(a: Rect, b: Rect): Rect {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return {
-    x,
-    y,
-    w: Math.max(a.x + a.w, b.x + b.w) - x,
-    h: Math.max(a.y + a.h, b.y + b.h) - y,
-  };
-}
-
-export function inflate(r: Rect, by: number): Rect {
-  return { x: r.x - by, y: r.y - by, w: r.w + by * 2, h: r.h + by * 2 };
 }

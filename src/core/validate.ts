@@ -6,16 +6,19 @@ import { connectorType } from "./connectortypes";
 import {
   cavityTables,
   cell,
+  destLabel,
   findNode,
   isBlankCell,
   isOrphanTable,
   nodeForTable,
   resolveDest,
+  rowDest,
   rowTowards,
   tableForNode,
   titleMatchesName,
 } from "./doc";
 import type { CavityTable } from "./doc";
+import { LayeredRegistry } from "./registry";
 import { checkMates } from "./mates";
 import { checkModules, hasText } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
@@ -133,10 +136,8 @@ const duplicateCavities: ValidationRule = {
       for (const row of table.rows) {
         const cavity = cell(row, cols.cavity);
         if (!cavity) continue;
-        const dest = resolveDest(row, cols);
-        const key = dest ? `${dest.connector}.${dest.cavity}` : "";
         const list = byCavity.get(cavity) ?? [];
-        list.push(key);
+        list.push(destLabel(row, cols));
         byCavity.set(cavity, list);
       }
 
@@ -221,9 +222,9 @@ const crossReferences: ValidationRule = {
           continue;
         }
 
-        const back = cell(targetRow, target.cols.dest);
-        const bm = resolveDest(targetRow, target.cols);
-        if (!back) {
+        const back = rowDest(targetRow, target.cols);
+        const bm = back.kind === "cavity" ? back : null;
+        if (back.kind === "none") {
           issues.push({
             rule: "cross-references",
             severity: "warning",
@@ -839,12 +840,11 @@ export const builtinRules: ValidationRule[] = [
 
 /* ---------------- extensible registry ---------------- */
 
-const extraRules = new Map<string, ValidationRule>();
+const extraRules = new LayeredRegistry<ValidationRule>();
 
 /** Adds a validation rule (plugin API). Returns the function that removes it. */
 export function registerRule(rule: ValidationRule): () => void {
-  extraRules.set(rule.id, rule);
-  return () => extraRules.delete(rule.id);
+  return extraRules.register(rule.id, rule);
 }
 
 export function allRules(): ValidationRule[] {

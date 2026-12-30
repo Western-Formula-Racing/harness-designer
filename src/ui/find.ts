@@ -12,7 +12,7 @@ import type { FindTarget, ReplaceResult } from "@/core/find";
 import type { Selection } from "@/core/types";
 import type { FoundMarks } from "@/render/tables";
 import { icon } from "./icons";
-import { closePanel, isPanelOpen, openPanel } from "./panel";
+import { isPanelOpen, openPanel } from "./panel";
 import { HEAD_ROW, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import { inTableView, tableView } from "./tableview";
 import { setViewMode, showsBoard, showsTables } from "./viewmode";
@@ -357,8 +357,4 @@ export function openFind(app: AppContext, mode: FindMode): void {
     },
   });
   search(app);
-}
-
-export function closeFind(): void {
-  closePanel(PANEL_ID);
 }

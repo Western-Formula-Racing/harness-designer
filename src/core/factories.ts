@@ -4,7 +4,7 @@ import type { CatalogKind } from "./catalog";
 import { uid } from "./ids";
 import type { Cable, HarnessDoc, HNode, Table, WireUnit } from "./types";
 import { routeWires, wireRowsWithLength, type RoutedWire } from "./routing";
-import { namesCables, namesNets, type CableLine } from "./wirelist";
+import { namesCables, namesNets, wireColumns, type CableLine, type WireColumn } from "./wirelist";
 import { sectionHeading } from "./wiresize";
 import type { Translate } from "@/i18n";
 
@@ -76,17 +76,20 @@ export function titleBlock(x: number, y: number): Table {
 }
 
 /** The columns for nets and cables come last, where the ones before them keep their places. */
-export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false, cables = false): string[] => [
-  t("table.head.num"),
-  t("table.head.from"),
-  t("table.head.to"),
-  t("table.head.function"),
-  t("table.head.color"),
-  sectionHeading(unit, t("table.head.section")),
-  t("table.head.length"),
-  ...(nets ? [t("table.head.net")] : []),
-  ...(cables ? [t("table.head.cable")] : []),
-];
+export const wireListHeadings = (t: Translate, unit?: WireUnit, nets = false, cables = false): string[] => {
+  const headings: Record<WireColumn, string> = {
+    num: t("table.head.num"),
+    from: t("table.head.from"),
+    to: t("table.head.to"),
+    func: t("table.head.function"),
+    color: t("table.head.color"),
+    section: sectionHeading(unit, t("table.head.section")),
+    length: t("table.head.length"),
+    net: t("table.head.net"),
+    cable: t("table.head.cable"),
+  };
+  return wireColumns(nets, cables).map((column) => headings[column]);
+};
 
 /** What to do with the shield at each end: whoever makes the cable works from the wire list alone. */
 const shieldEnds = (t: Translate, cable: Cable, ends: readonly [string, string]): string[] =>

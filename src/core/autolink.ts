@@ -5,9 +5,11 @@ import { columnUnit, sameSize, sizeAcross, wireUnitOf } from "./wiresize";
 import {
   cavityTables,
   cell,
+  destLabel,
   isAutoLinkEnabled,
   isBlankCell,
   resolveDest,
+  rowDest,
   rowTowards,
   tableColumns,
   writeDest,
@@ -38,7 +40,7 @@ export type AutoLinkStatus =
   | "already"
   /** the link already existed and colour, section or type were updated at the other end */
   | "updated"
-  /** the target cavity points at another connector: left untouched */
+  /** the target cavity points at another connector or a splice: left untouched */
   | "conflict"
   /** the row states no usable destination */
   | "no-destination"
@@ -169,19 +171,24 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
     created = true;
   }
 
-  const existing = resolveDest(targetRow, target.cols);
-  if (existing && (existing.connector !== source.owner || existing.cavity !== cavity)) {
+  const existing = rowDest(targetRow, target.cols);
+  // the source's own name with no cavity is this link half written, and is completed
+  const elsewhere =
+    existing.kind === "cavity"
+      ? existing.connector !== source.owner || existing.cavity !== cavity
+      : existing.kind === "name" && existing.name !== source.owner;
+  if (elsewhere) {
     return {
       status: "conflict",
       from,
       to,
       targetTableId: target.table.id,
-      conflictWith: label(existing.connector, existing.cavity),
+      conflictWith: destLabel(targetRow, target.cols),
     };
   }
 
   // link confirmed by both ends: from here on they describe the same wire
-  const already = !!existing;
+  const already = existing.kind === "cavity";
   if (!already) writeDest(targetRow, target.cols, { connector: source.owner, cavity });
 
   const updatedFields: ("color" | "section" | "type")[] = [];
@@ -228,11 +235,18 @@ export function autoLinkAll(doc: HarnessDoc): AutoLinkResult[] {
   return results;
 }
 
-/** True if the given row holds a destination that tracking would act on. */
-export function rowHasDestination(table: Table, rowIndex: number): boolean {
+/**
+ * True if the given row holds a wire: to a cavity, or to a splice or a ring by
+ * its name alone. The bare name of a connector that has a cavity table is a
+ * destination still waiting for its pin.
+ */
+export function rowHasDestination(doc: HarnessDoc, table: Table, rowIndex: number): boolean {
   const cols = tableColumns(table);
   const row = table.rows[rowIndex];
-  return !!row && !!cell(row, cols.cavity) && !!resolveDest(row, cols);
+  if (!cell(row, cols.cavity)) return false;
+  const dest = rowDest(row, cols);
+  if (dest.kind !== "name") return dest.kind === "cavity";
+  return !cavityTables(doc).some((ct) => ct.owner === dest.name);
 }
 
 /**

@@ -93,6 +93,27 @@ export const endpointConnector = (endpoint: string): string =>
 /** A length written as nothing at all, `0 mm` or `0,0 cm`. A bare `0` is as likely a field nobody filled in. */
 const ZERO_RE = /^0+(?:[.,]0+)?\s*(?:[a-z]+|["'])$/i;
 
+/** Branches and splices by id, so that a long path is not one search of the document per step. */
+interface DocIndex {
+  nodes: Map<string, HNode>;
+  segments: Map<string, Segment>;
+  splices: Set<string>;
+}
+
+const isSplice = (n: HNode): boolean => n.style === "splice" && !!n.name.trim();
+
+function indexDoc(doc: HarnessDoc): DocIndex {
+  const nodes = new Map<string, HNode>();
+  const segments = new Map<string, Segment>();
+  const splices = new Set<string>();
+  for (const n of doc.nodes) {
+    if (!nodes.has(n.id)) nodes.set(n.id, n);
+    if (isSplice(n)) splices.add(n.id);
+  }
+  for (const s of doc.segments) if (!segments.has(s.id)) segments.set(s.id, s);
+  return { nodes, segments, splices };
+}
+
 /**
  * Length of one branch in millimetres, or `null` when it is not readable.
  *
@@ -101,20 +122,25 @@ const ZERO_RE = /^0+(?:[.,]0+)?\s*(?:[a-z]+|["'])$/i;
  * it; anywhere else a branch of no length is a field nobody has filled in yet.
  */
 export function branchLengthMm(doc: HarnessDoc, seg: Segment | undefined): number | null {
+  return lengthOf(seg, (s) => doc.nodes.some((n) => (n.id === s.a || n.id === s.b) && isSplice(n)));
+}
+
+function lengthOf(seg: Segment | undefined, atSplice: (seg: Segment) => boolean): number | null {
   const mm = parseLengthMm(seg?.len);
   if (mm !== null || !seg || !ZERO_RE.test(seg.len.trim())) return mm;
-  const atSplice = doc.nodes.some(
-    (n) => (n.id === seg.a || n.id === seg.b) && n.style === "splice" && !!n.name.trim(),
-  );
-  return atSplice ? 0 : null;
+  return atSplice(seg) ? 0 : null;
 }
 
 /** Sum of the branch lengths along a path, or `null` if any of them is unreadable. */
 export function pathLengthMm(doc: HarnessDoc, path: readonly string[]): number | null {
+  return sumLengths(indexDoc(doc), path);
+}
+
+function sumLengths({ segments, splices }: DocIndex, path: readonly string[]): number | null {
+  const atSplice = (s: Segment): boolean => splices.has(s.a) || splices.has(s.b);
   let total = 0;
   for (const id of path) {
-    const seg = doc.segments.find((s) => s.id === id);
-    const mm = branchLengthMm(doc, seg);
+    const mm = lengthOf(segments.get(id), atSplice);
     if (mm === null) return null;
     total += mm;
   }
@@ -122,13 +148,13 @@ export function pathLengthMm(doc: HarnessDoc, path: readonly string[]): number |
 }
 
 /** A gap between successive branches can represent a step across a mated pair. */
-function jumpsJoint(doc: HarnessDoc, from: string, path: readonly string[]): boolean {
+function jumpsJoint({ nodes, segments }: DocIndex, from: string, path: readonly string[]): boolean {
   let at = from;
   for (const id of path) {
-    const seg = doc.segments.find((s) => s.id === id);
+    const seg = segments.get(id);
     if (!seg) return false;
     if (seg.a !== at && seg.b !== at) {
-      const mate = doc.nodes.find((n) => n.id === at)?.mate;
+      const mate = nodes.get(at)?.mate;
       if (!mate || (seg.a !== mate && seg.b !== mate)) return false;
       return true;
     }
@@ -147,6 +173,7 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
   }
 
   let graph: Map<string, Link[]> | undefined;
+  let index: DocIndex | undefined;
   return buildWireList(doc).map((wire) => {
     const a = byName.get(endpointConnector(wire.from));
     const b = byName.get(endpointConnector(wire.to));
@@ -156,12 +183,13 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
 
     const path = pathInGraph((graph ??= adjacency(doc)), a.id, b.id);
     if (!path) return { wire, path: [], lengthMm: null, unreachable: true, jointed: false };
+    index ??= indexDoc(doc);
     // The sum across a joint would give neither wire’s cut length.
-    const jointed = jumpsJoint(doc, a.id, path);
+    const jointed = jumpsJoint(index, a.id, path);
     return {
       wire,
       path,
-      lengthMm: jointed ? null : pathLengthMm(doc, path),
+      lengthMm: jointed ? null : sumLengths(index, path),
       unreachable: false,
       jointed,
     };

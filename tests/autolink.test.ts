@@ -268,8 +268,8 @@ describe("mutual linking", () => {
   it("a row with no destination has no effect", () => {
     const doc = build();
     expect(autoLinkRow(doc, "t1", 1).status).toBe("no-destination");
-    expect(rowHasDestination(findTable(doc, "t1")!, 1)).toBe(false);
-    expect(rowHasDestination(findTable(doc, "t1")!, 0)).toBe(true);
+    expect(rowHasDestination(doc, findTable(doc, "t1")!, 1)).toBe(false);
+    expect(rowHasDestination(doc, findTable(doc, "t1")!, 0)).toBe(true);
   });
 
   it("works with the historical single-column C3.3 format too", () => {
@@ -350,6 +350,67 @@ describe("not-connected cells", () => {
     };
     // "Dest C3" with no pin stays without a cavity: nothing is inferred
     expect(resolveDest(table.rows[0], tableColumns(table))).toBeNull();
+  });
+});
+
+describe("a cavity that already goes somewhere without a cavity number", () => {
+  const link = (head: string[], source: string[], far: string[][]) => {
+    const node = (id: string, style: string) => ({ id, x: 0, y: 0, kind: "connector", name: id, style });
+    const table = (id: string, rows: string[][]) => ({
+      id: `t${id}`,
+      node: id,
+      x: 0,
+      y: 0,
+      kind: "table",
+      title: id,
+      head,
+      rows,
+    });
+    const doc = normalizeDoc({
+      nodes: [node("A", "plug"), node("B", "plug"), node("S1", "splice")],
+      tables: [table("A", [source]), table("B", far)],
+    });
+    return { result: autoLinkRow(doc, "tA", 0), rows: findTable(doc, "tB")!.rows };
+  };
+  const ONE = ["Cavity", "To", "Colour"];
+  const SPLIT = ["Cavity", "To", "PIN"];
+
+  it("keeps its wire to a splice and reports the conflict", () => {
+    const { result, rows } = link(ONE, ["1", "B.1", "Red"], [["1", "S1", ""]]);
+    expect(result.status).toBe("conflict");
+    expect(result.conflictWith).toBe("S1");
+    expect(rows).toEqual([["1", "S1", ""]]);
+  });
+
+  it("keeps it in a table with a PIN column too", () => {
+    const { result, rows } = link(SPLIT, ["1", "B", "1"], [["1", "S1", ""]]);
+    expect(result.conflictWith).toBe("S1");
+    expect(rows).toEqual([["1", "S1", ""]]);
+  });
+
+  it("uses the free row of a cavity whose other row goes to a splice", () => {
+    const { result, rows } = link(
+      ONE,
+      ["1", "B.1", ""],
+      [
+        ["1", "S1", ""],
+        ["1", "", ""],
+      ],
+    );
+    expect(result.status).toBe("linked");
+    expect(rows.map((r) => r[1])).toEqual(["S1", "A.1"]);
+  });
+
+  it("completes a destination that names the source connector and no pin", () => {
+    const { result, rows } = link(SPLIT, ["1", "B", "1"], [["1", "A", ""]]);
+    expect(result.status).toBe("linked");
+    expect(rows).toEqual([["1", "A", "1"]]);
+  });
+
+  it("takes a dash for a free cavity", () => {
+    const { result, rows } = link(ONE, ["1", "B.1", ""], [["1", "—", ""]]);
+    expect(result.status).toBe("linked");
+    expect(rows).toEqual([["1", "A.1", ""]]);
   });
 });
 

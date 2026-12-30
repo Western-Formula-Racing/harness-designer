@@ -19,7 +19,15 @@
  */
 
 import { colorsOf } from "@/core/colors";
-import { declaredColor, findNode, findSegment, nodeDegree, segmentPath, segmentsOf } from "@/core/doc";
+import {
+  declaredColor,
+  findNode,
+  findSegment,
+  nodeDegree,
+  nodeForTable,
+  segmentPath,
+  segmentsOf,
+} from "@/core/doc";
 import { endpointConnector, namedNodes, routeWires } from "@/core/routing";
 import type { RoutedWire } from "@/core/routing";
 import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";
@@ -51,7 +59,7 @@ const CASING_W = STRAND_W + 1.8;
 const BAND_GROUND_PAIR = 0.7;
 const BAND_GROUND = 0.5;
 /** How far a banded wire runs before its pattern of marks begins again. */
-const BAND_PERIOD = 15;
+export const BAND_PERIOD = 15;
 /** How far the far edge of a mark runs ahead of its near one, which is its lean. */
 const SPIRAL_LEAN = 3.5;
 /**
@@ -71,8 +79,8 @@ const MIN_BEND_R = 3.5;
  * and a strand that shoots off the sheet is worse than a blunt corner.
  */
 const MITER_LIMIT = 2.6;
-/** Fallback for a colour cell that names nothing recognizable. */
-const UNKNOWN = "#9aa3ad";
+/** Colour of a wire whose cell names nothing that can be recognized. */
+export const UNKNOWN_WIRE = "#9aa3ad";
 /**
  * How wide a mark has to come out on screen before it is worth drawing, in
  * screen pixels.
@@ -102,6 +110,32 @@ export interface Sight {
   visible: Rect;
 }
 
+/** Where one colour is printed within each repeat of a banded wire. */
+export interface BandMark {
+  color: string;
+  /** distance from the start of the repeat, and how far the mark runs */
+  start: number;
+  length: number;
+}
+
+/**
+ * The marks of a banded wire, shared by the sheet and the schematic so that one
+ * wire reads the same in both.
+ *
+ * The first colour is the ground and is laid full length, so only the others
+ * come back: they divide what the ground does not hold, in the order written.
+ */
+export function bandMarks(bands: readonly string[]): BandMark[] {
+  if (bands.length < 2) return [];
+  const ground = bands.length === 2 ? BAND_GROUND_PAIR : BAND_GROUND;
+  const share = (1 - ground) / (bands.length - 1);
+  return bands.slice(1).map((color, k) => ({
+    color,
+    start: (ground + k * share) * BAND_PERIOD,
+    length: share * BAND_PERIOD,
+  }));
+}
+
 /** True when a box lies wholly outside the window, with room to spare. */
 function outOfSight(
   sight: Sight | null,
@@ -122,7 +156,11 @@ export interface WireSet {
 }
 
 /** The wires a selection is asking about, or an empty list when it asks about nothing. */
-function wiresFor(doc: HarnessDoc, sel: Selection | WireSet | null, routes: RoutedWire[]): RoutedWire[] {
+export function wiresFor(
+  doc: HarnessDoc,
+  sel: Selection | WireSet | null,
+  routes: RoutedWire[],
+): RoutedWire[] {
   if (!sel) return [];
   if ("wires" in sel) return routes.filter(({ wire }) => sel.wires.has(`${wire.from} ${wire.to}`));
 
@@ -131,8 +169,12 @@ function wiresFor(doc: HarnessDoc, sel: Selection | WireSet | null, routes: Rout
   }
 
   if (sel.type === "node" || sel.type === "table") {
-    const nodeId = sel.type === "node" ? sel.id : (doc.tables.find((t) => t.id === sel.id)?.node ?? "");
-    if (!nodeId || !findNode(doc, nodeId)) return [];
+    let nodeId = sel.id;
+    if (sel.type === "table") {
+      const table = doc.tables.find((t) => t.id === sel.id);
+      nodeId = (table && nodeForTable(doc, table)?.id) ?? "";
+    }
+    if (!findNode(doc, nodeId)) return [];
     const byName = namedNodes(doc);
     const own = new Set(segmentsOf(doc, nodeId).map((s) => s.id));
     return routes.filter((r) => {
@@ -886,8 +928,8 @@ export function drawWirePreview(
     };
 
     pieces.forEach((piece, index) => {
-      const bands = colorsOf(colorOfPiece(index)) ?? [UNKNOWN];
-      const base = bands[0] ?? UNKNOWN;
+      const bands = colorsOf(colorOfPiece(index)) ?? [UNKNOWN_WIRE];
+      const base = bands[0] ?? UNKNOWN_WIRE;
       const gap = (i: number): number =>
         BUNDLE_EDGE + (laneOf.get(piece[i]!.seg)?.get(route.wire.index) ?? 0) * STRAND_GAP;
 
@@ -927,16 +969,10 @@ export function drawWirePreview(
       // the third and fourth without a word, so "white,yellow,red,white" came
       // out exactly like "white,yellow".
       //
-      // The first colour is the ground and holds half of every repeat; the rest
-      // share the other half between them. It is already on, full length, so
-      // only the marks are drawn: each one a dash the length of its share, with
-      // as much space after it as the rest of the repeat, offset to where in the
-      // repeat it belongs.
-      if (bands.length < 2) return;
-      const ground = bands.length === 2 ? BAND_GROUND_PAIR : BAND_GROUND;
-      const share = (1 - ground) / (bands.length - 1);
-      const mark = share * BAND_PERIOD;
-      if (sight && mark * sight.scale < MARK_MIN_PX) return;
+      // The ground is already on, full length, so only the marks are drawn.
+      const spots = bandMarks(bands);
+      const mark = spots[0]?.length;
+      if (mark === undefined || (sight && mark * sight.scale < MARK_MIN_PX)) return;
 
       // The marks lean, because on a real wire they are wound round it: seen
       // from the side a band crosses at an angle, not square. Each one is a
@@ -961,10 +997,9 @@ export function drawWirePreview(
       /** The place on the far edge opposite a distance along the near one. */
       const across = (along: number): Point => pointAt(far, Math.min(along / near.len + lean, 1) * far.len);
 
-      bands.slice(1).forEach((color, k) => {
-        const begins = (ground + k * share) * BAND_PERIOD;
+      spots.forEach(({ color, start }) => {
         let marks = "";
-        for (let along = begins; along + mark < near.len; along += BAND_PERIOD) {
+        for (let along = start; along + mark < near.len; along += BAND_PERIOD) {
           const from = pointAt(near, along);
           // one mark is smaller than the slack allowed here, so its own corner
           // is enough to place it

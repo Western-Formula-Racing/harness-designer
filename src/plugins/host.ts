@@ -47,11 +47,18 @@ interface StoredPlugin {
   contributions: string[];
 }
 
+/** What one activation's API object is allowed to do: nothing once revoked. */
+interface Session {
+  revoked: boolean;
+}
+
 /** A live entry: the record shown in the panel plus the cleanups to run. */
 interface Entry {
   record: PluginRecord;
   enabled: boolean;
   plugin: HarnessPlugin | null;
+  /** the current activation, from its import until it is disabled or fails */
+  session: Session | null;
   disposers: Array<() => void>;
   kinds: Set<ContributionKind>;
 }
@@ -118,6 +125,11 @@ function fingerprint(text: string): string {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(36);
+}
+
+/** Last segment of an address: what names a built-in plugin wherever the app lives. */
+function fileName(address: string): string {
+  return address.split("/").pop() ?? "";
 }
 
 /** Provisional key, used until the module declares its own id. */
@@ -245,6 +257,7 @@ export function createPluginHost(opts: {
       record,
       enabled: stored?.enabled ?? true,
       plugin: null,
+      session: null,
       disposers: [],
       kinds: new Set(),
     };
@@ -258,6 +271,8 @@ export function createPluginHost(opts: {
     if (clash && clash !== entry) {
       // same plugin reinstalled from another source: the new entry replaces the old
       deactivate(clash);
+      // it may still be waiting its turn to load, and nothing could turn it off after
+      clash.enabled = false;
       entries.delete(declaredId);
     }
     entries.delete(oldId);
@@ -271,27 +286,45 @@ export function createPluginHost(opts: {
     entry.record.contributions = [...entry.kinds].map((k) => CONTRIBUTION_KEYS[k]);
   }
 
-  /** Records a removal and hands the plugin an idempotent revoke. */
-  function track(entry: Entry, kind: ContributionKind, off: () => void): () => void {
-    markContribution(entry, kind);
+  function runCleanup(entry: Entry, off: () => void): void {
+    try {
+      off();
+    } catch (err) {
+      console.error(`[harness] cleanup of plugin "${entry.record.id}" failed`, err);
+    }
+  }
+
+  /**
+   * Records a removal and hands the plugin an idempotent revoke. A revoked
+   * session has nobody left to run the removal later, so it runs at once.
+   */
+  function keep(entry: Entry, session: Session, off: () => void): () => void {
+    if (session.revoked) {
+      runCleanup(entry, off);
+      return () => undefined;
+    }
     entry.disposers.push(off);
     let done = false;
     return () => {
       if (done) return;
       done = true;
       const i = entry.disposers.indexOf(off);
-      if (i >= 0) entry.disposers.splice(i, 1);
-      try {
-        off();
-      } catch (err) {
-        console.error(`[harness] could not remove a contribution of "${entry.record.id}"`, err);
-      }
+      // gone from the list: disposal has already run it
+      if (i < 0) return;
+      entry.disposers.splice(i, 1);
+      runCleanup(entry, off);
     };
+  }
+
+  /** `keep`, for the contributions the panel lists. */
+  function track(entry: Entry, session: Session, kind: ContributionKind, off: () => void): () => void {
+    if (!session.revoked) markContribution(entry, kind);
+    return keep(entry, session, off);
   }
 
   /* --- API offerta al plugin --- */
 
-  function makeApi(entry: Entry): PluginAPI {
+  function makeApi(entry: Entry, session: Session): PluginAPI {
     const id = entry.record.id;
     const prefix = `harness.plugin.${id}.`;
     const required = (): AppContext => getApp();
@@ -333,7 +366,7 @@ export function createPluginHost(opts: {
             },
           };
           const off = required().commands.register(safe);
-          const remove = track(entry, "commands", off);
+          const remove = track(entry, session, "commands", off);
           refreshUi();
           return remove;
         },
@@ -341,11 +374,12 @@ export function createPluginHost(opts: {
 
       menu: {
         contribute: (contributor) =>
-          track(entry, "menu", registerMenuContributor(guard(contributor, [] as MenuItem[]))),
+          track(entry, session, "menu", registerMenuContributor(guard(contributor, [] as MenuItem[]))),
       },
 
       validation: {
-        addRule: (rule) => track(entry, "rules", registerRule({ ...rule, run: guard(rule.run, []) })),
+        addRule: (rule) =>
+          track(entry, session, "rules", registerRule({ ...rule, run: guard(rule.run, []) })),
       },
 
       exporters: {
@@ -363,7 +397,7 @@ export function createPluginHost(opts: {
             },
           };
           list.push(safe);
-          const remove = track(entry, "exporters", () => {
+          const remove = track(entry, session, "exporters", () => {
             const i = list.indexOf(safe);
             if (i >= 0) list.splice(i, 1);
             refreshUi();
@@ -377,6 +411,7 @@ export function createPluginHost(opts: {
         registerConnector: (symbol) =>
           track(
             entry,
+            session,
             "symbols",
             registerConnectorSymbol({
               ...symbol,
@@ -388,6 +423,7 @@ export function createPluginHost(opts: {
       colors: {
         // colour names cannot be revoked: they lie inert until the next reload
         registerName: (name, hex) => {
+          if (session.revoked) return;
           markContribution(entry, "colors");
           registerColorName(name, hex);
         },
@@ -396,6 +432,7 @@ export function createPluginHost(opts: {
       i18n: {
         // same for messages: overwriting them has no side effects
         add: (locale, messages) => {
+          if (session.revoked) return;
           markContribution(entry, "i18n");
           addMessages(locale, messages);
         },
@@ -404,6 +441,7 @@ export function createPluginHost(opts: {
         // the page is reloaded, at which point the plugin is not there to add
         // it again and the choice falls back on its own.
         registerLocale: (locale, name, messages) => {
+          if (session.revoked) return;
           markContribution(entry, "i18n");
           registerLocale(locale, name, messages);
         },
@@ -421,7 +459,7 @@ export function createPluginHost(opts: {
           const list = required().sidebarSections;
           const safe = guard<Parameters<typeof section>, void>(section, undefined);
           list.push(safe);
-          const remove = track(entry, "sidebar", () => {
+          const remove = track(entry, session, "sidebar", () => {
             const i = list.indexOf(safe);
             if (i >= 0) list.splice(i, 1);
             app()?.refreshProps();
@@ -435,13 +473,7 @@ export function createPluginHost(opts: {
         on: (event, fn) => {
           // the events exposed to plugins are a subset of the store's, with the
           // same payload; the cast is there purely for the compiler
-          const off = required().store.on(event, fn);
-          entry.disposers.push(off);
-          return () => {
-            const i = entry.disposers.indexOf(off);
-            if (i >= 0) entry.disposers.splice(i, 1);
-            off();
-          };
+          return keep(entry, session, required().store.on(event, fn));
         },
       },
 
@@ -462,7 +494,7 @@ export function createPluginHost(opts: {
       },
 
       onDispose: (fn) => {
-        entry.disposers.push(fn);
+        keep(entry, session, fn);
       },
     };
   }
@@ -497,8 +529,7 @@ export function createPluginHost(opts: {
   async function importModule(source: PluginSource): Promise<unknown> {
     if (source.kind !== "inline") {
       // built-in plugins embedded for the single-file build: no network, no import
-      const name = source.value.split("/").pop() ?? "";
-      const bundled = BUNDLED_SOURCES[name];
+      const bundled = BUNDLED_SOURCES[fileName(source.value)];
       if (bundled) return evaluateSource(bundled);
       return import(/* @vite-ignore */ moduleUrl(source));
     }
@@ -545,20 +576,28 @@ export function createPluginHost(opts: {
   }
 
   async function activate(entry: Entry): Promise<void> {
-    if (entry.plugin) return;
+    if (entry.session) return;
+    const session: Session = { revoked: false };
+    entry.session = session;
     delete entry.record.error;
+    const abort = (message: string): void => {
+      entry.session = null;
+      fail(entry, message);
+    };
 
+    // after every await: the plugin may have been disabled or removed meanwhile
     let module: unknown;
     try {
       module = await importModule(entry.record.source);
     } catch (err) {
-      fail(entry, importFailure(entry.record.source, err));
+      if (!session.revoked) abort(importFailure(entry.record.source, err));
       return;
     }
+    if (session.revoked) return;
 
     const candidate = (module as PluginModule | undefined)?.default;
     if (!isPlugin(candidate)) {
-      fail(entry, translate("plugins.error.noDefault"));
+      abort(translate("plugins.error.noDefault"));
       return;
     }
 
@@ -574,41 +613,51 @@ export function createPluginHost(opts: {
     entry.plugin = candidate;
 
     try {
-      await candidate.activate(makeApi(entry));
+      await candidate.activate(makeApi(entry, session));
     } catch (err) {
+      if (session.revoked) {
+        console.error(`[harness] plugin "${entry.record.id}" failed after being disabled`, err);
+        return;
+      }
       // half-finished activation: undo whatever was already registered
+      session.revoked = true;
       dispose(entry);
       entry.plugin = null;
-      fail(entry, errorText(err));
+      abort(errorText(err));
       return;
     }
 
+    if (session.revoked) {
+      // what it set up by hand after being disabled is out of the host's reach;
+      // unless a newer activation owns the plugin now, ask it to stop again
+      if (!entry.session) stop(entry, candidate);
+      return;
+    }
     entry.record.status = "enabled";
   }
 
   function dispose(entry: Entry): void {
     // reverse order: the last contribution registered is the first to go
-    for (const off of [...entry.disposers].reverse()) {
-      try {
-        off();
-      } catch (err) {
-        console.error(`[harness] cleanup of plugin "${entry.record.id}" failed`, err);
-      }
-    }
+    const disposers = entry.disposers.reverse();
     entry.disposers = [];
+    for (const off of disposers) runCleanup(entry, off);
     entry.kinds.clear();
+  }
+
+  function stop(entry: Entry, plugin: HarnessPlugin): void {
+    try {
+      plugin.deactivate?.();
+    } catch (err) {
+      console.error(`[harness] deactivate() of plugin "${entry.record.id}" failed`, err);
+    }
   }
 
   function deactivate(entry: Entry): void {
     const plugin = entry.plugin;
     entry.plugin = null;
-    if (plugin?.deactivate) {
-      try {
-        plugin.deactivate();
-      } catch (err) {
-        console.error(`[harness] deactivate() of plugin "${entry.record.id}" failed`, err);
-      }
-    }
+    if (entry.session) entry.session.revoked = true;
+    entry.session = null;
+    if (plugin) stop(entry, plugin);
     dispose(entry);
     entry.record.status = "disabled";
     delete entry.record.error;
@@ -618,16 +667,14 @@ export function createPluginHost(opts: {
 
   async function loadAll(): Promise<void> {
     const stored = readStored();
-    const byKey = new Map<string, StoredPlugin>();
-    for (const s of stored) {
-      byKey.set(s.id, s);
-      byKey.set(provisionalId(s.source), s);
-    }
 
     // built-in plugins first, then the ones the user installed
     for (const source of builtins) {
-      const key = provisionalId(source);
-      const known = byKey.get(key) ?? null;
+      // by file name: the rest of the address moves with the application folder
+      const known =
+        stored.find(
+          (s) => s.source.kind === "builtin" && fileName(s.source.value) === fileName(source.value),
+        ) ?? null;
       const entry = makeEntry(source, known);
       entries.set(entry.record.id, entry);
     }
@@ -679,13 +726,10 @@ export function createPluginHost(opts: {
     const entry = entries.get(id);
     if (!entry) return;
     deactivate(entry);
-    if (entry.record.source.kind === "builtin") {
-      // a built-in plugin comes back at startup anyway: it can only be disabled
-      entry.enabled = false;
-      entry.record.status = "disabled";
-    } else {
-      entries.delete(id);
-    }
+    // `loadAll` may be awaiting an earlier plugin and still have this one queued
+    entry.enabled = false;
+    // a built-in plugin comes back at startup anyway: it can only be disabled
+    if (entry.record.source.kind !== "builtin") entries.delete(id);
     persist();
     refreshUi();
   }

@@ -27,6 +27,7 @@ import { pointerAt } from "@/ui/pointer";
 import { uid } from "@/core/ids";
 import { cavityTable, notesTable, revisionsTable, titleBlock, routedWireList } from "@/core/factories";
 import { sampleDoc } from "@/core/sample";
+import { LayeredRegistry } from "@/core/registry";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { wireListRows } from "@/core/wirelist";
@@ -136,7 +137,7 @@ export interface AppBindableRegistry extends CommandRegistry {
 }
 
 class Registry implements AppBindableRegistry {
-  private commands = new Map<string, Command>();
+  private commands = new LayeredRegistry<Command>();
   private combos = new Map<string, Combo | null>();
   private app: AppContext | null = null;
 
@@ -145,11 +146,7 @@ class Registry implements AppBindableRegistry {
   }
 
   register(command: Command): () => void {
-    this.commands.set(command.id, command);
-    return () => {
-      // only if nobody replaced the command under the same id in the meantime
-      if (this.commands.get(command.id) === command) this.commands.delete(command.id);
-    };
+    return this.commands.register(command.id, command);
   }
 
   get(id: string): Command | undefined {
@@ -157,7 +154,7 @@ class Registry implements AppBindableRegistry {
   }
 
   all(): Command[] {
-    return [...this.commands.values()];
+    return this.commands.values();
   }
 
   run(id: string): void {
