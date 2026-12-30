@@ -43,7 +43,11 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `ids.ts`            | `uid(prefisso)` genera identificativi univoci; `seedIds(n)` riparte oltre il massimo trovato in un documento aperto                                                                                                                                     |
 | `geometry.ts`       | Passo della griglia, `clamp`/`snapTo`, distanze, punto lungo un segmento, proiezione parametrica, angoli sempre leggibili, unione di riquadri                                                                                                           |
 | `colors.ts`         | Dai nomi colore italiani e inglesi (e dai `#hex`) ai campioni a fasce dei fili bicolore; i plugin registrano nomi nuovi                                                                                                                                 |
-| `doc.ts`            | Costruzione, **normalizzazione** e interrogazione del documento: creazione di nodi e rami, divisione di un ramo, rinomina propagata alle tabelle, riconoscimento delle colonne e delle tabelle cavità, eliminazione con le sue conseguenze              |
+| `doc.ts`            | Costruzione del documento e ricerche di base: elementi per id, estremi e rami di un nodo, il legame fra connettore e tabella                                                                                                                            |
+| `normalize.ts`      | `normalizeDoc` e le invarianti su accoppiamenti e connettori: la barriera per tutto ciò che entra                                                                                                                                                       |
+| `branchpath.ts`     | La forma di un ramo: angoli automatici del disegno squadrato, pieghe, percorso e direzione di uscita da un nodo                                                                                                                                         |
+| `cavity.ts`         | Le tabelle cavità: riconoscimento delle colonne, destinazioni, righe, celle e celle vuote                                                                                                                                                               |
+| `graphedit.ts`      | Le modifiche al grafo: rinomina propagata alle tabelle, splice, accoppiamento, giunzioni, pieghe, divisione e fusione, eliminazione con le sue conseguenze                                                                                              |
 | `catalog.ts`        | Le tabelle degli **alloggiamenti** e dei **terminali**: chi usa cosa, rinomina ed eliminazione che portano con sé le tabelle cavità, e `syncCatalogs`, che dopo ogni modifica riscrive quantità e «dove si usa» e sceglie il simbolo di ogni connettore |
 | `nets.ts`           | Le **reti**: elenco, assegnazione dei pin, colori e colori diversi dalla rete, `syncNets` che dopo ogni modifica riempie le celle vuote                                                                                                                 |
 | `nettypes.ts`       | I tipi di rete e quello che dice un nome                                                                                                                                                                                                                |
@@ -291,14 +295,14 @@ Nessuna libreria a runtime significa nessun aggiornamento di sicurezza da insegu
 
 ## 6. Dove intervenire
 
-| Voglio aggiungere…                           | Tocco…                                                                                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Una nuova azione (con scorciatoia e ricerca) | Un comando in `ui/commands.ts` + la chiave `cmd.*` in `i18n/it.ts` e `en.ts`                                 |
-| Una voce del menù contestuale                | `ui/menus/`, nel modulo del bersaglio (o, da plugin, `menu.contribute`)                                      |
-| Un controllo nella verifica                  | Una `ValidationRule` in `core/validate.ts` (o, da plugin, `validation.addRule`)                              |
-| Un formato di esportazione                   | Un `Exporter` in `io/exporters.ts` (o, da plugin, `exporters.register`)                                      |
-| Un simbolo di terminale                      | `render/connectors.ts` (o, da plugin, `symbols.registerConnector`)                                           |
-| Una modifica sul foglio                      | `ui/sheet-edit.ts` (quale editor aprire) + `ui/inline-edit.ts` (il campo)                                    |
-| Un campo nel modello dati                    | `core/types.ts` + il valore predefinito in `core/doc.ts` (`normalizeDoc`), poi disegno e modifica sul foglio |
-| Una lingua                                   | Un dizionario nuovo in `src/i18n/` (o, da plugin, `i18n.add`)                                                |
-| Uno stile                                    | Solo `src/styles/app.css`, riusando le classi già inventariate nella sua intestazione                        |
+| Voglio aggiungere…                           | Tocco…                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Una nuova azione (con scorciatoia e ricerca) | Un comando in `ui/commands.ts` + la chiave `cmd.*` in `i18n/it.ts` e `en.ts`                                       |
+| Una voce del menù contestuale                | `ui/menus/`, nel modulo del bersaglio (o, da plugin, `menu.contribute`)                                            |
+| Un controllo nella verifica                  | Una `ValidationRule` in `core/validate.ts` (o, da plugin, `validation.addRule`)                                    |
+| Un formato di esportazione                   | Un `Exporter` in `io/exporters.ts` (o, da plugin, `exporters.register`)                                            |
+| Un simbolo di terminale                      | `render/connectors.ts` (o, da plugin, `symbols.registerConnector`)                                                 |
+| Una modifica sul foglio                      | `ui/sheet-edit.ts` (quale editor aprire) + `ui/inline-edit.ts` (il campo)                                          |
+| Un campo nel modello dati                    | `core/types.ts` + il valore predefinito in `core/normalize.ts` (`normalizeDoc`), poi disegno e modifica sul foglio |
+| Una lingua                                   | Un dizionario nuovo in `src/i18n/` (o, da plugin, `i18n.add`)                                                      |
+| Uno stile                                    | Solo `src/styles/app.css`, riusando le classi già inventariate nella sua intestazione                              |

@@ -5,7 +5,7 @@ import { Store } from "@/core/store";
 import { t } from "@/i18n";
 import { TITLE_ROW } from "@/render/tables";
 import { setCellView } from "@/ui/cellview";
-import { contextMenuItems } from "@/ui/contextmenu";
+import { contextMenuItems } from "@/ui/menus/dispatch";
 import type { InlineEditOptions } from "@/ui/inline-edit";
 import { editOnSheet } from "@/ui/sheet-edit";
 
