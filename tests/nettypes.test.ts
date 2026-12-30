@@ -110,9 +110,11 @@ describe("a pin that takes a type", () => {
   it("says when a net has no type, rather than passing it or failing it", () => {
     const doc = plugged(["BSPD_OK"], ["PWR_SW"]);
     expect(verdicts(doc)).toEqual(["untyped"]);
-    const found = validateDoc(doc, (k, p) => `${k} ${JSON.stringify(p)}`).filter((i) => i.rule === "modules");
+    const found = validateDoc(doc, (k, p) => `${k} ${JSON.stringify(p)}`).filter(
+      (i) => i.rule === "net-types",
+    );
     expect(found.map((i) => i.severity)).toEqual(["warning"]);
-    expect(found[0]!.message).toContain('"nets":"BSPD_OK"');
+    expect(found[0]!.message).toContain('"net":"BSPD_OK"');
     findNet(doc, "BSPD_OK")!.type = "SIGNAL";
     expect(verdicts(doc)).toEqual(["different"]);
   });

@@ -92,7 +92,7 @@ describe("adding a double crimp", () => {
       contextMenuItems(app, target, { x: 0, y: 0 }, { row: 0 }),
     ]) {
       const labels = items.map((i) => ("label" in i ? i.label : ""));
-      expect(labels.indexOf(LABEL)).toBe(labels.indexOf(t("menu.clearRow")) + 1);
+      expect(labels.indexOf(LABEL)).toBe(labels.indexOf(t("menu.clearPin")) + 1);
     }
   });
 

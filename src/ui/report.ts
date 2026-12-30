@@ -3,6 +3,7 @@ import { setColorExempt } from "@/core/exempt";
 import { validateDoc } from "@/core/validate";
 import type { Issue } from "@/core/types";
 import { openColorPicker, swatch } from "./colorpicker";
+import { showNet } from "./nets";
 
 function smallButton(label: string, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
@@ -94,17 +95,20 @@ export function renderReport(app: AppContext, host: HTMLElement, precomputed?: I
     const text = document.createElement("div");
     text.textContent = (issue.severity === "warning" ? "▲ " : "⚠ ") + issue.message;
     row.append(text);
-    const target = issue.target;
-    if (target) {
+    const { target, net } = issue;
+    if (target || net !== undefined) {
       text.tabIndex = 0;
       text.setAttribute("role", "button");
       const go = (): void => {
-        app.store.select(target);
-        const box = app.renderer.entityBBox(target);
-        if (box) app.renderer.centerOn(box);
+        if (target) {
+          app.store.select(target);
+          const box = app.renderer.entityBBox(target);
+          if (box) app.renderer.centerOn(box);
+        }
         // selecting used to send the sidebar back to the properties; here the
         // list has to stay put so the next problem is one click away
         app.showReport(issues);
+        if (net !== undefined) showNet(app, net);
       };
       // the whole box takes the click, the buttons in it stop their own
       row.addEventListener("click", go);
