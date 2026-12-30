@@ -96,6 +96,8 @@ export interface SchematicInteractionOptions {
   menuFor?(target: SchematicMenuTarget): MenuItem[];
   /** the list of cables to put a wire in, opened where its menu was */
   onCable?(wire: SchemWire, at: Point): void;
+  /** whether a press here picks up what is on a pin, and not the box */
+  picksUpPin?(target: EventTarget | null): boolean;
   /** something to tell the person: what was done, or why it could not be */
   notify?(message: string, kind: "info" | "error"): void;
   /**
@@ -337,6 +339,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
         if (selection) opts.onReveal?.(selection);
         return;
       }
+      if (opts.picksUpPin?.(ev.target)) return;
       drag = {
         pointerId: ev.pointerId,
         name: box.id,

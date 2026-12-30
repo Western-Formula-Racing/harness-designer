@@ -30,6 +30,7 @@ import { isDialogOpen } from "./dialogs";
 import { closeInlineEditor, isInlineEditing, repositionInlineEditor } from "./inline-edit";
 import { addConnector } from "./insert";
 import { isMenuOpen, openMenu } from "./menu";
+import { attachPinDrag, tablePin } from "./pindrag";
 import { clearCell, editOnSheet } from "./sheet-edit";
 import { showsTables } from "./viewmode";
 
@@ -420,6 +421,17 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     ev.preventDefault();
     if (hit.row !== TYPE_ROW) setCursor(hit, false);
     openMenu(ev.clientX, ev.clientY, tableViewItems(app, hit.table, hit));
+  });
+  attachPinDrag(app, host, {
+    spotOf: (el) => tablePin(app, el),
+    scrolls: true,
+    onMoved: (id, pin) => {
+      const table = findTable(app.doc, id);
+      const cavity = table && tableColumns(table).cavity;
+      const row = table?.rows.findIndex((r) => cell(r, cavity) === pin) ?? -1;
+      if (row >= 0)
+        setCursor({ table: id, row, col: cursor?.table === id ? cursor.col : (cavity ?? 0) }, false);
+    },
   });
   host.addEventListener("scroll", () => repositionInlineEditor(), { passive: true });
 

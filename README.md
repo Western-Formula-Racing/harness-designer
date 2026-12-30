@@ -76,21 +76,33 @@ There are no runtime dependencies: the program ships as plain files and installs
 
 **Select and move is always on.** Click to select, drag to move nodes, tables and labels; drag empty space
 to pan, wheel to zoom. The same gestures work with fingers. Two mated connectors move together; hold _Shift_
-to drag only one of them.
+to drag only one of them. A pin table moves by its title, headings or picture background, because dragging a wire in it moves the wire.
 
-| Action              | How                                                           |
-| ------------------- | ------------------------------------------------------------- |
-| Draw a branch       | Right-click empty space → _Start a branch here_, or press `B` |
-| Edit anything       | Double-click it on the sheet                                  |
-| Add an inline label | Right-click a branch → _Add inline label here_                |
-| Fill a pin-out      | Double-click a cell, `Tab` to the next one                    |
-| Pick a wire colour  | Double-click the colour cell: IEC 60757 and DIN 47002 palette |
-| Copy and paste      | `Ctrl+C`, then `Ctrl+V` puts an identical one at the pointer  |
-| Choose several      | `Ctrl+click`, then right-click for what applies to the group  |
-| Undo                | `Ctrl+Z`, and every change is one step                        |
+| Action                     | How                                                                   |
+| -------------------------- | --------------------------------------------------------------------- |
+| Draw a branch              | Right-click empty space → _Start a branch here_, or press `B`         |
+| Edit anything              | Double-click it on the sheet                                          |
+| Add an inline label        | Right-click a branch → _Add inline label here_                        |
+| Fill a pin-out             | Double-click a cell, `Tab` to the next one                            |
+| Move a wire to another pin | Drag its row, or its pin in the picture, onto the pin it should be on |
+| Pick a wire colour         | Double-click the colour cell: IEC 60757 and DIN 47002 palette         |
+| Copy and paste             | `Ctrl+C`, then `Ctrl+V` puts an identical one at the pointer          |
+| Choose several             | `Ctrl+click`, then right-click for what applies to the group          |
+| Undo                       | `Ctrl+Z`, and every change is one step                                |
 
 There is **no sidebar**: properties are edited where they are drawn, and everything else lives in the
 right-click menu.
+
+### Moving a wire to another pin
+
+Drag a row of a pin table onto another row, or a pin of the picture onto another pin. It works on the sheet, in the
+schematic and in the table view.
+
+- The wire goes on that pin, and the ones between move up or down by one. Net, colour, size, **To**, **PIN**, notes and
+  anything else in the row go with it, and the connectors at the other end are told the new pin.
+- On a mated connector the other half moves the same way, since pin 3 of one is pin 3 of the other.
+- `Esc` lets go without moving anything, and `Ctrl+Z` puts it back.
+- To move a table drag its title, and to move a box in the schematic drag its name.
 
 ### Table view
 

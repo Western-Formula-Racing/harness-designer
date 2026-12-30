@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Drag a wire to another pin.** In the sheet, the schematic and the table view, a row of a connector or a pin of its
+  picture can be dragged onto another pin. The wires between move by one, each with everything in its row, and the other ends
+  and a mated connector follow. Tables are now moved by their title, and schematic boxes by their name.
 - **Start by double-click.** `start-mac.command` on a Mac and `start-windows.bat` on Windows install what is missing, start the app and
   open the browser.
 - **Project config.** File → Save project config writes the nets, wire defaults, cables and modules of a drawing to a file

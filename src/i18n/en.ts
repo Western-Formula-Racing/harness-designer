@@ -438,7 +438,7 @@ export const en = {
     "While editing a cell: <b>Tab</b> moves to the next one, <b>Enter</b> goes down, <b>Esc</b> cancels.",
   "guide.branch": "<b>B</b> or right-click on empty space to draw a branch; Esc to finish.",
   "guide.drag":
-    "Drag elements to move them; drag empty space to pan, wheel to zoom. Mated connectors move together, <b>Shift</b> drags one of them.",
+    "Drag elements to move them; drag empty space to pan, wheel to zoom. Mated connectors move together, <b>Shift</b> drags one of them. A table moves by its title, and a wire in it goes to another pin.",
   "guide.copy":
     "<b>Ctrl+C</b> copies the selection, <b>Ctrl+V</b> puts an identical one where the pointer is.",
   "guide.keys": "<b>Del</b> removes the selection, <b>Ctrl+Z</b> undoes, <b>Ctrl+K</b> searches commands.",
@@ -531,6 +531,10 @@ export const en = {
   "dialog.wireDetails.start": "Use {name}'s details",
   "dialog.wireDetails.target": "Use {name}'s details",
   "dialog.wireDetails.splice": "Join through a new splice",
+  "pindrag.to": "{name} → pin {pin}",
+  "pindrag.sameConnector": "Only within its own connector",
+  "toast.pinMoved": "{name} is now on pin {pin}",
+  "toast.pinMovedMate": "{name} is now on pin {pin}, and {mate} moved with it",
   "toast.rewire.splice": "{from} and {to} joined through the new splice {splice}",
   "toast.branchSplit": "The {len} branch was split: type the length of the two pieces",
   "toast.rewire.moved": "Wire {from} moved to {to}",

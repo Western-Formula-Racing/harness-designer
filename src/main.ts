@@ -12,6 +12,8 @@ import { Renderer } from "./render/renderer";
 import { SchematicRenderer } from "./render/schematic";
 import { attachInteraction } from "./ui/interaction";
 import { attachSchematicInteraction } from "./ui/schematic";
+import { attachPinDrag, picksUpPin, tablePin } from "./ui/pindrag";
+import type { PinSpot } from "./ui/pindrag";
 import { attachTableView, tableView } from "./ui/tableview";
 import {
   initViewMode,
@@ -439,7 +441,18 @@ const AFTER_TOGGLE_MS = 500;
 
 attachTableView(app, need<HTMLElement>("#tableView"));
 attachKeyboard(app);
+const sheetPin = (el: Element): PinSpot | null => tablePin(app, el);
+/** The pin of a row of a box in the schematic. */
+const schematicPin = (el: Element): PinSpot | null => {
+  const row = el.closest<SVGElement>('[data-sch="pin"]');
+  const box = row && schematic.model().byName.get(row.dataset["id"] ?? "");
+  const pin = box?.pins[Number(row?.dataset["pin"])]?.cavity;
+  return row && box?.tableId && pin ? { table: box.tableId, pin, shownBy: [row] } : null;
+};
+attachPinDrag(app, svg, { spotOf: sheetPin, enabled: () => store.tool === "select" });
+attachPinDrag(app, schematicSvg, { spotOf: schematicPin });
 attachInteraction({
+  picksUpPin: (target) => target instanceof Element && picksUpPin(app, sheetPin(target)),
   store,
   renderer,
   svg,
@@ -516,6 +529,7 @@ attachInteraction({
 });
 
 attachSchematicInteraction({
+  picksUpPin: (target) => target instanceof Element && picksUpPin(app, schematicPin(target)),
   store,
   schematic,
   svg: schematicSvg,
