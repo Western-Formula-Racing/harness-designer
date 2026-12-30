@@ -8,16 +8,18 @@ import {
   cavityTables,
   cell,
   destLabel,
+  isBlankCell,
   isFreeRow,
   ownerName,
   resolveDest,
   tableColumns,
   type CavityTable,
+  type TableColumns,
 } from "./cavity";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { parseEnd } from "./rewire";
 import { namedNodes } from "./routing";
-import type { HarnessDoc } from "./types";
+import type { HarnessDoc, HNode } from "./types";
 
 export interface WireTarget {
   name: string;
@@ -46,18 +48,20 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
   const table = findTable(doc, tableId);
   const own = table ? ownerName(doc, table) : "";
   const net = table ? rowNet(table.rows[rowIndex], tableColumns(table).net) : "";
-  const onNet = net ? hubsOn(doc, net) : new Set<string>();
-  const freeOnNet = new Set<string>(onNet);
+  const places = openPlaces(doc);
+  const onNet = new Set(net ? places.hubsOn(net) : []);
+  const fits = new Map<string, number>();
+  for (const { connector, rank } of fittingRow(doc, places, tableId, rowIndex)) {
+    fits.set(connector, Math.max(rank, fits.get(connector) ?? 0));
+  }
   const nodes = namedNodes(doc);
   const pins = new Map<string, { free: number; total: number }>();
   const tables = cavityTables(doc);
-  const pointed = pointedPins(tables);
+  const pointed = unansweredWires(tables);
   for (const ct of tables) {
     if (pins.has(ct.owner)) continue;
-    const count = listPins(ct, pointed.get(ct.owner));
-    const same = net ? count.filter((p) => netKey(p.net) === netKey(net)) : [];
-    if (same.length) onNet.add(ct.owner);
-    if (same.some((p) => !p.to)) freeOnNet.add(ct.owner);
+    const count = listPins(ct, pointed);
+    if (net && count.some((p) => netKey(p.net) === netKey(net))) onNet.add(ct.owner);
     pins.set(ct.owner, { free: count.filter((p) => !p.to).length, total: count.length });
   }
   const names = [...nodes].filter(([, node]) => node.kind === "connector" || node.style === "splice");
@@ -65,12 +69,12 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
   const all = new Set([...names.map(([name]) => name), ...pins.keys()]);
   all.delete(own);
 
-  const near = reach(doc, nodes.get(own)?.id);
+  const parts = branchParts(doc);
+  const near = (name: string): boolean => sharePart(parts, nodes.get(own), nodes.get(name));
   const out: WireTargets = { net, sameNet: [], joined: [], others: [] };
   for (const name of [...all].sort(byName.compare)) {
     const count = pins.get(name);
-    const node = nodes.get(name);
-    const list = onNet.has(name) ? out.sameNet : node && near.has(node.id) ? out.joined : out.others;
+    const list = onNet.has(name) ? out.sameNet : near(name) ? out.joined : out.others;
     list.push({
       name,
       hasPins: !!count,
@@ -79,37 +83,188 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
       usable: !!parseEnd(name) && !name.includes("."),
     });
   }
-  // the order `suggestedWires` chooses in, so that what it offers is the first of the list
-  const rank = ({ name, hasPins }: WireTarget): number =>
-    (freeOnNet.has(name) ? 4 : 0) + (near.has(nodes.get(name)?.id ?? "") ? 1 : 0) + (hasPins ? 0 : 2);
+  // what fits comes in the order `suggestedWires` chooses in, and what does not comes after it
+  const rank = ({ name, hasPins }: WireTarget): number => {
+    const fit = fits.get(name);
+    return fit === undefined ? placeRank(!hasPins, near(name)) : 4 + fit;
+  };
   out.sameNet.sort((a, b) => rank(b) - rank(a));
   return out;
 }
 
-/** The splices and rings on a net. They have no Net cell: they are on the one of the pins wired to them. */
-function hubsOn(doc: HarnessDoc, net: string): Set<string> {
-  const graph = buildNetGraph(doc);
-  const roots = new Set<string>();
-  for (const pin of graph.pins.values()) {
-    if (pin.rows.some((row) => netKey(rowNet(row, pin.ct.cols.net)) === netKey(net))) {
-      roots.add(graph.rootOf(pin.id));
-    }
-  }
-  return new Set([...graph.hubs].filter((name) => roots.has(graph.rootOf(name))));
+/** Somewhere a new wire can end: a pin waiting for one, or a splice or a ring. */
+export interface WirePlace {
+  /** `C3.2`, or a splice by its name */
+  to: string;
+  connector: string;
+  hub: boolean;
+  /** what it is joined to already */
+  root: string;
+  /** the pin written beside its empty To, which is the only one it can go to */
+  wants: string;
 }
 
-/** Everything the branches lead to from a node. Mated connectors are not passed through: no wire is. */
-export function reach(doc: HarnessDoc, from: string | undefined): Set<string> {
-  const seen = new Set<string>(from ? [from] : []);
-  const links = new Map<string, string[]>();
-  for (const { a, b } of doc.segments) {
-    links.set(a, [...(links.get(a) ?? []), b]);
-    links.set(b, [...(links.get(b) ?? []), a]);
-  }
-  // a set goes on giving what is added to it while it is walked
-  for (const id of seen) for (const next of links.get(id) ?? []) seen.add(next);
-  return seen;
+/** The end a new wire starts from. */
+export interface WireStart {
+  id: string;
+  connector: string;
+  net: string;
+  wants: string;
+  /** what it is joined to already, for one with no wire: another place of that is not somewhere else to go */
+  root?: string;
 }
+
+/** A pin waiting for a wire, and the row the wire would be written in. */
+export interface OpenPin extends WireStart {
+  tableId: string;
+  row: number;
+}
+
+export interface OpenPlaces {
+  open: readonly OpenPin[];
+  hubsOn(net: string): string[];
+  rootOf(point: string): string;
+  /** the places on the start's net that connecting would accept, the better ones with the higher rank */
+  fitting(from: WireStart): { to: string; connector: string; rank: number }[];
+}
+
+/** Where the net has a splice that is what the splice is for, on a branch yet or not. */
+const placeRank = (hub: boolean, near: boolean): number => (hub ? 2 : 0) + (near ? 1 : 0);
+
+/** The pin typed in a row whose To is still empty. */
+const typedPin = (row: string[], cols: TableColumns): string => {
+  const pin = cell(row, cols.destPin);
+  return isBlankCell(pin) ? "" : pin;
+};
+
+/** A dash under To or PIN says that no wire is meant. */
+const isWaiting = (row: string[], cols: TableColumns): boolean =>
+  !cell(row, cols.dest) && (!cell(row, cols.destPin) || !!typedPin(row, cols));
+
+/**
+ * What is waiting for a wire on every net. The list under To and the suggested
+ * wires both choose from this, so that they never disagree about what fits.
+ */
+export function openPlaces(doc: HarnessDoc): OpenPlaces {
+  const graph = buildNetGraph(doc);
+  const tables = cavityTables(doc);
+  const pointed = unansweredWires(tables);
+  // of two tables for one connector, a wire is only ever linked to the first
+  const firstTable = new Map<string, string>();
+  for (const { owner, table } of tables) if (!firstTable.has(owner)) firstTable.set(owner, table.id);
+  const usable = (name: string): boolean => !name.includes(".") && !!parseEnd(name);
+
+  const hubsByRoot = new Map<string, string[]>();
+  for (const name of graph.hubs) {
+    const root = graph.rootOf(name);
+    const known = hubsByRoot.get(root);
+    if (known) known.push(name);
+    else hubsByRoot.set(root, [name]);
+  }
+
+  const hubs = new Map<string, Set<string>>();
+  const places = new Map<string, WirePlace[]>();
+  const open: OpenPin[] = [];
+  const listOf = (net: string): WirePlace[] => {
+    const key = netKey(net);
+    let list = places.get(key);
+    if (!list) places.set(key, (list = []));
+    return list;
+  };
+  for (const pin of graph.pins.values()) {
+    const { table, cols } = pin.ct;
+    const root = graph.rootOf(pin.id);
+    for (const hub of hubsByRoot.get(root) ?? []) {
+      for (const row of pin.rows) {
+        const net = rowNet(row, cols.net);
+        const known = hubs.get(netKey(net)) ?? new Set<string>();
+        if (!net || known.has(hub)) continue;
+        // a splice or a ring has no Net cell: it is on the one of the pins wired to it
+        hubs.set(netKey(net), known.add(hub));
+        if (usable(hub)) listOf(net).push({ to: hub, connector: hub, hub: true, root, wants: "" });
+      }
+    }
+    if (pointed.has(pin.id) || firstTable.get(pin.connector) !== table.id) continue;
+    if (graph.hubs.has(pin.connector) || !parseEnd(pin.id)?.cavity) continue;
+    const row = pin.rows.find((r) => isWaiting(r, cols));
+    const net = rowNet(row, cols.net);
+    if (!row || !net) continue;
+    const start = { connector: pin.connector, root, wants: typedPin(row, cols) };
+    open.push({ ...start, id: pin.id, net, tableId: table.id, row: table.rows.indexOf(row) });
+    listOf(net).push({ ...start, to: pin.id, hub: false });
+  }
+
+  const nodes = namedNodes(doc);
+  const parts = branchParts(doc);
+  const fitting: OpenPlaces["fitting"] = (from) => {
+    const out: { to: string; connector: string; rank: number }[] = [];
+    const node = nodes.get(from.connector);
+    for (const { to, connector, hub, root, wants } of places.get(netKey(from.net)) ?? []) {
+      if (connector === from.connector || root === from.root) continue;
+      // a pin already written at either end is kept, and a splice has none to go to
+      if (from.wants && to !== `${connector}.${from.wants}`) continue;
+      if (wants && from.id !== `${from.connector}.${wants}`) continue;
+      out.push({ to, connector, rank: placeRank(hub, sharePart(parts, node, nodes.get(connector))) });
+    }
+    return out;
+  };
+  return {
+    open,
+    hubsOn: (net) => [...(hubs.get(netKey(net)) ?? [])],
+    rootOf: (point) => graph.rootOf(point),
+    fitting,
+  };
+}
+
+/** What fits any row, one that has a wire to be moved included. */
+function fittingRow(
+  doc: HarnessDoc,
+  places: OpenPlaces,
+  tableId: string,
+  rowIndex: number,
+): ReturnType<OpenPlaces["fitting"]> {
+  const table = findTable(doc, tableId);
+  const row = table?.rows[rowIndex];
+  if (!table || !row) return [];
+  const cols = tableColumns(table);
+  const net = rowNet(row, cols.net);
+  if (!net) return [];
+  const connector = ownerName(doc, table);
+  const id = `${connector}.${cell(row, cols.cavity)}`;
+  const start: WireStart = { id, connector, net, wants: "" };
+  if (isFreeRow(row, cols)) Object.assign(start, { wants: typedPin(row, cols), root: places.rootOf(id) });
+  return places.fitting(start);
+}
+
+/** Which of the parts of the drawing joined by branches each node is in. Mated connectors are not passed through: no wire is. */
+function branchParts(doc: HarnessDoc): Map<string, number> {
+  const links = new Map<string, string[]>();
+  const link = (from: string, to: string): void => {
+    const known = links.get(from);
+    if (known) known.push(to);
+    else links.set(from, [to]);
+  };
+  for (const { a, b } of doc.segments) {
+    link(a, b);
+    link(b, a);
+  }
+  const parts = new Map<string, number>();
+  let part = 0;
+  for (const start of links.keys()) {
+    if (parts.has(start)) continue;
+    const seen = new Set([start]);
+    // a set goes on giving what is added to it while it is walked
+    for (const id of seen) for (const next of links.get(id) ?? []) seen.add(next);
+    for (const id of seen) parts.set(id, part);
+    part++;
+  }
+  return parts;
+}
+
+const sharePart = (parts: ReadonlyMap<string, number>, a?: HNode, b?: HNode): boolean => {
+  const part = a && parts.get(a.id);
+  return part !== undefined && !!b && parts.get(b.id) === part;
+};
 
 export interface TargetPin {
   cavity: string;
@@ -122,46 +277,56 @@ export interface TargetPin {
 export function pinsOf(doc: HarnessDoc, connector: string): TargetPin[] {
   const tables = cavityTables(doc);
   const ct = tables.find((c) => c.owner === connector);
-  return ct ? listPins(ct, pointedPins(tables).get(connector)) : [];
+  return ct ? listPins(ct, unansweredWires(tables)) : [];
 }
 
-/** By connector and pin, where each wire comes from: a wire can be written at its other end alone. */
-function pointedPins(tables: readonly CavityTable[]): Map<string, Map<string, string>> {
-  const pointed = new Map<string, Map<string, string>>();
-  for (const other of tables) {
-    for (const row of other.table.rows) {
-      const dest = resolveDest(row, other.cols);
-      const from = cell(row, other.cols.cavity);
-      if (!dest || !from) continue;
-      let pins = pointed.get(dest.connector);
-      if (!pins) pointed.set(dest.connector, (pins = new Map<string, string>()));
-      if (!pins.has(dest.cavity)) pins.set(dest.cavity, `${other.owner}.${from}`);
+/**
+ * By pin, `C3.2`, where a wire comes to it from that none of its own rows
+ * answers. A wire can be written at its other end alone, and connecting another
+ * to that pin is refused however many empty rows it has.
+ */
+function unansweredWires(tables: readonly CavityTable[]): Map<string, string> {
+  const wires: { from: string; to: string }[] = [];
+  const written = new Set<string>();
+  for (const { table, cols, owner } of tables) {
+    for (const row of table.rows) {
+      const to = destLabel(row, cols);
+      if (!to) continue;
+      const cavity = cell(row, cols.cavity);
+      const from = cavity ? `${owner}.${cavity}` : owner;
+      written.add(`${from} ${to}`);
+      if (resolveDest(row, cols)) wires.push({ from, to });
     }
   }
-  return pointed;
+  const out = new Map<string, string>();
+  for (const { from, to } of wires) {
+    if (!written.has(`${to} ${from}`) && !out.has(to)) out.set(to, from);
+  }
+  return out;
 }
 
-/** The pins of one table, given the wires written to it from elsewhere. */
-function listPins(ct: CavityTable, pointed: ReadonlyMap<string, string> | undefined): TargetPin[] {
+/** The pins of one table, given the wires that only the other end says anything of. */
+function listPins(ct: CavityTable, pointed: ReadonlyMap<string, string>): TargetPin[] {
   const out = new Map<string, TargetPin>();
   for (const row of ct.table.rows) {
     const cavity = cell(row, ct.cols.cavity);
     if (!cavity) continue;
     const net = rowNet(row, ct.cols.net);
-    const free = isFreeRow(row, ct.cols);
+    const to = destLabel(row, ct.cols);
     const known = out.get(cavity);
     if (!known) {
-      out.set(cavity, { cavity, net, to: free ? (pointed?.get(cavity) ?? "") : destLabel(row, ct.cols) });
+      out.set(cavity, { cavity, net, to });
       continue;
     }
     known.net ||= net;
     // a second row for a cavity is room for a second wire
-    if (free) known.to = "";
+    if (!to) known.to = "";
   }
+  for (const pin of out.values()) pin.to ||= pointed.get(`${ct.owner}.${pin.cavity}`) ?? "";
   return [...out.values()];
 }
 
-/** The pins of `connector` for the wire of a row: the free ones on the row's net apart, and first. */
+/** The pins of `connector` for the wire of a row: the free ones on the row's net apart, and of those the ones that fit first. */
 export function pinsFor(
   doc: HarnessDoc,
   tableId: string,
@@ -172,5 +337,11 @@ export function pinsFor(
   const net = table ? rowNet(table.rows[rowIndex], tableColumns(table).net) : "";
   const pins = pinsOf(doc, connector);
   const same = (pin: TargetPin): boolean => !!net && !pin.to && netKey(pin.net) === netKey(net);
-  return { net, sameNet: pins.filter(same), rest: pins.filter((pin) => !same(pin)) };
+  const fits = new Set(fittingRow(doc, openPlaces(doc), tableId, rowIndex).map((place) => place.to));
+  const rank = (pin: TargetPin): number => (fits.has(`${connector}.${pin.cavity}`) ? 0 : 1);
+  return {
+    net,
+    sameNet: pins.filter(same).sort((a, b) => rank(a) - rank(b)),
+    rest: pins.filter((pin) => !same(pin)),
+  };
 }

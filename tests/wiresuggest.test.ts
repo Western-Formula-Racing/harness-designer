@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { cloneDoc } from "@/core/doc";
 import { normalizeDoc } from "@/core/normalize";
+import { connectEnds } from "@/core/rewire";
 import type { HarnessDoc } from "@/core/types";
 import { suggestedWires, suggestionCount, takeSuggestions } from "@/core/wiresuggest";
 import type { WireSuggestion } from "@/core/wiresuggest";
@@ -133,6 +135,57 @@ describe("suggested wires", () => {
     });
     expect(takeSuggestions(doc, "tA")).toEqual({ made: 0, differ: 1 });
     expect(at(doc, "A", 0, "To")).toBe("");
+  });
+
+  it("keeps a pin already typed beside an empty To", () => {
+    const doc = star({
+      A: [
+        { cav: "1", net: "X", pin: "7" },
+        { cav: "2", net: "Y", pin: "7" },
+      ],
+      B: [
+        { cav: "3", net: "X" },
+        { cav: "7", net: "Y" },
+      ],
+    });
+    expect(offers(doc, "A")).toEqual({ 1: { to: "B.7" } });
+    // nor is it given up from the other side
+    expect(offers(doc, "B")).toEqual({ 1: { to: "A.2" } });
+    expect(takeSuggestions(doc, "tA")).toEqual({ made: 1, differ: 0 });
+    expect(goes(doc, "A")).toEqual(["7", "B.7"]);
+    expect(goes(doc, "B")).toEqual(["", "A.2"]);
+  });
+
+  it("does not offer a splice to a row that names a pin, which a splice does not have", () => {
+    const base = star({
+      A: [{ cav: "1", net: "X", pin: "7" }],
+      B: [{ cav: "1", net: "X", to: "S1" }],
+    });
+    expect(offers(splice(base, "S1"), "A")).toEqual({});
+  });
+
+  it("offers only what connecting accepts, with a wire written at its other end alone", () => {
+    const doc = star({
+      A: [{ cav: "1", net: "X" }, { cav: "1" }],
+      B: [{ cav: "1", net: "X" }],
+      C: [{ cav: "1", to: "A", pin: "1" }],
+    });
+    expect(connectEnds(cloneDoc(doc), "A.1", "B.1").ok).toBe(false);
+    expect([offers(doc, "A"), offers(doc, "B")]).toEqual([{}, {}]);
+    // answered by one of the two rows, the other one is room for a second wire
+    doc.tables[0]!.rows[1]!.splice(5, 2, "C", "1");
+    expect(offers(doc, "A")).toEqual({ 0: { to: "B.1" } });
+    expect(connectEnds(cloneDoc(doc), "A.1", "B.1").ok).toBe(true);
+  });
+
+  it("agrees with the list under To about a pin with a dash", () => {
+    const doc = star({
+      A: [{ cav: "1", net: "X", to: "-" }],
+      B: [{ cav: "1", net: "X" }],
+      C: [{ cav: "1", net: "X" }],
+    });
+    expect(offers(doc, "B")).toEqual({ 0: { to: "C.1" } });
+    expect(wireTargets(doc, "tB", 0).sameNet.map((x) => x.name)).toEqual(["C", "A"]);
   });
 
   it("needs nets", () => {
