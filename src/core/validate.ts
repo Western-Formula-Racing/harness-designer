@@ -17,10 +17,10 @@ import {
 } from "./cavity";
 import { LayeredRegistry } from "./registry";
 import { checkMates } from "./mates";
-import { checkModules, hasText } from "./modules";
+import { checkModules, hasText, typeOf } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
-import { findNet, groupPins, isOverride, netState, netsOf, rowsWithoutCavity } from "./nets";
+import { findNet, groupPins, isOverride, netState, netsOf, netsWithoutType, rowsWithoutCavity } from "./nets";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
@@ -790,7 +790,6 @@ const modules: ValidationRule = {
         target,
       });
       const missing = check.pins.filter((p) => p.verdict === "missing").map((p) => p.pin);
-      const untyped = [...new Set(check.pins.filter((p) => p.verdict === "untyped").flatMap((p) => p.has))];
       return [
         ...(check.wrongType ? [issue("error", t("validate.moduleType", names))] : []),
         ...check.pins
@@ -809,11 +808,46 @@ const modules: ValidationRule = {
         ...(missing.length
           ? [issue("warning", t("validate.moduleMissing", { ...names, pins: missing.join(", ") }))]
           : []),
-        ...(untyped.length
-          ? [issue("warning", t("validate.moduleUntyped", { ...names, nets: untyped.join(", ") }))]
-          : []),
       ];
     });
+  },
+};
+
+/**
+ * Nets whose type is not known, one warning for each. Where a module pin takes a
+ * type and cannot check the net, the same warning says so and goes there.
+ */
+const netTypes: ValidationRule = {
+  id: "net-types",
+  run({ doc, t }) {
+    interface Untyped {
+      name: string;
+      listed: boolean;
+      where: Set<string>;
+      node?: string;
+    }
+    const found = new Map<string, Untyped>(
+      netsWithoutType(doc).map(({ name }) => [netKey(name), { name, listed: true, where: new Set() }]),
+    );
+    for (const { node, module, pins } of checkModules(doc)) {
+      for (const name of pins.filter((p) => p.verdict === "untyped").flatMap((p) => p.has)) {
+        if (typeOf(doc, name)) continue;
+        // a module pin can be on a net that only the tables name
+        const net = found.get(netKey(name)) ?? { name, listed: false, where: new Set<string>() };
+        found.set(netKey(name), net);
+        net.where.add(`${node.name} (${module.name})`);
+        net.node ??= node.id;
+      }
+    }
+    return [...found.values()].map(({ name, listed, where, node }): Issue => ({
+      rule: "net-types",
+      severity: "warning",
+      message: where.size
+        ? t("validate.netUntypedModule", { net: name, list: [...where].join(", ") })
+        : t("validate.netUntyped", { net: name }),
+      ...(node ? { target: { type: "node" as const, id: node } } : {}),
+      ...(listed ? { net: name } : {}),
+    }));
   },
 };
 
@@ -824,6 +858,7 @@ export const builtinRules: ValidationRule[] = [
   crossReferences,
   wireEnds,
   nets,
+  netTypes,
   cables,
   wireRouting,
   scaleLoops,

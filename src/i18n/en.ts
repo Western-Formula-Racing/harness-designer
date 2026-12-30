@@ -1109,8 +1109,13 @@ export const en = {
   "module.state.matchType": "Matches: {net}",
   "module.state.untyped": "{net} has no type yet",
   "module.count.untyped": "{n} to check",
-  "validate.moduleUntyped":
-    "{name}: not checked against {module}, since the type of these nets is not set: {nets}",
+  "validate.netUntyped": "Net {net} has no type, so no module pin can check it by type",
+  "validate.netUntypedModule":
+    "Net {net} has no type, so it is not checked against the modules of these connectors: {list}",
+  "nets.newType": "Type of the new net",
+  "dialog.untypedSignal.title": "Make these nets SIGNAL?",
+  "dialog.untypedSignal.body": "These nets will get the type SIGNAL: {list}",
+  "dialog.untypedSignal.more": "{list}, and {n} more",
   "nets.type": "Type",
   "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "No type",

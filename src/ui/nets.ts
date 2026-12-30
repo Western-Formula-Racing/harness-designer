@@ -29,6 +29,7 @@ import {
   renameNet,
   resetOverrides,
   setNetColor,
+  setNetType,
   unusedNetNames,
   wiredOtherwise,
 } from "@/core/nets";
@@ -36,7 +37,7 @@ import { NET_TYPES, asNetType, typeFromName } from "@/core/nettypes";
 import type { AssignResult, NetState, RenameProblem } from "@/core/nets";
 import { searchList } from "@/core/picksearch";
 import { otherSizePins, resetNetSize, setNetSize } from "@/core/filldefaults";
-import type { HarnessDoc, NetJoin, Net } from "@/core/types";
+import type { HarnessDoc, NetJoin } from "@/core/types";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
 import { openColorPicker, swatch } from "./colorpicker";
 import { datalist, iconButton, line, nameField, select, smallButton, suggested } from "./controls";
@@ -48,6 +49,10 @@ import { setTip } from "./tooltip";
 const PANEL_ID = "nets";
 /** What the panel was last searched for, still there when it is opened again. */
 let query = "";
+/** What is filled in for the next net. The panel is built again from nothing, and the type on offer follows the name. */
+let draft = { name: "", type: "" };
+/** The most nets a question names one by one. */
+const NAMED_AT_MOST = 20;
 
 /* ---------------- pins ---------------- */
 
@@ -331,7 +336,12 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
       ),
       status,
     ),
-    line(t("nets.type"), typeSelect(app, net)),
+    line(
+      t("nets.type"),
+      typePicker(app, net.name, net.type ?? "", t("nets.type"), (value) =>
+        app.store.edit((doc) => setNetType(doc, net.name, asNetType(value)), "net-type"),
+      ),
+    ),
   );
 
   if (wiredOtherwise(graph, state)) {
@@ -410,26 +420,46 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
   return card;
 }
 
-/** What a net carries. Left alone it is what its name says, and the first choice says what that is. */
-function typeSelect(app: AppContext, net: Net): HTMLSelectElement {
-  const { t } = app;
-  const said = typeFromName(net.name);
-  return select(
-    [
-      { value: "", label: said ? t("nets.typeAuto", { type: said }) : t("nets.typeNone") },
-      ...NET_TYPES.map((type) => ({ value: type, label: type })),
-    ],
-    net.type ?? "",
-    t("nets.type"),
-    (value) =>
-      app.store.edit((doc) => {
-        const target = findNet(doc, net.name);
-        const type = asNetType(value);
-        if (!target) return;
-        if (type) target.type = type;
-        else delete target.type;
-      }, "net-type"),
+/** What the type of a net is when nobody chooses one: what its name says, if it says. */
+const autoType = (app: AppContext, name: string): string => {
+  const said = typeFromName(name);
+  return said ? app.t("nets.typeAuto", { type: said }) : app.t("nets.typeNone");
+};
+
+/** The types of a net to pick from, the first one leaving it to the name. */
+const typePicker = (
+  app: AppContext,
+  name: string,
+  value: string,
+  label: string,
+  onPick: (value: string) => void,
+): HTMLSelectElement =>
+  select(
+    [{ value: "", label: autoType(app, name) }, ...NET_TYPES.map((type) => ({ value: type, label: type }))],
+    value,
+    label,
+    onPick,
   );
+
+/** Makes every net with no type a SIGNAL, once the person has seen which they are and agreed. */
+export async function makeUntypedSignal(app: AppContext): Promise<void> {
+  const { t } = app;
+  const names = netsWithoutType(app.doc).map((net) => net.name);
+  if (!names.length) return;
+  const named = names.slice(0, NAMED_AT_MOST).join(", ");
+  const rest = names.length - NAMED_AT_MOST;
+  const ok = await app.dialogs.confirm({
+    title: t("dialog.untypedSignal.title"),
+    body: t("dialog.untypedSignal.body", {
+      list: rest > 0 ? t("dialog.untypedSignal.more", { list: named, n: rest }) : named,
+    }),
+    confirmLabel: t("nets.untypedSignal"),
+  });
+  if (!ok) return;
+  app.store.edit((doc) => {
+    // only those that were asked about: the drawing may have changed while the question was open
+    for (const net of netsWithoutType(doc)) if (names.includes(net.name)) net.type = "SIGNAL";
+  }, "net-type");
 }
 
 function render(app: AppContext, body: HTMLElement): void {
@@ -451,12 +481,15 @@ function render(app: AppContext, body: HTMLElement): void {
       return;
     }
     const first = !app.doc.nets?.length;
+    const type = asNetType(draft.type);
     // taken before the edit, which draws the panel again and keeps what is typed
     input.value = "";
+    draft = { name: "", type: "" };
     // the net just made has to be seen, whatever was being looked for
     query = "";
     app.store.edit((doc) => {
       addNet(doc, name);
+      setNetType(doc, name, type);
       // with no Net column there would be nowhere to put a pin on the net just made
       if (first) {
         widenTables(doc, app.renderer, app.store.snapEnabled, () => addNetColumn(doc, t("table.head.net")));
@@ -472,7 +505,13 @@ function render(app: AppContext, body: HTMLElement): void {
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") create();
   });
-  body.append(line(input, smallButton(t("nets.add"), create)));
+  input.value = draft.name;
+  const picker = typePicker(app, draft.name, draft.type, t("nets.newType"), (value) => (draft.type = value));
+  input.addEventListener("input", () => {
+    draft.name = input.value;
+    picker.options[0]!.text = autoType(app, draft.name);
+  });
+  body.append(line(input, smallButton(t("nets.add"), create)), line(t("nets.type"), picker));
 
   const unused = unusedNetNames(app.doc);
   if (unused.length) {
@@ -505,11 +544,7 @@ function render(app: AppContext, body: HTMLElement): void {
               .map((net) => net.name)
               .join(", ") + (untyped.length > 4 ? ", …" : ""),
         }),
-        smallButton(t("nets.untypedSignal"), () =>
-          app.store.edit((doc) => {
-            for (const net of netsWithoutType(doc)) net.type = "SIGNAL";
-          }, "net-type"),
-        ),
+        smallButton(t("nets.untypedSignal"), () => void makeUntypedSignal(app)),
       ),
     );
   }
@@ -568,6 +603,7 @@ function searchField(
 }
 
 export function openNets(app: AppContext): void {
+  if (!isPanelOpen(PANEL_ID)) draft = { name: "", type: "" };
   openPanel({
     id: PANEL_ID,
     title: app.t("nets.title"),
@@ -596,4 +632,14 @@ export function refreshNets(): void {
   if (!isPanelOpen(PANEL_ID)) return;
   refreshPanel(PANEL_ID);
   document.querySelector(".nets .netcard.is-lit")?.scrollIntoView({ block: "nearest" });
+}
+
+/** Opens the panel on one net, lit and ready for its type to be chosen, whatever was being searched for. */
+export function showNet(app: AppContext, name: string): void {
+  query = "";
+  openNets(app);
+  app.focusNet(name);
+  const card = document.querySelector(`.netcard[aria-label="${CSS.escape(name)}"]`);
+  card?.scrollIntoView({ block: "nearest" });
+  card?.querySelector<HTMLElement>(`select[aria-label="${app.t("nets.type")}"]`)?.focus();
 }

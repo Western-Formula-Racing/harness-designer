@@ -1119,8 +1119,13 @@ export const it = {
   "module.state.matchType": "Corrisponde: {net}",
   "module.state.untyped": "{net} non ha ancora un tipo",
   "module.count.untyped": "{n} da controllare",
-  "validate.moduleUntyped":
-    "{name}: non verificate rispetto a {module}, perché il tipo di queste reti non è impostato: {nets}",
+  "validate.netUntyped": "La rete {net} non ha un tipo, quindi nessun pin di modulo può verificarla per tipo",
+  "validate.netUntypedModule":
+    "La rete {net} non ha un tipo, quindi non è verificata rispetto ai moduli di questi connettori: {list}",
+  "nets.newType": "Tipo della nuova rete",
+  "dialog.untypedSignal.title": "Rendere SIGNAL queste reti?",
+  "dialog.untypedSignal.body": "Queste reti avranno il tipo SIGNAL: {list}",
+  "dialog.untypedSignal.more": "{list} e altre {n}",
   "nets.type": "Tipo",
   "nets.typeAuto": "Auto ({type})",
   "nets.typeNone": "Nessun tipo",
