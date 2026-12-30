@@ -1,6 +1,15 @@
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { it } from "@/i18n/it";
-import { addMessages, getLocale, locales, missingKeys, registerLocale, setLocale, t } from "@/i18n";
+import {
+  BUILTIN_LOCALES,
+  addMessages,
+  getLocale,
+  locales,
+  missingKeys,
+  registerLocale,
+  setLocale,
+  t,
+} from "@/i18n";
 import { it as messagesIt } from "@/i18n/it";
 import { en as messagesEn } from "@/i18n/en";
 
@@ -44,11 +53,10 @@ describe("dictionary coverage", () => {
     expect(diverse).toEqual([]);
   });
 
-  test("missingKeys answers for every declared locale", () => {
-    for (const locale of locales()) {
-      expect(Array.isArray(missingKeys(locale))).toBe(true);
+  test("every built-in locale is complete", () => {
+    for (const locale of BUILTIN_LOCALES) {
+      expect(missingKeys(locale), locale).toEqual([]);
     }
-    expect(missingKeys("it")).toEqual([]);
   });
 });
 
