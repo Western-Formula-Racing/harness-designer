@@ -136,7 +136,30 @@ file by itself, also after the page is reloaded or the browser closed.
   On a published site they can only download a copy.
 
 Git ignores everything in it, so pulling a new version never touches them. They are
-only on your computer, so keep a copy somewhere else.
+only on your computer, so keep a copy somewhere else, or share them with the team.
+
+### Sharing drawings with the team
+
+**Team** in the bar keeps the team's drawings in a private GitHub repository, `Western-Formula-Racing/harness-save`,
+without using git yourself. It is there when the app is run from the project, not on a published site.
+
+Once per computer: install [Git](https://git-scm.com), get write access to that repository, then press **Team → Connect**
+and sign in to GitHub if a window opens. On a Mac also install
+[Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager/releases), which is what opens that
+window. If this project was cloned over SSH, the drawings go over SSH too, and there is nothing to sign in to.
+
+- **Add this drawing…** puts the drawing on screen among the team's, under the name you give it.
+- **Open** gets the latest version. From then on your edits are saved on your computer, and nobody sees them yet.
+- **Share…** sends them to the team, with a line on what changed.
+- The **Team** button lights up when somebody has shared a newer version. It looks every two minutes.
+- **History** lists every shared version. **Restore this version** brings one back on your computer, and sharing it gives
+  it to the team.
+- **Drop my changes** goes back to what the team has.
+
+If two people change the same drawing, the second to share is told, and nothing is overwritten: keep yours as a copy, or
+load theirs. The two are not merged, so say who is working on a drawing.
+
+This computer's copies are in the `team-saves` folder. To use another repository, change `TEAM_REPO` in `vite.config.ts`.
 
 ### The destination of a wire
 

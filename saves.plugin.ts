@@ -31,6 +31,14 @@ export const isSaveName = (name: unknown): name is string =>
   // eslint-disable-next-line no-control-regex
   !/[\u0000-\u001f]/.test(name);
 
+/** Puts a file in place whole: a drawing is never left half written. */
+export async function putFile(dir: string, name: string, data: string | Buffer): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  const aside = join(dir, `.${name}.${process.pid}.${Date.now()}.tmp`);
+  await writeFile(aside, data);
+  await rename(aside, join(dir, name));
+}
+
 export interface SavesAnswer {
   status: number;
   body: unknown;
@@ -60,11 +68,7 @@ export async function answerSaves(dir: string, op: string, input: unknown): Prom
     }
   }
   if (op === "write" && typeof text === "string") {
-    await mkdir(dir, { recursive: true });
-    // written aside and then put in place: a drawing is never left half written
-    const aside = join(dir, `.${name}.${process.pid}.${Date.now()}.tmp`);
-    await writeFile(aside, text, "utf8");
-    await rename(aside, path);
+    await putFile(dir, name, text);
     return { status: 200, body: { modified: (await stat(path)).mtimeMs } };
   }
   return { status: 400, body: { error: "request" } };
@@ -88,10 +92,15 @@ export const isOwnPage = (req: Pick<IncomingMessage, "method" | "headers">): boo
   req.headers[SAVES_HEADER] === "1" &&
   (!req.headers.origin || new URL(req.headers.origin).host === req.headers.host);
 
-export function savesFolder(dir: string): Plugin {
+/** Answers the requests of the page under `path`, each named by what follows it. */
+export function pageServer(
+  name: string,
+  path: string,
+  answerTo: (op: string, input: unknown) => Promise<SavesAnswer>,
+): Plugin {
   const handle = (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     const url = (req.url ?? "").split("?")[0] ?? "";
-    if (!url.startsWith(SAVES_PATH)) {
+    if (!url.startsWith(path)) {
       next();
       return;
     }
@@ -103,15 +112,18 @@ export function savesFolder(dir: string): Plugin {
     };
     const answer = async (): Promise<SavesAnswer> =>
       isOwnPage(req)
-        ? answerSaves(dir, url.slice(SAVES_PATH.length), await bodyOf(req))
+        ? answerTo(url.slice(path.length), await bodyOf(req))
         : { status: 403, body: { error: "forbidden" } };
     answer().then(send, (err: unknown) =>
       send({ status: 500, body: { error: err instanceof Error ? err.message : String(err) } }),
     );
   };
   return {
-    name: "harness-saves",
+    name,
     configureServer: (server) => void server.middlewares.use(handle),
     configurePreviewServer: (server) => void server.middlewares.use(handle),
   };
 }
+
+export const savesFolder = (dir: string): Plugin =>
+  pageServer("harness-saves", SAVES_PATH, (op, input) => answerSaves(dir, op, input));

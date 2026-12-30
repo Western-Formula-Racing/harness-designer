@@ -1006,6 +1006,11 @@ body {
 .chip--off {
   color: var(--txt-faint);
 }
+.chip--warn {
+  color: var(--amber);
+  background: var(--warn-bg);
+  border-color: transparent;
+}
 .chip--error {
   color: var(--red);
   background: var(--danger-bg);
@@ -1989,6 +1994,9 @@ body {
   padding: 12px;
   margin-bottom: 10px;
   background: var(--surface-2);
+}
+.plugin.is-current {
+  border-color: var(--accent);
 }
 .plugin__head {
   display: flex;

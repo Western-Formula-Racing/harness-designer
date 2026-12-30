@@ -263,11 +263,24 @@ export interface FileApi {
   detach(): void;
 }
 
+/* ---------------- drawings of the team ---------------- */
+
+/** The drawings the team shares, for a page run from the project: elsewhere they are not available. */
+export interface TeamApi {
+  readonly available: boolean;
+  /** how many drawings here have a newer version */
+  readonly updates: number;
+  onChange(fn: () => void): () => void;
+  /** opens the panel */
+  show(): void;
+}
+
 /* ---------------- application context ---------------- */
 
 export interface AppContext {
   store: Store;
   file: FileApi;
+  team: TeamApi;
   renderer: RendererApi;
   schematic: SchematicApi;
   t: Translate;

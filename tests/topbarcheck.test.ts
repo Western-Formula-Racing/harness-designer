@@ -22,6 +22,7 @@ it("leaves the problem count alone when only what is looked at or picked changes
     store,
     t: (key: string) => key,
     file: { supported: false, onChange: () => () => {} },
+    team: { available: false, updates: 0, onChange: () => () => {} },
   } as unknown as AppContext;
   renderTopbar(app, new FakeElement("div") as unknown as HTMLElement);
   const checks = (act: () => void): number => {

@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Team saves.** **Team** in the bar opens, shares and goes back over drawings kept in a GitHub repository of their own,
+  with no git to use. It says when somebody shared a newer version, and never overwrites a drawing two people changed.
 - **See where a new splice goes before it is made.** Connect, Rewire and a wire joined through a splice in the schematic show
   the junction or the branch it goes in, with the length of a split branch and of its two pieces, marked as an estimate or as unknown.
 - **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:

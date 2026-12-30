@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import { fileURLToPath } from "node:url";
 import { savesFolder } from "./saves.plugin";
+import { teamFolder, teamRepoUrl } from "./team.plugin";
 import { cp, readFile, writeFile } from "node:fs/promises";
 
 /**
@@ -51,6 +52,10 @@ function stampServiceWorker(): Plugin {
   };
 }
 
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+/** Where the drawings of the team are, on GitHub. */
+const TEAM_REPO = "Western-Formula-Racing/harness-save";
+
 /**
  * Static build: no backend, no environment variables.
  * `base: "./"` produces relative references, so `dist/` works both at the root
@@ -65,6 +70,7 @@ export default defineConfig({
     copyDocs(),
     stampServiceWorker(),
     savesFolder(fileURLToPath(new URL("./saves", import.meta.url))),
+    teamFolder(fileURLToPath(new URL("./team-saves", import.meta.url)), () => teamRepoUrl(ROOT, TEAM_REPO)),
   ],
   build: {
     target: "es2022",
@@ -74,6 +80,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
   },
   // a drawing being saved is not a change to the program
-  server: { port: 5173, open: false, watch: { ignored: ["**/saves/**"] } },
+  server: { port: 5173, open: false, watch: { ignored: ["**/saves/**", "**/team-saves/**"] } },
   preview: { port: 4173 },
 });

@@ -358,6 +358,14 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     onClick: run(app, "doc.reload"),
     collapsible: true,
   });
+  // lit while the team has a newer version of a drawing that is here
+  const team = button({
+    label: t("team.button"),
+    iconName: "people",
+    tip: t("team.tip"),
+    onClick: run(app, "team.show"),
+    collapsible: true,
+  });
   // which file the edits are going to, or that they are going nowhere but the browser
   const fileTag = document.createElement("span");
   fileTag.className = "filetag btn__label--optional";
@@ -381,6 +389,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
         variant: "primary",
         collapsible: true,
       }),
+      team,
       reload,
       fileTag,
     ),
@@ -691,13 +700,23 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
     );
   };
 
+  const syncTeam = (): void => {
+    const { available, updates } = app.team;
+    team.hidden = !available;
+    team.classList.toggle("is-stale", updates > 0);
+    const tip = updates > 0 ? t("team.tip.updates", { n: updates }) : t("team.tip");
+    setTip(team, tip);
+    team.setAttribute("aria-label", tip);
+  };
+
   syncEdit();
   syncSnap();
   syncScale();
   syncCheck();
   syncUnit();
   syncFile();
-  disposers.push(app.file.onChange(syncFile));
+  syncTeam();
+  disposers.push(app.file.onChange(syncFile), app.team.onChange(syncTeam));
 
   // the count costs a full scan of the tables, so it refreshes once a burst of
   // edits settles rather than on every keystroke
