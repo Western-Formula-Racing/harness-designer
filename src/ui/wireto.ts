@@ -209,7 +209,8 @@ export async function wireRow(
   if (!outcome.ok) {
     if (outcome.reason === "unchanged") return;
     const other = outcome.reason === "occupied" ? outcome.other : "";
-    app.toast.error(t(`toast.rewire.${outcome.reason}`, { to, other }));
+    const taken = outcome.reason === "occupied" ? outcome.at : undefined;
+    app.toast.error(t(`toast.rewire.${outcome.reason}`, { to: taken ?? to, other }));
     return;
   }
   // a second wire is asked about as it will be, in a row the drawing does not have yet

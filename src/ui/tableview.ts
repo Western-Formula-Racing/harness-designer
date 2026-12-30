@@ -465,11 +465,12 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     if (hit && hit.row !== TYPE_ROW) edit(hit);
   });
   host.addEventListener("contextmenu", (ev) => {
-    const hit = pinFrom(ev.target) ?? cellFrom(ev.target);
+    const pin = pinFrom(ev.target);
+    const hit = pin ?? cellFrom(ev.target);
     if (!hit) return;
     ev.preventDefault();
     if (hit.row !== TYPE_ROW) setCursor(hit, false);
-    openMenu(ev.clientX, ev.clientY, tableViewItems(app, hit.table, hit));
+    openMenu(ev.clientX, ev.clientY, tableViewItems(app, hit.table, pin ? { row: pin.row } : hit));
   });
   attachPinDrag(app, host, {
     spotOf: (el) => tablePin(app, el),

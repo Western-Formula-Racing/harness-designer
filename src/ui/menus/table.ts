@@ -4,9 +4,9 @@
  * termination lists have their own in `catalogItems`.
  */
 import { findTable, nodeForTable } from "@/core/doc";
-import { tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
+import { destLabel, tableColumns, isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import { isCatalog, isDerivedColumn } from "@/core/catalog";
-import { fixedType, sharesPin } from "@/core/fixedpins";
+import { fixedType, sharesPin, wiredRowsOfPin } from "@/core/fixedpins";
 import { clearRow } from "@/core/rewire";
 import {
   addTableRow,
@@ -20,6 +20,7 @@ import {
   moveTableRow,
 } from "@/core/tableops";
 import type { ImportRefusal } from "@/core/tableops";
+import type { Table } from "@/core/types";
 import { isPictureOnly } from "@/core/connectorpins";
 import { parseCsv } from "@/core/wirelist";
 import { typeLabel } from "@/render/connectorface";
@@ -94,16 +95,49 @@ function catalogItems(app: AppContext, id: string, row?: number, col?: number): 
 }
 
 /**
+ * The entries that take a wire out of a pin, before and after the one that adds a
+ * second. With more than one row in the pin they say where the wire goes. A pin
+ * hit in the picture (`whole`) stands for all its rows, so each wire has its own.
+ */
+function wireOutItems(
+  app: AppContext,
+  table: Table,
+  row: number,
+  whole: boolean,
+): { clear: MenuItem[]; remove: MenuItem[] } {
+  const { t } = app;
+  const { id } = table;
+  const cols = tableColumns(table);
+  const shared = sharesPin(table, row);
+  const wired = whole ? wiredRowsOfPin(table, row) : [];
+  const rows = (wired.length ? wired : [row]).map((at) => ({ at, to: destLabel(table.rows[at], cols) }));
+  return {
+    clear: rows.map(({ at, to }) => ({
+      label: !shared ? t("menu.clearPin") : to ? t("menu.clearWireTo", { to }) : t("menu.clearPinWire"),
+      disabled: !table.rows[at]?.some((value, col) => col !== cols.cavity && value.trim() !== ""),
+      run: () => editDoc(app, (doc) => clearRow(doc, id, at), "clear-row"),
+    })),
+    remove: shared
+      ? rows.map(({ at, to }) => ({
+          label: to ? t("menu.removeWireTo", { to }) : t("menu.removeSecondWire"),
+          run: () => deleteRow(app, id, at),
+        }))
+      : [],
+  };
+}
+
+/**
  * The same menu in the table view. What is about the sheet (folding, showing the
  * picture alone, picking the connector there) is left out, and it is the
  * connector that is deleted: a table alone would leave it on the sheet unseen.
  */
-export function tableViewItems(app: AppContext, id: string, hit: { row: number; col: number }): MenuItem[] {
+export function tableViewItems(app: AppContext, id: string, hit: { row: number; col?: number }): MenuItem[] {
   return hit.row === TYPE_ROW
     ? tableItems(app, id, undefined, undefined, true)
     : tableItems(app, id, hit.row, hit.col, true);
 }
 
+/** A `row` with no `col` is a pin of the picture, by its first row. */
 export function tableItems(
   app: AppContext,
   id: string,
@@ -121,16 +155,8 @@ export function tableItems(
   if (table && table.kind !== "title") {
     if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
     if (row !== undefined && row >= 0 && isCavityTable(table)) {
-      const cavity = tableColumns(table).cavity;
-      const written = (table.rows[row] ?? []).some((value, at) => at !== cavity && value.trim() !== "");
-      items.push({
-        label: t(sharesPin(table, row) ? "menu.clearPinWire" : "menu.clearPin"),
-        disabled: !written,
-        run: () => editDoc(app, (doc) => clearRow(doc, id, row), "clear-row"),
-      });
-      items.push(...doubleCrimpItems(app, id, row));
-      if (sharesPin(table, row))
-        items.push({ label: t("menu.removeSecondWire"), run: () => deleteRow(app, id, row) });
+      const { clear, remove } = wireOutItems(app, table, row, col === undefined);
+      items.push(...clear, ...doubleCrimpItems(app, id, row), ...remove);
     }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving

@@ -216,7 +216,7 @@ export function connectorTypeItems(app: AppContext, table: Table): MenuItem[] {
 /**
  * The pin a click was about: one in the picture, or the one of the row that was
  * clicked in a table that has a type. With it the first of its rows, which is
- * what a menu opened on the pin acts on, and its net.
+ * what a menu opened on the pin finds the others from, and its net.
  */
 export function pinAt(
   table: Table | undefined,
