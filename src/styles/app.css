@@ -522,6 +522,10 @@ body {
 .tv__grid tr.is-needed td {
   background: var(--warn-bg);
 }
+/* both at once, as the sheet lays amber over red; :where keeps the lit net on top */
+.tv__grid tr.is-needed:where(.is-error) td {
+  background: color-mix(in srgb, var(--amber) 30%, var(--danger-bg));
+}
 .tv__grid tr.is-lit td {
   background: var(--accent-soft);
 }

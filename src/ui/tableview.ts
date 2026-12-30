@@ -16,7 +16,7 @@ import { findNet, rowNet } from "@/core/nets";
 import type { Table } from "@/core/types";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
 import { tableDiagnostics } from "@/render/tableDiagnostics";
-import { beyondText, HEAD_ROW, needText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
+import { beyondText, foundRows, HEAD_ROW, needText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
 import { swatch } from "./colorpicker";
@@ -176,6 +176,13 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
       name.dataset["tip"] = t("table.noConnector");
     }
     title.append(make("div", "tv__num", String(number)), name);
+    if (table.autoLink === false) {
+      const off = make("span", "tv__used", "⊘");
+      off.dataset["tip"] = t("props.table.autoLinkOff");
+      off.setAttribute("role", "img");
+      off.setAttribute("aria-label", t("props.table.autoLinkOff"));
+      title.append(off);
+    }
 
     const type = connectorType(table.connector?.type);
     const states = [...pinStates(table).values()];
@@ -232,8 +239,8 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     table.rows.forEach((row, r) => {
       const tr = make("tr");
       const need = marks.needs?.get(r);
-      if (errorRows?.has(r)) tr.className = "is-error";
-      else if (need !== undefined) tr.className = "is-needed";
+      if (errorRows?.has(r)) tr.classList.add("is-error");
+      if (need !== undefined) tr.classList.add("is-needed");
       if (marks.lit?.has(r)) tr.classList.add("is-lit");
       if (need !== undefined) tr.dataset["tip"] = needText(need, t);
       for (let c = 0; c < count; c++) {
@@ -269,8 +276,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", `0 0 ${FACE_W} ${height}`);
     svg.setAttribute("class", "tv__face");
-    const found = new Set([...(keys ?? [])].flatMap((key) => /^r:(\d+):/.exec(key)?.[1] ?? []).map(Number));
-    drawFace(open, FACE_W, 0, t, svg, { ...marks, found });
+    drawFace(open, FACE_W, 0, t, svg, { ...marks, found: foundRows(keys) });
     const wrap = make("div", "tv__facebox");
     wrap.append(svg);
     return wrap;
