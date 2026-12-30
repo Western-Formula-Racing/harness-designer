@@ -648,14 +648,26 @@ export function resolveDest(row: string[] | undefined, cols: TableColumns): Dest
 }
 
 /**
+ * What a row's destination says. A splice or a ring has no cavity to number, so a
+ * bare name is a wire as much as `C3.2` is; an empty cell and a dash are none.
+ */
+export type RowDest = { kind: "none" } | ({ kind: "cavity" } & Destination) | { kind: "name"; name: string };
+
+export function rowDest(row: string[] | undefined, cols: TableColumns): RowDest {
+  const dest = resolveDest(row, cols);
+  if (dest) return { kind: "cavity", ...dest };
+  const name = cell(row, cols.dest);
+  return isBlankCell(name) ? { kind: "none" } : { kind: "name", name };
+}
+
+/**
  * Where a row sends its wire, in one spelling whichever way the table writes it:
  * `C3.2`, the text of a destination with no cavity such as `S1`, or nothing.
  */
 export function destLabel(row: string[] | undefined, cols: TableColumns): string {
-  const dest = resolveDest(row, cols);
-  if (dest) return `${dest.connector}.${dest.cavity}`;
-  const raw = cell(row, cols.dest);
-  return isBlankCell(raw) ? "" : raw;
+  const dest = rowDest(row, cols);
+  if (dest.kind === "cavity") return `${dest.connector}.${dest.cavity}`;
+  return dest.kind === "name" ? dest.name : "";
 }
 
 /** Writes the destination in whichever format the table itself uses. */

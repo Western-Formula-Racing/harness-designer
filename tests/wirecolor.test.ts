@@ -56,6 +56,20 @@ describe("setWireColor", () => {
     expect(doc.tables[0]?.rows[1]?.[3]).toBe("Black");
   });
 
+  it("colours the row that goes to the splice when the cavity has two wires", () => {
+    const doc = harness();
+    doc.tables[0]!.rows[1]![0] = "1";
+    expect(setWireColor(doc, ["A.1", "S1"], "Black")).toBe(1);
+    expect(doc.tables[0]?.rows.map((r) => r[3])).toEqual(["", "Black"]);
+  });
+
+  it("does not colour another wire when the far cavity does not point back", () => {
+    const doc = harness();
+    doc.tables[1]!.rows[0]![1] = "S1";
+    expect(setWireColor(doc, ["A.1", "B.1"], "Red")).toBe(1);
+    expect(doc.tables[1]?.rows[0]?.[3]).toBe("");
+  });
+
   it("counts the cells it wrote when the wire already has that colour, so the caller can tell it from no column", () => {
     const doc = harness();
     setWireColor(doc, ["A.1", "B.1"], "Red");
