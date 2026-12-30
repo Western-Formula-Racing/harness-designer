@@ -498,7 +498,7 @@ export function neededNets(checks: readonly SocketCheck[]): Map<string, Map<numb
 export const hasProblem = (check: SocketCheck): boolean => check.wrongType || wrongPins(check).length > 0;
 
 /** The type of a net by its name, whether or not the list has it. */
-const typeOf = (doc: HarnessDoc, name: string): NetType | undefined => {
+export const typeOf = (doc: HarnessDoc, name: string): NetType | undefined => {
   const net = findNet(doc, name);
   return net ? netType(net) : typeFromName(name);
 };
