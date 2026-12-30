@@ -20,7 +20,7 @@ import type { Table } from "@/core/types";
 import { checkWireEnds } from "@/core/wireends";
 import { otherSizeRows } from "@/core/filldefaults";
 import { drawFace, faceHeight, typeLabel } from "@/render/connectorface";
-import { beyondText, HEAD_ROW, needText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
+import { beyondText, HEAD_ROW, needText, suggestedText, TITLE_ROW, TYPE_ROW } from "@/render/tables";
 import type { TableMarks } from "@/render/tables";
 import { setCellView } from "./cellview";
 import { swatch } from "./colorpicker";
@@ -33,6 +33,9 @@ import { isMenuOpen, openMenu } from "./menu";
 import { attachPinDrag, tablePin } from "./pindrag";
 import { clearCell, editOnSheet } from "./sheet-edit";
 import { showsTables } from "./viewmode";
+import { suggestedWires, suggestionCount } from "@/core/wiresuggest";
+import type { RowSuggestions } from "@/core/wiresuggest";
+import { pickSuggestion, suggestionAt } from "./wiresuggest";
 
 /** The cell the keyboard acts on. */
 interface Cursor {
@@ -97,6 +100,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   const { t } = app;
   let cursor: Cursor | null = null;
   let frame = 0;
+  let offers = new Map<string, RowSuggestions>();
   let pictures = false;
   let fontPx = FONT_PX;
   host.tabIndex = 0;
@@ -121,6 +125,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     const errors = checkWireEnds(doc).rowsByTable;
     const needs = new Map([...neededNets(checkModules(doc)), ...mateNeeds(checkMates(doc))]);
     const info = pinInfo(doc);
+    offers = suggestedWires(doc);
 
     const nav = make("nav", "tv__nav");
     nav.setAttribute("aria-label", t("tables.connectors"));
@@ -191,6 +196,14 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     const type = connectorType(table.connector?.type);
     const states = [...pinStates(table).values()];
     const used = states.filter((pin) => pin.wires.length).length;
+    const count = suggestionCount(offers.get(table.id));
+    if (count) {
+      const all = make("button", "tv__takeall", t("suggest.takeAll", { n: count }));
+      all.type = "button";
+      all.dataset["id"] = table.id;
+      all.dataset["suggest"] = "all";
+      title.append(all);
+    }
     title.append(make("span", "tv__used", t("tables.pinsUsed", { used, total: states.length })));
     const pick = make(
       "button",
@@ -264,6 +277,11 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
           if (c === cols.section && marks.otherSizes?.has(r)) td.classList.add("is-other");
           const beyond = beyondText(table, r, c, cols);
           if (beyond) td.append(make("span", "tv__beyond", beyond));
+          const offer = value.trim() ? "" : suggestedText(offers.get(table.id), r, c, cols, t);
+          if (offer) {
+            td.append(make("span", "tv__offer", offer));
+            if (c === cols.dest) td.append(takeButton(table.id, r, c, offers.get(table.id)?.get(r)?.to));
+          }
         }
         tr.append(td);
       }
@@ -271,6 +289,20 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     });
     el.append(thead, tbody);
     return el;
+  };
+
+  /** The button of a suggested wire: it takes it, or opens the list when there are several. */
+  const takeButton = (id: string, row: number, col: number, to: string | undefined): HTMLElement => {
+    const button = make("button", "tv__take", to ? "✓" : "▾");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.dataset["id"] = id;
+    button.dataset["suggest"] = "one";
+    button.dataset["row"] = String(row);
+    button.dataset["col"] = String(col);
+    button.dataset["tip"] = to ? t("suggest.take", { to }) : t("suggest.choose");
+    button.setAttribute("aria-label", button.dataset["tip"]);
+    return button;
   };
 
   const face = (table: Table, marks: TableMarks, keys: ReadonlySet<string> | undefined): HTMLElement => {
@@ -398,6 +430,12 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   };
 
   host.addEventListener("click", (ev) => {
+    const offer = suggestionAt(ev.target);
+    if (offer) {
+      host.focus({ preventScroll: true });
+      pickSuggestion(app, offer);
+      return;
+    }
     const pin = pinFrom(ev.target);
     const hit = pin ?? cellFrom(ev.target);
     if (!hit || hit.row === TYPE_ROW) return;
@@ -412,6 +450,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     if (known !== app.focusedNet) app.focusNet(known);
   });
   host.addEventListener("dblclick", (ev) => {
+    if (suggestionAt(ev.target)) return;
     const hit = cellFrom(ev.target);
     if (hit && hit.row !== TYPE_ROW) edit(hit);
   });

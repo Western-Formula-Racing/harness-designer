@@ -155,7 +155,11 @@ function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): void
 }
 
 /** Sends the wire of a row somewhere, or makes the one it has go there instead. */
-async function wireRow(app: AppContext, at: WireCell, to: string): Promise<void> {
+export async function wireRow(
+  app: AppContext,
+  at: Pick<WireCell, "tableId" | "row">,
+  to: string,
+): Promise<void> {
   const { t } = app;
   const now = rowEnds(app.doc, at);
   if (!now || now.to === to) return;

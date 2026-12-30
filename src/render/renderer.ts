@@ -51,7 +51,8 @@ import type { Translate } from "@/i18n";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawPlugTarget, drawWarning } from "./modules";
-import { drawTable, tableSize } from "./tables";
+import { drawTable, setSuggestions, tableSize } from "./tables";
+import { suggestedWires } from "@/core/wiresuggest";
 import { drawTag, tagBox } from "./tabletag";
 import type { TagPlace } from "./tabletag";
 import { pinInfo } from "@/core/pininfo";
@@ -287,6 +288,8 @@ export class Renderer implements RendererApi {
     /** by table, the rows that are not what the module needs, or the other half of the mate, has there, with what that is */
     const matings = exporting ? [] : checkMates(doc);
     const needs = new Map([...neededNets(plugged), ...mateNeeds(matings)]);
+    const offers = suggestedWires(doc);
+    for (const table of doc.tables) setSuggestions(table, offers.get(table.id));
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;

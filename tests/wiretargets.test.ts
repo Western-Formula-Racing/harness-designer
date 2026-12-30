@@ -95,7 +95,7 @@ describe("where a wire can go", () => {
     });
     const on = wireTargets(doc, "tC1", 0);
     expect(on.net).toBe("24V");
-    expect(names(on.sameNet)).toEqual(["C5", "FAR", "S1", "C2", "C3", "C6"]);
+    expect(names(on.sameNet)).toEqual(["S1", "C5", "FAR", "C2", "C3", "C6"]);
     expect(names(on.joined)).toEqual(["C4"]);
     expect(names(on.others)).toEqual(["S2"]);
     // a pin with no net has nothing to match

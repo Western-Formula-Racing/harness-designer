@@ -76,7 +76,10 @@ export function wireTargets(doc: HarnessDoc, tableId: string, rowIndex: number):
       usable: !!parseEnd(name) && !name.includes("."),
     });
   }
-  out.sameNet.sort((a, b) => Number(freeOnNet.has(b.name)) - Number(freeOnNet.has(a.name)));
+  // the order `suggestedWires` chooses in, so that what it offers is the first of the list
+  const rank = ({ name, hasPins }: WireTarget): number =>
+    (freeOnNet.has(name) ? 4 : 0) + (near.has(nodes.get(name)?.id ?? "") ? 1 : 0) + (hasPins ? 0 : 2);
+  out.sameNet.sort((a, b) => rank(b) - rank(a));
   return out;
 }
 
@@ -93,7 +96,7 @@ function hubsOn(doc: HarnessDoc, net: string): Set<string> {
 }
 
 /** Everything the branches lead to from a node. Mated connectors are not passed through: no wire is. */
-function reach(doc: HarnessDoc, from: string | undefined): Set<string> {
+export function reach(doc: HarnessDoc, from: string | undefined): Set<string> {
   const seen = new Set<string>(from ? [from] : []);
   const links = new Map<string, string[]>();
   for (const { a, b } of doc.segments) {

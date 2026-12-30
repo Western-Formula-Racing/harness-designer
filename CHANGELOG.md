@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Suggested wires.** A pin with a net and no wire shows in grey under **To** and **PIN** the pin or splice on the same net,
+  and one click on its tick connects both ends. The button in the title takes all those of the connector.
 - **Drag a wire to another pin.** In the sheet, the schematic and the table view, a row of a connector or a pin of its
   picture can be dragged onto another pin. On an empty pin nothing else moves; on one in use the wires make room, up to the first empty pin. Everything in the row goes along, and the other ends
   and a mated connector follow. Tables are now moved by their title, and schematic boxes by their name.
