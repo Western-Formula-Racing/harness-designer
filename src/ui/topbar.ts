@@ -703,7 +703,9 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
   // edits settles rather than on every keystroke
   let pending: number | undefined;
   disposers.push(
-    store.on("doc", () => {
+    store.on("doc", ({ reason }) => {
+      // nothing in the drawing has changed, so nothing here can have either
+      if (reason === "view" || reason === "selection" || reason === "tool") return;
       syncEdit();
       syncUnit();
       syncScale();
