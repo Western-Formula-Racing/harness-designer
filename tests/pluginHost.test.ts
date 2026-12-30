@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppContext, Command, PluginSource } from "@/app/context";
+import type { AppContext, PluginSource } from "@/app/context";
 import type { HarnessPlugin, PluginAPI } from "@/plugins/api";
 
 const LIST = "harness.plugins.v1";
@@ -47,19 +47,15 @@ async function setup(builtins: PluginSource[] = []) {
   const colors = await import("@/core/colors");
   const i18n = await import("@/i18n");
 
-  const commands = new Map<string, Command>();
+  const { createCommandRegistry } = await import("@/ui/commands");
+  const commands = createCommandRegistry();
   const toasts: string[] = [];
   const errors: string[] = [];
   const app = {
     version: "9.9.9",
     t: i18n.t,
     store: new Store(),
-    commands: {
-      register: (command: Command) => {
-        commands.set(command.id, command);
-        return () => void commands.delete(command.id);
-      },
-    },
+    commands,
     exporters: [],
     sidebarSections: [],
     renderer: { contentBBox: () => ({ x: 0, y: 0, w: 200, h: 100 }) },
@@ -113,7 +109,7 @@ type Env = Awaited<ReturnType<typeof setup>>;
 /** What of the full plugin is currently registered, as the application sees it. */
 function registered(env: Env) {
   return {
-    commands: [...env.commands.keys()],
+    commands: env.commands.all().map((c) => c.id),
     menu: env.menu.menuContributors().length,
     rules: env.validate.allRules().filter((r) => r.id === "acme.rule").length,
     exporters: env.app.exporters.length,
@@ -437,7 +433,7 @@ describe.each(["web", "standalone"])("bundled plugins, %s build", (build) => {
 
     expect(env.errors).toEqual([]);
     expect(env.host.list().map((p) => [p.id, p.status])).toEqual(IDS.map((id) => [id, "enabled"]));
-    expect([...env.commands.keys()]).toEqual(["metraggi.report"]);
+    expect(env.commands.all().map((c) => c.id)).toEqual(["metraggi.report"]);
     expect(env.validate.allRules().map((r) => r.id)).toContain("metraggi.missing-length");
     expect(env.symbols.connectorSymbol("round")).toBeDefined();
     expect(env.colors.colorOf("sw")).not.toBeNull();
@@ -472,13 +468,210 @@ describe.each(["web", "standalone"])("bundled plugins, %s build", (build) => {
     await env.host.setEnabled("connettore-tondo", false);
 
     expect(env.host.list().map((p) => p.status)).toEqual(["disabled", "disabled"]);
-    expect(env.commands.size).toBe(0);
+    expect(env.commands.all().length).toBe(0);
     expect(env.symbols.connectorSymbol("round")).toBeUndefined();
     expect(env.validate.allRules().map((r) => r.id)).not.toContain("metraggi.missing-length");
 
     vi.resetModules();
     const next = await load();
     expect(next.host.list().map((p) => p.status)).toEqual(["disabled", "disabled"]);
-    expect(next.commands.size).toBe(0);
+    expect(next.commands.all().length).toBe(0);
+  });
+});
+
+describe("contributions sharing an id", () => {
+  /** Registers a command, a rule and a symbol, all marked with the plugin's own id. */
+  const claiming = (id: string, shared: string): HarnessPlugin => ({
+    id,
+    name: id,
+    activate(api) {
+      api.commands.register({ id: shared, titleKey: id, run: () => undefined });
+      api.validation.addRule({
+        id: shared,
+        run: () => [{ rule: shared, severity: "warning", message: id }],
+      });
+      api.symbols.registerConnector({ id: shared, labelKey: id, tip: 1, draw: () => undefined });
+    },
+  });
+
+  function owners(env: Env, id: string) {
+    return [
+      env.commands.get(id)?.titleKey,
+      env.validate
+        .allRules()
+        .filter((r) => r.id === id)
+        .map((r) => r.run({} as never)[0]?.message)
+        .at(-1),
+      env.symbols.connectorSymbol(id)?.labelKey,
+    ];
+  }
+
+  it("brings back the built-in symbol and command a plugin had replaced", async () => {
+    const env = await setup();
+    const builtin = env.symbols.connectorSymbol("plug");
+    const order = env.symbols.visibleConnectorSymbols().map((s) => s.id);
+    const command = { id: "plug", titleKey: "builtin", run: () => undefined };
+    env.commands.register(command);
+
+    await env.host.install(source(claiming("acme.one", "plug")));
+    expect(env.symbols.connectorSymbol("plug")?.labelKey).toBe("acme.one");
+    await env.host.setEnabled("acme.one", false);
+
+    expect(env.symbols.connectorSymbol("plug")).toBe(builtin);
+    expect(env.symbols.visibleConnectorSymbols().map((s) => s.id)).toEqual(order);
+    expect(env.commands.get("plug")).toBe(command);
+  });
+
+  it.each([
+    ["the older", "acme.one", "acme.two"],
+    ["the newer", "acme.two", "acme.one"],
+  ])("keeps the other plugin's when %s is disabled", async (_label, gone, kept) => {
+    const env = await setup();
+    await env.host.install(source(claiming("acme.one", "shared")));
+    await env.host.install(source(claiming("acme.two", "shared")));
+
+    await env.host.setEnabled(gone, false);
+    expect(owners(env, "shared")).toEqual([kept, kept, kept]);
+
+    await env.host.setEnabled(kept, false);
+    expect(owners(env, "shared")).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("disabling while activate is running", () => {
+  /** A plugin that registers one of everything, but only once told to go on. */
+  function slowPlugin(log: string[]) {
+    const releases: Array<(error?: Error) => void> = [];
+    const apis: PluginAPI[] = [];
+    const full = fullPlugin(log);
+    const plugin: HarnessPlugin = {
+      ...full,
+      async activate(api) {
+        apis.push(api);
+        await new Promise<void>((done, failed) => releases.push((e) => (e ? failed(e) : done())));
+        await full.activate(api);
+        api.colors.registerName("slowcolour", "#123456");
+      },
+    };
+    return { plugin, releases, apis };
+  }
+
+  /** Lets the import finish, so that `activate` is the thing pending. */
+  const started = (releases: unknown[], n = 1) => vi.waitFor(() => expect(releases).toHaveLength(n));
+
+  it("ends disabled, with nothing registered", async () => {
+    const env = await setup();
+    const log: string[] = [];
+    const slow = slowPlugin(log);
+    const installing = env.host.install(source(slow.plugin));
+    await started(slow.releases);
+
+    await env.host.setEnabled(env.host.list()[0]!.id, false);
+    slow.releases[0]!();
+    const record = await installing;
+    env.app.store.select({ type: "node", id: "n" });
+
+    expect(record.status).toBe("disabled");
+    expect(record.contributions).toEqual([]);
+    expect(registered(env)).toEqual(NONE);
+    expect(env.colors.colorOf("slowcolour")).toBeNull();
+    // cleanups registered too late still run, and deactivate gets a second go
+    expect(log).toEqual(["deactivate", "first cleanup", "second cleanup", "deactivate"]);
+    expect(env.toasts).toEqual([]);
+  });
+
+  it("ignores a retained api object", async () => {
+    const env = await setup();
+    const api = await apiOf(env);
+    await env.host.setEnabled("acme.api", false);
+    const log: string[] = [];
+    await fullPlugin(log).activate(api);
+    env.app.store.select({ type: "node", id: "n" });
+
+    expect(registered(env)).toEqual(NONE);
+    expect(env.host.list()[0]?.contributions).toEqual([]);
+    expect(log).toEqual(["first cleanup", "second cleanup"]);
+  });
+
+  it("registers only once when enabled again before the first run ends", async () => {
+    const env = await setup();
+    const slow = slowPlugin([]);
+    const installing = env.host.install(source(slow.plugin));
+    await started(slow.releases);
+    const id = env.host.list()[0]!.id;
+
+    await env.host.setEnabled(id, false);
+    const enabling = env.host.setEnabled(id, true);
+    await started(slow.releases, 2);
+    slow.releases[1]!();
+    await enabling;
+    slow.releases[0]!();
+    await installing;
+
+    expect(registered(env)).toEqual(ALL);
+    expect(env.host.list()[0]?.status).toBe("enabled");
+  });
+
+  it("stays disabled, not failed, when activate then rejects", async () => {
+    const env = await setup();
+    const slow = slowPlugin([]);
+    const installing = env.host.install(source(slow.plugin));
+    await started(slow.releases);
+
+    await env.host.setEnabled(env.host.list()[0]!.id, false);
+    slow.releases[0]!(new Error("boom"));
+
+    expect((await installing).status).toBe("disabled");
+    expect(env.errors).toEqual([]);
+  });
+
+  it("does not run activate when disabled during the import", async () => {
+    const env = await setup();
+    const slow = slowPlugin([]);
+    const installing = env.host.install(source(slow.plugin));
+
+    await env.host.setEnabled(env.host.list()[0]!.id, false);
+
+    expect((await installing).status).toBe("disabled");
+    expect(slow.apis).toEqual([]);
+  });
+
+  it("does not bring back a plugin removed during the import", async () => {
+    const env = await setup();
+    const installing = env.host.install(source(fullPlugin([])));
+
+    env.host.remove(env.host.list()[0]!.id);
+    await installing;
+
+    expect(env.host.list()).toEqual([]);
+    expect(registered(env)).toEqual(NONE);
+  });
+});
+
+describe("a built-in plugin at a new address", () => {
+  const at = (folder: string): PluginSource => ({
+    kind: "builtin",
+    value: `file:///${folder}/plugins/metraggi.js`,
+  });
+
+  async function session(folder: string) {
+    vi.resetModules();
+    vi.doMock("@/plugins/bundled", () => import("@/plugins/bundled.standalone"));
+    const env = await setup([at(folder)]);
+    await env.host.loadAll();
+    return env;
+  }
+
+  it("stays disabled when the application folder moves", async () => {
+    const first = await session("old");
+    await first.host.setEnabled("metraggi", false);
+
+    const moved = await session("new");
+
+    expect(moved.host.list()).toMatchObject([
+      { id: "metraggi", status: "disabled", source: at("new"), name: first.host.list()[0]!.name },
+    ]);
+    expect(moved.commands.all().length).toBe(0);
+    expect(storedList()).toMatchObject([{ id: "metraggi", enabled: false, source: at("new") }]);
   });
 });
