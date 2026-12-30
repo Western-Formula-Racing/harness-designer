@@ -1,5 +1,5 @@
 import { cavityTables, cell, isBlankCell, resolveDest } from "./cavity";
-import { formatLengthMm } from "./length";
+import { formatLengthMm, parseLengthMm } from "./length";
 import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, WireRow } from "./types";
@@ -20,7 +20,8 @@ const WIRE_PROPS = ["func", "color", "section"] as const;
  *
  * The two ends of a wire are one row, and the end met first may be the one
  * that leaves a cell empty (or with a dash) where the other end says what the
- * wire is: the row then takes what the other end says.
+ * wire is: the row then takes what the other end says. Two different lengths are
+ * the exception: neither is taken, because a wire cut to the wrong one is scrap.
  */
 export function buildWireList(doc: HarnessDoc): WireRow[] {
   const rows: WireRow[] = [];
@@ -48,21 +49,27 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
       };
       const net = doc.nets ? cell(row, cols.net) : "";
       const cable = doc.cables ? cell(row, cols.cable) : "";
+      const length = parseLengthMm(cell(row, cols.length));
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
           if (isBlankCell(first[prop]) && !isBlankCell(props[prop])) first[prop] = props[prop];
         if (!first.net && !isBlankCell(net)) first.net = net;
         if (!first.cable && !isBlankCell(cable)) first.cable = cable;
+        if (length === null) continue;
+        if (first.lengthMm === undefined) first.lengthMm = length;
+        else if (first.lengthMm !== length) first.lengthClash = true;
         continue;
       }
       const wire: WireRow = { index: rows.length + 1, from, to: dest, ...props };
       if (!isBlankCell(net)) wire.net = net;
       if (!isBlankCell(cable)) wire.cable = cable;
+      if (length !== null) wire.lengthMm = length;
       seen.set(key, wire);
       rows.push(wire);
     }
   }
+  for (const wire of rows) if (wire.lengthClash) delete wire.lengthMm;
   return rows;
 }
 

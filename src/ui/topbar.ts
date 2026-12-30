@@ -462,6 +462,13 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
         onClick: run(app, "doc.cables"),
         collapsible: true,
       }),
+      button({
+        label: t("topbar.lengths"),
+        iconName: "ruler",
+        tip: t("topbar.lengths.tip"),
+        onClick: run(app, "doc.lengths"),
+        collapsible: true,
+      }),
       unitButton,
       defaultsButton,
     ),

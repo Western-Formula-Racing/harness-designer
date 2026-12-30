@@ -10,13 +10,14 @@ import {
   isBlankCell,
   resolveDest,
   rowForWire,
+  setCell,
   writeDest,
   type CavityTable,
 } from "./cavity";
 import { deleteEntity, nextSpliceName } from "./graphedit";
 import { uid } from "./ids";
 import { syncNets } from "./nets";
-import { findPath, namedNodes, pathNodes } from "./routing";
+import { endpointConnector, findPath, namedNodes, pathNodes } from "./routing";
 import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
 import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
@@ -128,6 +129,9 @@ const destText = (f: Found): string => destLabel(f.row, f.ct.cols);
 
 function writeEnd(f: Found, to: End): void {
   const { cols } = f.ct;
+  const before = endpointConnector(destText(f));
+  // a wire that goes to another connector is another length
+  if (before && before !== to.connector && cols.length !== undefined) setCell(f.row, cols.length, "");
   if (to.cavity) {
     writeDest(f.row, cols, { connector: to.connector, cavity: to.cavity });
     return;
@@ -150,6 +154,7 @@ function clearEnd(f: Found, keepDetails = false): void {
   // a cable is where the wire runs and not what the cavity is like: the next
   // wire put here may go somewhere the cable does not
   if (cols.cable !== undefined) f.row[cols.cable] = "";
+  if (cols.length !== undefined) f.row[cols.length] = "";
   if (keepDetails) return;
   for (const prop of PROPS) {
     const col = cols[prop];

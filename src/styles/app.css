@@ -1162,6 +1162,21 @@ body {
   display: inline-block;
   min-width: 90px;
 }
+/* what runs between two connectors, and its length at the end of the line where the eye finds the next */
+.lengths__run {
+  margin-top: 6px;
+  padding: 6px 10px;
+}
+.lengths__name {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nets input.lengths__value {
+  flex: 0 0 84px;
+  width: 84px;
+  text-align: right;
+}
 .nets input.cable__cores {
   flex: 0 0 48px;
   width: 48px;

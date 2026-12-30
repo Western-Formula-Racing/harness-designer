@@ -378,6 +378,17 @@ One file with the setup of a project, to start every harness of the same car fro
   not its net's has a turned corner.
 - To keep a cell empty, type a dash.
 
+### Wire lengths
+
+Press **Lengths** in the bar. The wires between the same two places are one line, because they are measured once and cut
+alike: type the length and press Enter, and it is written at both ends of all of them. A bare number is in millimetres;
+`1.2 m` and `55 cm` work too. Open a line when its wires differ. One wire can also be written in the **Length** column of
+its pin table, at either end.
+
+A length that is written goes before the sum of the branches. Where two ends of a wire say different things the wire has
+no length until one is chosen, and **Check** says so. Lengths kept under **Notes** are moved to the column with one button;
+those of wires to a splice stay, since there the note is usually the whole run and not the piece up to the splice.
+
 ### Twisted pairs and shielded cables
 
 A cable is a group of wires bought and cut as one piece. Connect the wires first, then:

@@ -37,6 +37,7 @@ import { clearSpot } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { endpointConnector, pathNodes, routeWires } from "./routing";
 import type { Cable, HarnessDoc, HNode, Table, WireRow } from "./types";
+import { usesLengths } from "./wirelengths";
 import type { Translate } from "@/i18n";
 
 export type CanConductor = "H" | "L";
@@ -238,6 +239,7 @@ function spliceTable(doc: HarnessDoc, t: Translate, node: HNode, typed: boolean)
   delete table.connector;
   table.rows = [];
   table.head!.pop();
+  if (usesLengths(doc)) insertColumn(table, table.head!.length, t("table.head.length"));
   if (typed) insertColumn(table, table.head!.length, t("table.head.type"));
   if (doc.cables) insertColumn(table, table.head!.length, t("table.head.cable"));
   collapseTable(doc, table);
@@ -327,7 +329,12 @@ export function spliceCan(
   for (const c of CONDUCTORS) {
     const { a, b, near, far } = cut[c];
     const here = { connector: splice.name, cavity: c };
-    for (const end of [near, far]) if (end) writeDest(end.row, end.ct.cols, here);
+    for (const end of [near, far]) {
+      if (!end) continue;
+      writeDest(end.row, end.ct.cols, here);
+      // what was written was the length of the whole wire, which is two now
+      if (end.ct.cols.length !== undefined) setCell(end.row, end.ct.cols.length, "");
+    }
     const rows = [a, b].map((end) => {
       const row = insertCavityRow(own, c);
       send(own, row, end);
@@ -408,6 +415,7 @@ function attach(
     const table = cavityTableFor(t, device, doc.wireUnit);
     const { cavity } = tableColumns(table);
     CONDUCTORS.forEach((c, i) => setCell(table.rows[i]!, cavity!, node.pins[c]));
+    if (usesLengths(doc)) insertColumn(table, table.head!.length - 1, t("table.head.length"));
     if (doc.cables) insertColumn(table, table.head!.length - 1, t("table.head.cable"));
     doc.tables.push(table);
     made = { node: device.id, table: table.id };
@@ -503,6 +511,11 @@ export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
   if (cuts.some(({ near, far }) => !near && !far)) return false;
 
   for (const [i, { a, b, near, far }] of cuts.entries()) {
+    // one wire again, as long as the two pieces when both are known
+    const pieces = [near, far].map((end) => end && parseLengthMm(cell(end.row, end.ct.cols.length)));
+    const whole = pieces[0] && pieces[1] ? String(pieces[0] + pieces[1]) : "";
+    for (const end of [near, far])
+      if (end && end.ct.cols.length !== undefined) setCell(end.row, end.ct.cols.length, whole);
     if (near) send(near.ct, near.row, b);
     if (far) send(far.ct, far.row, a);
     const cable = own.cols.cable === undefined ? "" : cell(legs[i]![0], own.cols.cable);

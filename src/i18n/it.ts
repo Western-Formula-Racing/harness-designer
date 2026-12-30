@@ -890,6 +890,27 @@ export const it = {
 
   /* ---------------- cavi ---------------- */
   "table.head.cable": "Cavo",
+  "topbar.lengths": "Lunghezze",
+  "topbar.lengths.tip": "A che misura si taglia ogni filo, scritta una volta per i fili fra due connettori",
+  "cmd.lengths": "Lunghezze dei fili…",
+  "lengths.title": "Lunghezze dei fili",
+  "lengths.intro":
+    "Una riga per i fili fra due punti. Scrivi la lunghezza una volta e premi Invio: va ai due capi di ogni filo della riga, e la riga dopo è pronta. Un numero da solo è in mm; vanno bene anche 1,2 m e 55 cm. Una lunghezza fra parentesi è calcolata dai rami. Apri una riga se i suoi fili sono diversi.",
+  "lengths.status": "{n} fili su {all} hanno una lunghezza, {total} in tutto",
+  "lengths.inNotes": "{n} lunghezze sono ancora scritte nelle Note.",
+  "lengths.moveNotes": "Spostale in Lunghezza",
+  "lengths.search": "Cerca un connettore, un pin o una rete",
+  "lengths.onlyMissing": "Solo mancanti",
+  "lengths.wire": "{n} filo",
+  "lengths.wires": "{n} fili",
+  "lengths.mixed": "diverse",
+  "lengths.some": "{n} mancanti",
+  "lengths.field": "Lunghezza di {name}",
+  "lengths.noneLeft": "Niente da mostrare con questa ricerca.",
+  "lengths.noWires": "Ancora nessun filo nelle tabelle.",
+  "toast.lengthUnread": "“{text}” non è una lunghezza",
+  "toast.lengthNone": "Quel filo non è più nelle tabelle",
+  "toast.lengthNotes": "{n} lunghezze spostate dalle Note a Lunghezza",
   "topbar.cables": "Cavi",
   "topbar.cables.tip": "Doppini intrecciati, cavi schermati e altri fili tagliati in un pezzo solo",
   "cmd.cables": "Cavi…",
@@ -937,6 +958,8 @@ export const it = {
   "toast.cableName.taken": "C'è già un cavo chiamato {name}",
   "wirelist.inCable": "in {name}",
   "validate.cableMismatch": "Filo {from} ↔ {to}: i due capi dicono cavi diversi ({a} / {b})",
+  "validate.lengthMismatch": "Filo {from} ↔ {to}: i due capi dicono lunghezze diverse ({a} / {b})",
+  "validate.lengthUnread": "Filo {from} ↔ {to}: “{text}” non è una lunghezza",
   "validate.cableEmpty": "Il cavo {name} non ha fili",
   "validate.cableEnds": "Cavo {name}: i suoi fili non vanno fra gli stessi due connettori: {list}",
   "validate.cableCores": "Il cavo {name} contiene {n} fili ed è fatto per {cores}",
@@ -944,6 +967,8 @@ export const it = {
   "validate.shieldOpen": "Cavo {name}: lo schermo non è a massa a nessuno dei due capi",
   "validate.shieldBoth": "Cavo {name}: lo schermo è a massa a entrambi i capi, controlla che sia voluto",
   "validate.shieldTo": "Cavo {name}: lo schermo è a massa su {end}, ma non si dice dove",
+  "guide.lengths":
+    "<b>Lunghezze</b> nella barra elenca i fili con una riga per ogni due connettori: scrivi la lunghezza, premi <kbd>Invio</kbd> e passa alla successiva.",
   "guide.cables":
     "<b>Cavi</b> nella barra raccoglie i fili tagliati in un pezzo solo, come un doppino schermato, e dice dove lo schermo va a massa. Clic destro su un filo nello schema per metterlo in uno.",
 

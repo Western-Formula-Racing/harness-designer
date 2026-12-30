@@ -881,6 +881,27 @@ export const en = {
 
   /* ---------------- cables ---------------- */
   "table.head.cable": "Cable",
+  "topbar.lengths": "Lengths",
+  "topbar.lengths.tip": "What each wire is cut to, typed once for the wires between two connectors",
+  "cmd.lengths": "Wire lengths…",
+  "lengths.title": "Wire lengths",
+  "lengths.intro":
+    "One line for the wires between two places. Type the length once and press Enter: it is written at both ends of every wire of the line, and the next line is ready. A bare number is in mm; 1.2 m and 55 cm work too. A length in brackets is worked out from the branches. Open a line when its wires differ.",
+  "lengths.status": "{n} of {all} wires have a length, {total} in all",
+  "lengths.inNotes": "{n} lengths are still written under Notes.",
+  "lengths.moveNotes": "Move them to Length",
+  "lengths.search": "Find a connector, pin or net",
+  "lengths.onlyMissing": "Only missing",
+  "lengths.wire": "{n} wire",
+  "lengths.wires": "{n} wires",
+  "lengths.mixed": "differ",
+  "lengths.some": "{n} missing",
+  "lengths.field": "Length of {name}",
+  "lengths.noneLeft": "Nothing to show with this search.",
+  "lengths.noWires": "No wires in the tables yet.",
+  "toast.lengthUnread": "“{text}” is not a length",
+  "toast.lengthNone": "That wire is no longer in the tables",
+  "toast.lengthNotes": "{n} lengths moved from Notes to Length",
   "topbar.cables": "Cables",
   "topbar.cables.tip": "Twisted pairs, shielded cables and other wires cut as one piece",
   "cmd.cables": "Cables…",
@@ -928,6 +949,8 @@ export const en = {
   "toast.cableName.taken": "There is already a cable called {name}",
   "wirelist.inCable": "in {name}",
   "validate.cableMismatch": "Wire {from} ↔ {to}: its two ends name different cables ({a} / {b})",
+  "validate.lengthMismatch": "Wire {from} ↔ {to}: its two ends say different lengths ({a} / {b})",
+  "validate.lengthUnread": "Wire {from} ↔ {to}: “{text}” is not a length",
   "validate.cableEmpty": "Cable {name} has no wires",
   "validate.cableEnds": "Cable {name}: its wires do not run between the same two connectors: {list}",
   "validate.cableCores": "Cable {name} has {n} wires in it and is made with {cores}",
@@ -935,6 +958,8 @@ export const en = {
   "validate.shieldOpen": "Cable {name}: the shield is not grounded at either end",
   "validate.shieldBoth": "Cable {name}: the shield is grounded at both ends, check this is intended",
   "validate.shieldTo": "Cable {name}: the shield is grounded at {end}, but not to what",
+  "guide.lengths":
+    "<b>Lengths</b> in the bar lists the wires with one line for each two connectors: type the length, press <kbd>Enter</kbd> and go on with the next.",
   "guide.cables":
     "<b>Cables</b> in the bar groups wires cut as one piece, such as a twisted shielded pair, and says where the shield is grounded. Right-click a wire in the schematic to put it in one.",
 

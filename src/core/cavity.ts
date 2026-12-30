@@ -29,6 +29,8 @@ export interface TableColumns {
   net?: number;
   /** the cable the wire is part of; only an explicit Cable heading counts */
   cable?: number;
+  /** the length the wire is cut to, in millimetres unless it says otherwise; only an explicit Length heading counts */
+  length?: number;
 }
 
 /**
@@ -55,6 +57,7 @@ export function tableColumns(t: Table): TableColumns {
     if (idx.type === undefined && /^(wire[ -]?type|tipo( di)? filo)$/.test(s)) idx.type = i;
     if (idx.net === undefined && /^(net|rete)$/.test(s)) idx.net = i;
     if (idx.cable === undefined && /^(cable|cavo)$/.test(s)) idx.cable = i;
+    if (idx.length === undefined && /^(length|lunghezza)( ?\(mm\))?$/.test(s)) idx.length = i;
   });
 
   if (idx.cavity === undefined) {

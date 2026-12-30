@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Wire lengths by hand.** Lengths in the top bar lists the wires with one line for those between the same two places:
+  type a length, press Enter, and it is written at both ends of all of them. Pin tables have a **Length** column where one wire can
+  be written, at either end. What is written goes before the sum of the branches, in the wire list, the cables and the exports. Lengths kept
+  under Notes are moved there with one button, except on wires to a splice, and Check tells when two ends disagree.
 - **See where a new splice goes before it is made.** Connect, Rewire and a wire joined through a splice in the schematic show
   the junction or the branch it goes in, with the length of a split branch and of its two pieces, marked as an estimate or as unknown.
 - **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:

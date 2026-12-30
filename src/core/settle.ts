@@ -12,12 +12,14 @@ import { syncNets } from "./nets";
 import { syncBeyond } from "./pininfo";
 import { applyScale } from "./scale";
 import type { HarnessDoc } from "./types";
+import { syncLengths } from "./wirelengths";
 
 /** Brings what follows from the rest of the document in step with it. Running it twice changes nothing more. */
 export function syncDerived(doc: HarnessDoc): void {
   syncNets(doc);
   syncDefaults(doc);
   syncCables(doc);
+  syncLengths(doc);
   // before the scale, which leaves alone what is plugged in and measures the rest from there
   syncModules(doc);
   applyScale(doc);

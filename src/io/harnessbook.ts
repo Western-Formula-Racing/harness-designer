@@ -24,6 +24,7 @@ import type { HarnessDoc, Table, WireRow } from "@/core/types";
 import { wireKey } from "@/core/wirekey";
 import { namesCables, namesNets, wireColumns, wireLength, wireListRows } from "@/core/wirelist";
 import type { WireColumn } from "@/core/wirelist";
+import { notesColumn } from "@/core/wirelengths";
 import type { Translate } from "@/i18n";
 import { typeLabel } from "@/render/connectorface";
 import { beyondText } from "@/render/tables";
@@ -94,26 +95,25 @@ function widthsOf(rows: readonly (Cell | undefined)[][], max = 46): number[] {
   );
 }
 
-/* ---------------- notes as lengths, for now ---------------- */
+/* ---------------- lengths kept in the notes ---------------- */
 
 /*
- * TODO(length): temporary, until the tool has wire lengths of its own.
- *
- * Wire lengths are kept in millimetres in the Notes column of the pin tables,
- * so the export calls that column Length and puts it where the size was. When
- * lengths can be entered for real, take `notesAsLength` out together with
- * `wireNotes`, and let the wire list and the splices use `lengthMm` of the wire.
- * Only the export does this: the drawing itself keeps its Notes.
+ * Before the pin tables had a Length column, wire lengths were kept in
+ * millimetres under Notes, and drawings made then still have them there. The
+ * export calls that column Length and puts it where the size was. A table with
+ * a Length column has its lengths in it, and its notes are notes.
  */
-const NOTES_HEAD = /^(notes?|note)$/i;
+const lengthNotes = (table: Table): number =>
+  tableColumns(table).length === undefined ? notesColumn(table) : -1;
 
-const notesColumn = (table: Table): number => (table.head ?? []).findIndex((h) => NOTES_HEAD.test(h.trim()));
-
-/** The drawing as it is exported: in every pin table Notes and the wire size change places, and Notes is headed Length. */
+/**
+ * The drawing as it is exported: in every pin table that keeps its lengths under
+ * Notes, that column and the wire size change places, and Notes is headed Length.
+ */
 export function notesAsLength(source: HarnessDoc, t: Translate): HarnessDoc {
   const doc = structuredClone(source);
   for (const table of doc.tables) {
-    const notes = notesColumn(table);
+    const notes = lengthNotes(table);
     if (!isPinTable(table) || !table.head || notes < 0) continue;
     const size = tableColumns(table).section;
     const swap = (row: string[]): void => {
@@ -137,7 +137,7 @@ export function notesAsLength(source: HarnessDoc, t: Translate): HarnessDoc {
 function wireNotes(doc: HarnessDoc): (from: string, to: string) => string {
   const notes = new Map<string, string[]>();
   for (const { table, cols, owner } of cavityTables(doc)) {
-    const col = notesColumn(table);
+    const col = lengthNotes(table);
     if (col < 0) continue;
     table.rows.forEach((row, index) => {
       const text = cell(row, col);

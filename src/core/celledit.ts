@@ -3,9 +3,11 @@ import type { AutoLinkResult } from "./autolink";
 import { isCatalog, nameIsFree, renameEntry } from "./catalog";
 import { findTable } from "./doc";
 import { canNameCavity, keepsPinColumns } from "./fixedpins";
-import { isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
+import { destLabel, isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
+import { endpointConnector } from "./routing";
 import { syncDerived } from "./settle";
 import type { HarnessDoc } from "./types";
+import { followLength } from "./wirelengths";
 
 export interface CellWrite {
   /**
@@ -59,7 +61,16 @@ export function writeCell(
 
   // a destination written into a row that had none makes a new wire
   const hadWire = rowHasDestination(doc, table, row);
+  const cols = tableColumns(table);
+  const wentTo = endpointConnector(destLabel(cells, cols));
   setCell(cells, col, value);
+  if (col === cols.length) {
+    followLength(doc, table, cells);
+    return {};
+  }
+  // sent to another connector, it is another wire, and as long as nobody has said yet
+  if (cols.length !== undefined && wentTo && endpointConnector(destLabel(cells, cols)) !== wentTo)
+    setCell(cells, cols.length, "");
   if (table.kind !== "table" || !isAutoLinkEnabled(table) || !rowHasDestination(doc, table, row)) return {};
 
   // empty cells take what the far end and the net say before the two ends are

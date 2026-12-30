@@ -26,6 +26,7 @@ import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
 import { wireKey } from "./wirekey";
+import { lengthProblems } from "./wirelengths";
 import { columnUnit, sameSize, sizeForCell, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, Issue } from "./types";
 import type { Translate } from "@/i18n";
@@ -564,6 +565,25 @@ const cables: ValidationRule = {
   },
 };
 
+/** Lengths that cannot be cut to: two ends that disagree, and text that is no length. */
+const wireLengths: ValidationRule = {
+  id: "wire-lengths",
+  run({ doc, t, tables }) {
+    return lengthProblems(doc).map(({ from, to, a, b }): Issue => {
+      const table = tables.find((ct) => ct.owner === endpointConnector(from))?.table;
+      return {
+        rule: "wire-lengths",
+        severity: b === undefined ? "warning" : "error",
+        message:
+          b === undefined
+            ? t("validate.lengthUnread", { from, to, text: a })
+            : t("validate.lengthMismatch", { from, to, a, b }),
+        ...(table ? { target: { type: "table" as const, id: table.id } } : {}),
+      };
+    });
+  },
+};
+
 /** A wire between attached connectors with no branch path between them. */
 const wireRouting: ValidationRule = {
   id: "wire-routing",
@@ -863,6 +883,7 @@ export const builtinRules: ValidationRule[] = [
   nets,
   netTypes,
   cables,
+  wireLengths,
   wireRouting,
   scaleLoops,
   jointCavities,

@@ -40,6 +40,7 @@ import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
+import { openLengths } from "@/ui/lengths";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
@@ -661,6 +662,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.cables",
       titleKey: "cmd.cables",
       run: (a) => openCables(a),
+    },
+    {
+      id: "doc.lengths",
+      titleKey: "cmd.lengths",
+      run: (a) => openLengths(a),
     },
     {
       id: "insert.netColumn",
