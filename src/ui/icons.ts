@@ -302,14 +302,3 @@ export function icon(name: IconName, size = 16): SVGSVGElement {
   }
   return svg;
 }
-
-/** Icon inside a coloured pill, for panel headers. */
-export function iconChip(
-  name: IconName,
-  tone: "violet" | "amber" | "cyan" | "green" | "red" = "violet",
-): HTMLElement {
-  const chip = document.createElement("span");
-  chip.className = `iconchip iconchip--${tone}`;
-  chip.appendChild(icon(name, 15));
-  return chip;
-}

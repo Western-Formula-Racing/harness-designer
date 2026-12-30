@@ -75,9 +75,6 @@ export function entryRow(table: Table, name: string): number {
   return table.rows.findIndex((row) => same(row[0] ?? "", name));
 }
 
-export const entryNames = (table: Table): string[] =>
-  table.rows.map((row) => (row[0] ?? "").trim()).filter(Boolean);
-
 /* ============================ who uses what ============================ */
 
 export interface Usage {

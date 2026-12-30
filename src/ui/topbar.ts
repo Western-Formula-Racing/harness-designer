@@ -34,7 +34,7 @@ interface ButtonOptions {
   iconName?: string;
   tip: string;
   onClick: (ev: MouseEvent) => void;
-  variant?: "primary" | "outline" | "ghost";
+  variant?: "primary" | "outline";
   /** the label disappears on narrow screens, the icon stays */
   collapsible?: boolean;
   menu?: boolean;
