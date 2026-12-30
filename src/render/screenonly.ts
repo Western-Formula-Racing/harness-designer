@@ -3,20 +3,15 @@
  * mark can take room, so a drawing going to a file or a printer has to be
  * measured without it as well as drawn without it.
  */
-type ScreenMark = "suggestions" | "notes";
+let leftOut = false;
 
-let leftOut: readonly ScreenMark[] = [];
+/** Whether what is being measured or drawn is going to a file or a sheet of paper. */
+export const screenMarksLeftOut = (): boolean => leftOut;
 
-/** Whether what is being measured or drawn goes without these marks. */
-export const isLeftOut = (mark: ScreenMark): boolean => leftOut.includes(mark);
-
-/** Measures and draws as if there were no marks of the screen, or none of those given. */
-export function withoutScreenMarks<T>(
-  fn: () => T,
-  marks: readonly ScreenMark[] = ["suggestions", "notes"],
-): T {
+/** Measures and draws as if there were no marks of the screen. */
+export function withoutScreenMarks<T>(fn: () => T): T {
   const before = leftOut;
-  leftOut = [...before, ...marks];
+  leftOut = true;
   try {
     return fn();
   } finally {

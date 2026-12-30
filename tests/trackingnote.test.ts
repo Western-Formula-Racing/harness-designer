@@ -8,12 +8,15 @@ import { Store } from "@/core/store";
 import type { HarnessDoc, HNode, Rect, Table } from "@/core/types";
 import { setLocale, t } from "@/i18n";
 import { Renderer } from "@/render/renderer";
-import { isLeftOut, withoutScreenMarks } from "@/render/screenonly";
+import { screenMarksLeftOut, withoutScreenMarks } from "@/render/screenonly";
 import { cellAt, cellRect, tableSize } from "@/render/tables";
 import { tagBox } from "@/render/tabletag";
 import type { TagPlace } from "@/render/tabletag";
 import { printDrawing } from "@/io/exporters";
 import { nodeItems } from "@/ui/menus/connector";
+import { collapse, expand } from "@/ui/collapse";
+import { toggleFace, togglePictureOnly } from "@/ui/connectortype";
+import { addConnector, addMate, insertTable } from "@/ui/insert";
 import { growTable, separateOverlaps, settleSheetDrop } from "@/ui/separate";
 import { FakeElement, fakeDocument } from "./fakedom";
 import { star } from "./nethelpers";
@@ -113,9 +116,10 @@ describe("a table with tracking off, on the sheet", () => {
     const before = { boxes: boxes(), size: tableSize(table, meta, t) };
     table.autoLink = false;
     expect(boxes()).toEqual(before.boxes);
-    expect(tableSize(table, meta, t).h).toBeGreaterThan(before.size.h);
+    expect(tableSize(table, meta, t)).toEqual(before.size);
+    expect(tableSize(table, meta, t, true).h).toBeGreaterThan(before.size.h);
     expect(cellAt(table, { x: table.x + 5, y: table.y + before.size.h + 5 })).toBeNull();
-    expect(withoutScreenMarks(() => tableSize(table, meta, t))).toEqual(before.size);
+    expect(withoutScreenMarks(() => tableSize(table, meta, t, true))).toEqual(before.size);
   });
 
   it("can be turned back on from the connector it is folded into", () => {
@@ -141,7 +145,7 @@ describe("the note on a folded table", () => {
   const node: HNode = { id: "n", x: 100, y: 100, kind: "connector", name: "C1", style: "plug", refs: "" };
   const table: Table = { ...drawing().tables[0]!, autoLink: false };
   const boxAt = (place: Partial<TagPlace>) =>
-    tagBox(table, { node, cable: { x: 1, y: 0 }, tip: 40, ...place });
+    tagBox(table, { node, cable: { x: 1, y: 0 }, tip: 40, ...place }, true);
 
   it("keeps off the connector and its cable", () => {
     expect(boxAt({}).y).toBeGreaterThan(110);
@@ -249,6 +253,30 @@ describe("a note that something else is on", () => {
     expect(narrow[0]!.attrs["aria-label"]).toContain(t("props.table.autoLinkOff"));
   });
 
+  it.each([undefined, { type: "dtm-4s" }, { type: "dtm-4s", open: true }, { type: "dtm-4s", only: true }])(
+    "leaves the sign on a table with no title, and moves none of its cells: %o",
+    (connector) => {
+      const doc = drawing();
+      Object.assign(doc.tables[0]!, { title: "", ...(connector ? { connector } : {}) });
+      const { store, renderer, world } = sheet(doc);
+      const cells = () => {
+        renderer.redrawNow();
+        return world
+          .all()
+          .filter((n) => n.tag === "rect" && n.attrs["data-row"] !== undefined)
+          .map((n) => n.attrs);
+      };
+      const before = cells();
+      const exported = renderer.renderToString();
+      setTracking(store, false);
+      expect(cells()).toEqual(before);
+      const marks = world.all().filter((n) => n.attrs["role"] === "img");
+      expect(marks.map((n) => n.textContent)).toEqual(["⊘"]);
+      expect(marks[0]!.attrs["aria-label"]).toContain(t("props.table.autoLinkOff"));
+      expect(renderer.renderToString()).toBe(exported);
+    },
+  );
+
   it("leaves the sign on a folded tag, and none in an export", () => {
     const { store, renderer, marks } = titleMark("A", "");
     store.edit((doc) => collapseTable(doc, doc.tables[0]!));
@@ -278,7 +306,7 @@ describe("what is saved, and the note", () => {
 
   it("does not have Separate move connectors for their notes, nor a drop", () => {
     const { store, renderer } = folded();
-    const [a, b] = store.doc.nodes.map((n) => renderer.entityBBox({ type: "node", id: n.id })!);
+    const [a, b] = store.doc.nodes.map((n) => renderer.entityBBox({ type: "node", id: n.id }, true)!);
     expect(overlaps(a!, b!)).toBe(true);
     const before = places(store.doc);
     expect(settleSheetDrop({ store, renderer }, "node", store.doc.nodes[1]!.id)).toBe("clear");
@@ -295,7 +323,7 @@ describe("what is saved, and the note", () => {
       const [a, b] = doc.tables;
       a!.autoLink = false;
       Object.assign(a!, { x: 0, y: 0 });
-      const { h } = withoutScreenMarks(() => tableSize(a!, doc.meta, t));
+      const { h } = tableSize(a!, doc.meta, t);
       Object.assign(b!, { x: 0, y: h + 20 });
     });
     return made;
@@ -321,11 +349,75 @@ describe("what is saved, and the note", () => {
     expect(separateOverlaps({ store, renderer } as unknown as AppContext)).toBeGreaterThan(0);
   });
 
+  it.each([false, true])("is measured only by those who ask for it: folded %s", (fold) => {
+    const measure = (off: boolean, withNotes?: boolean) => {
+      const { store, renderer } = sheet(drawing());
+      store.edit((doc) => {
+        if (off) doc.tables[0]!.autoLink = false;
+        if (fold) for (const table of doc.tables) collapseTable(doc, table);
+      });
+      const { nodes, tables } = store.doc;
+      return [
+        renderer.contentBBox(withNotes),
+        ...nodes.map(({ id }) => renderer.entityBBox({ type: "node", id }, withNotes)),
+        ...tables.map(({ id }) => renderer.entityBBox({ type: "table", id }, withNotes)),
+      ];
+    };
+    expect(measure(true)).toEqual(measure(false));
+    expect(measure(true, true)).not.toEqual(measure(true));
+  });
+
+  const table = "tA";
+  it.each<[string, (app: AppContext) => void]>([
+    ["adding connectors", (app) => (addConnector(app), addConnector(app))],
+    [
+      "adding a connector beside one that waits",
+      (app) => {
+        app.store.edit((doc) => void (doc.segments = []));
+        addConnector(app);
+      },
+    ],
+    ["adding a mate", (app) => void addMate(app, "nA")],
+    ["inserting a table", (app) => insertTable(app, { ...drawing().tables[0]!, id: "new", title: "New" })],
+    ["showing the picture alone", (app) => togglePictureOnly(app, table)],
+    ["opening the picture", (app) => toggleFace(app, table)],
+    ["folding and opening", (app) => (collapse(app, table), expand(app, table))],
+  ])("puts everything where it would go without the note: %s", (_, act) => {
+    const after = (off: boolean, y: number) => {
+      const { store, renderer } = sheet(drawing());
+      store.edit((doc) => {
+        for (const [i, tb] of doc.tables.entries()) {
+          Object.assign(tb, { x: 0, y: i * 110, connector: { type: "dtm-4s" } });
+          if (off) tb.autoLink = false;
+        }
+        Object.assign(
+          doc.nodes.find((n) => n.name === "A")!,
+          { x: 400, y },
+        );
+      });
+      const app = {
+        t,
+        store,
+        renderer,
+        get doc() {
+          return store.doc;
+        },
+        refreshProps: () => {},
+        toast: { show: () => {}, error: () => {} },
+      } as unknown as AppContext;
+      vi.stubGlobal("window", { innerWidth: 800, innerHeight: 600 });
+      act(app);
+      return [...store.doc.nodes, ...store.doc.tables].map(({ x, y }) => ({ x, y }));
+    };
+    // a connector over its table, where the notes are the bottom of the drawing, and one under it
+    for (const y of [-300, 400]) expect(after(true, y)).toEqual(after(false, y));
+  });
+
   it("is not fitted in the view that is printed when the drawing cannot be", () => {
     const { store, renderer } = sheet(drawing());
     let without = false;
     renderer.fitView = () => {
-      without = isLeftOut("notes");
+      without = screenMarksLeftOut();
     };
     vi.stubGlobal("window", { print: () => {} });
     vi.stubGlobal("document", {

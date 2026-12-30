@@ -49,8 +49,8 @@ export interface RendererApi {
   redrawNow(): void;
   /** box containing the whole drawing, with a margin */
   contentBBox(): Rect;
-  /** box of one element, in document coordinates */
-  entityBBox(selection: Selection): Rect | null;
+  /** box of one element, in document coordinates; `withNote` counts the note a table has on screen only */
+  entityBBox(selection: Selection, withNote?: boolean): Rect | null;
   selectionBBox(): Rect | null;
   fitView(): void;
   /** brings the given box to the centre of the view, leaving zoom alone */

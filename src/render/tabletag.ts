@@ -4,11 +4,11 @@ import type { Translate } from "@/i18n";
 import { palette } from "./palette";
 import { el, text, textWidth } from "./svg";
 import {
+  drawOffMark,
   drawTrackingNote,
   saysTrackingOff,
   shortTrackingNote,
   trackingNote,
-  trackingTexts,
 } from "./trackingnote";
 import type { TrackingNote } from "./trackingnote";
 
@@ -91,10 +91,10 @@ function noteAt(table: Table, place: TagPlace | null): PlacedNote | null {
   return at(x, cable.y > 0.5 ? tag.y - h : tag.y + tag.h);
 }
 
-/** The room the tag takes, with what is said beside it. */
-export function tagBox(table: Table, place: TagPlace | null): Rect {
+/** The room the tag takes; as in `tableSize`, the note beside it is counted only when asked for. */
+export function tagBox(table: Table, place: TagPlace | null, withNote = false): Rect {
   const tag = labelBox(table, place);
-  const box = noteAt(table, place)?.box;
+  const box = withNote ? noteAt(table, place)?.box : undefined;
   if (!box) return tag;
   const x = Math.min(tag.x, box.x);
   const y = Math.min(tag.y, box.y);
@@ -160,13 +160,7 @@ export function drawTag(
     },
     g,
   );
-  if (saysTrackingOff(table)) {
-    // said here too, since something in front may be on the note
-    const off = text(box.x + 2, box.y + 9, "⊘", { "font-size": 8, fill: palette().text }, g);
-    const { status } = trackingTexts();
-    for (const [name, value] of Object.entries({ class: "screen-only", role: "img", "aria-label": status }))
-      off.setAttribute(name, value);
-  }
+  if (saysTrackingOff(table)) g.append(drawOffMark(box.x + 2, box.y + 9, 8));
   const arrow = marks.exporting ? 0 : ARROW;
   text(
     box.x + (box.w - arrow) / 2,

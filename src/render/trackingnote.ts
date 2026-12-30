@@ -3,7 +3,7 @@ import { isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import type { Table } from "@/core/types";
 import { t } from "@/i18n";
 import { palette } from "./palette";
-import { isLeftOut } from "./screenonly";
+import { screenMarksLeftOut } from "./screenonly";
 import { el, text, textWidth } from "./svg";
 
 const FONT = 9;
@@ -43,7 +43,7 @@ function wrap(value: string, width: number, bold: boolean): Line[] {
 
 /** Whether a table is to say that its tracking is off: it is, and this is not a drawing on paper. */
 export const saysTrackingOff = (table: Table): boolean =>
-  !isLeftOut("notes") && !isAutoLinkEnabled(table) && isCavityTable(table);
+  !screenMarksLeftOut() && !isAutoLinkEnabled(table) && isCavityTable(table);
 
 /** The note of a table, wrapped to a width, or null for one with nothing to say. */
 export function trackingNote(table: Table, width = MIN_W): TrackingNote | null {
@@ -66,6 +66,24 @@ export function shortTrackingNote(table: Table): TrackingNote | null {
     h: LINE_H + PAD,
     tip: `${status}. ${about}`,
   };
+}
+
+/** The short mark on the table itself, for when something in front is on the note: the sign, or the `words` as well. */
+export function drawOffMark(
+  x: number,
+  y: number,
+  size: number,
+  options: { words?: boolean; end?: boolean } = {},
+): SVGTextElement {
+  const { status } = trackingTexts();
+  return text(x, y, options.words ? status : "⊘", {
+    class: "screen-only",
+    role: "img",
+    "aria-label": status,
+    "font-size": size,
+    fill: palette().text,
+    ...(options.end ? { "text-anchor": "end" } : {}),
+  });
 }
 
 /** The note under an open table as wide as this. */

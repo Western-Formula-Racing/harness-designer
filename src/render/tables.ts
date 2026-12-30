@@ -14,8 +14,8 @@ import type { Attrs } from "./svg";
 import { el, ellipsize, text, textWidth } from "./svg";
 import { WARN_FILL, drawWarning } from "./modules";
 import { palette } from "./palette";
-import { isLeftOut } from "./screenonly";
-import { drawTrackingNote, noteUnder, saysTrackingOff, trackingTexts } from "./trackingnote";
+import { screenMarksLeftOut } from "./screenonly";
+import { drawOffMark, drawTrackingNote, noteUnder, saysTrackingOff, trackingTexts } from "./trackingnote";
 
 /** Row height and text size of the tables. */
 export const ROW_H = 17;
@@ -84,7 +84,7 @@ export function tableColumnWidths(t: Table): number[] {
       const bands = c === colorCol ? colorsOf(value) : null;
       width = Math.max(width, bands ? Math.max(34, bands.length * 13 + 8) : textWidth(value, FONT) + 14);
     }
-    const offers = isLeftOut("suggestions") ? undefined : suggested.get(t);
+    const offers = screenMarksLeftOut() ? undefined : suggested.get(t);
     if (offers && (c === cols.dest || c === cols.destPin)) {
       for (const row of offers.keys()) {
         const offer = suggestedText(offers, row, c, cols, translate);
@@ -152,15 +152,23 @@ export function titleBlockLayout(
   return { X1, X2: X1 + middle, W: X1 + middle + right, H: ROW_H * 4 };
 }
 
-export function tableSize(table: Table, meta: DocMeta, t: Translate): { w: number; h: number } {
+/**
+ * How big a table is drawn. The note of the screen under it is counted only when
+ * asked for: what is worked out from this is mostly where things are saved.
+ */
+export function tableSize(
+  table: Table,
+  meta: DocMeta,
+  t: Translate,
+  withNote = false,
+): { w: number; h: number } {
   if (table.kind === "title") {
     const layout = titleBlockLayout(meta, t);
     return { w: layout.W, h: layout.H };
   }
   const w = tableWidth(table);
   const { end } = bands(table, w);
-  // past the last row, so that what the table shows stays where it is
-  const note = noteUnder(table, w);
+  const note = withNote ? noteUnder(table, w) : null;
   return note ? { w: Math.max(w, note.w), h: end + note.h } : { w, h: end };
 }
 
@@ -277,19 +285,27 @@ export function drawTable(
     g,
   );
 
-  /** A mark in the title that has something to say when pointed at, and is otherwise the title. */
-  const hint = (mark: SVGElement, tip: string): void => {
+  /** A mark in the title, or in another cell, that has something to say when pointed at and is otherwise that cell. */
+  const hint = (mark: SVGElement, tip: string, row = TITLE_ROW, col = 0): void => {
     if (nets.exporting) return;
     const attrs = {
       "data-tip": tip,
       "data-ent": "table",
       "data-id": table.id,
-      "data-row": -2,
-      "data-col": 0,
+      "data-row": row,
+      "data-col": col,
     };
     for (const [name, value] of Object.entries(attrs)) mark.setAttribute(name, String(value));
     onTop.push(mark);
   };
+
+  const isolated = saysTrackingOff(table);
+  const { status, about } = trackingTexts();
+  if (isolated && !table.title) {
+    // with no title it goes in the space after the last heading, or over the picture
+    const off = drawOffMark(W - 1.5, (isPictureOnly(table) ? 0 : at.head) + 8, 8, { end: true });
+    hint(off, `${status}. ${about}`, HEAD_ROW, widths.length - 1);
+  }
 
   if (table.title) {
     el(
@@ -306,7 +322,6 @@ export function drawTable(
       g,
     );
     mark("t", 0, 0, W);
-    const isolated = saysTrackingOff(table);
     const title = ellipsize(
       // a connector's housing is read off its table, where the pin-out is
       table.housing ? `${table.title}  ·  ${table.housing}` : table.title,
@@ -341,20 +356,10 @@ export function drawTable(
     if (offers > 1) onTop.push(drawTakeAll(orphan ? 20 : 3, offers, table, t));
     if (isolated) {
       // said here too, since the table in front may be on the note
-      const { status, about } = trackingTexts();
       const x = 6 + (orphan ? 16 : 0) + (offers > 1 ? TAKE_ALL_W : 0);
       const room = (W - textWidth(title, FONT + 1, true)) / 2 - x - 6;
       const fits = textWidth(status, 9) <= room;
-      const off = text(
-        x,
-        ROW_H - 5,
-        fits ? status : "⊘",
-        { "font-size": fits ? 9 : FONT + 1, fill: palette().text, class: "screen-only" },
-        g,
-      );
-      off.setAttribute("role", "img");
-      off.setAttribute("aria-label", status);
-      hint(off, `${status}. ${about}`);
+      hint(drawOffMark(x, ROW_H - 5, fits ? 9 : FONT + 1, { words: fits }), `${status}. ${about}`);
     }
     // the control at the end, on a table that folds and only on screen
     const folds = isCavityTable(table) && !nets.exporting;

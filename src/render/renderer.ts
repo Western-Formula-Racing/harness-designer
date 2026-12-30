@@ -118,7 +118,7 @@ export class Renderer implements RendererApi {
     this.svg = opts.svg;
     this.layout = new ViewportLayout(
       () => this.svg.getBoundingClientRect(),
-      () => this.contentBBox(),
+      () => this.contentBBox(true),
       ZOOM,
     );
     this.world = opts.world;
@@ -579,9 +579,9 @@ export class Renderer implements RendererApi {
   }
 
   /** The room a table takes on the sheet: its tag's, while it is folded. */
-  private tableRect(doc: HarnessDoc, table: Table): Rect {
-    if (isCollapsed(table)) return tagBox(table, tagPlace(doc, table));
-    return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t) };
+  private tableRect(doc: HarnessDoc, table: Table, withNote = false): Rect {
+    if (isCollapsed(table)) return tagBox(table, tagPlace(doc, table), withNote);
+    return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t, withNote) };
   }
 
   /**
@@ -856,16 +856,17 @@ export class Renderer implements RendererApi {
     );
   }
 
-  private tableBox(doc: HarnessDoc, id: string): Rect | null {
+  private tableBox(doc: HarnessDoc, id: string, withNote: boolean): Rect | null {
     const table = findTable(doc, id);
     if (!table) return null;
-    const { x, y, w, h } = this.tableRect(doc, table);
+    const { x, y, w, h } = this.tableRect(doc, table, withNote);
     return { x: x - 4, y: y - 4, w: w + 8, h: h + 8 };
   }
 
   /* ---------------- riquadri ---------------- */
 
-  entityBBox(selection: Selection): Rect | null {
+  /** The room something takes. The note of a table is on screen only, and is left out unless `withNote`. */
+  entityBBox(selection: Selection, withNote = false): Rect | null {
     const doc = this.store.doc;
     if (selection.type === "node") {
       const node = findNode(doc, selection.id);
@@ -876,7 +877,7 @@ export class Renderer implements RendererApi {
       const table = tableForNode(doc, node.id);
       if (!table || !isCollapsed(table)) return box;
       // the tag goes wherever the connector does, and is part of it
-      const tag = this.tableRect(doc, table);
+      const tag = this.tableRect(doc, table, withNote);
       const x = Math.min(box.x, tag.x);
       const y = Math.min(box.y, tag.y);
       return {
@@ -913,7 +914,7 @@ export class Renderer implements RendererApi {
       const { x, y, w, h } = moduleShape(doc, module).box;
       return { x: x - 5, y: y - 5, w: w + 10, h: h + 10 };
     }
-    return this.tableBox(doc, selection.id);
+    return this.tableBox(doc, selection.id, withNote);
   }
 
   selectionBBox(): Rect | null {
@@ -921,7 +922,8 @@ export class Renderer implements RendererApi {
     return sel ? this.entityBBox(sel) : null;
   }
 
-  contentBBox(): Rect {
+  /** All of the drawing, and with `withNotes` the notes of the screen on it. */
+  contentBBox(withNotes = false): Rect {
     const doc = this.store.doc;
     let x1 = Infinity;
     let y1 = Infinity;
@@ -945,7 +947,7 @@ export class Renderer implements RendererApi {
     // a branch can bend well outside the box its two ends make
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {
-      const { x, y, w, h } = this.tableRect(doc, table);
+      const { x, y, w, h } = this.tableRect(doc, table, withNotes);
       add(x, y);
       add(x + w, y + h);
     }

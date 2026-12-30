@@ -15,7 +15,7 @@ import { typeLabel } from "@/render/connectorface";
 import { pickFrom } from "./catalog";
 import type { Pickable } from "./catalog";
 import type { MenuItem } from "./menu";
-import { growTable, roomOf } from "./separate";
+import { growTable } from "./separate";
 import type { Moved } from "./separate";
 
 const nameOf = (app: AppContext, table: Table): string =>
@@ -174,10 +174,10 @@ export function togglePictureOnly(app: AppContext, tableId: string): void {
     (doc) => {
       const table = findTable(doc, tableId);
       if (!table?.connector) return;
-      const before = roomOf(app.renderer, "table", tableId);
+      const before = app.renderer.entityBBox({ type: "table", id: tableId });
       if (table.connector.only) delete table.connector.only;
       else table.connector.only = true;
-      const after = roomOf(app.renderer, "table", tableId);
+      const after = app.renderer.entityBBox({ type: "table", id: tableId });
       const node = nodeForTable(doc, table);
       if (!before || !after || !node) return;
       if (before.x + before.w <= node.x) table.x += before.w - after.w;

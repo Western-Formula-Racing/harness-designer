@@ -22,7 +22,6 @@ import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
 import { buildSchematic } from "@/core/schematic";
 import type { HarnessDoc, Point, Rect } from "@/core/types";
-import { withoutScreenMarks } from "@/render/screenonly";
 import { showsBoard, showsSchematic } from "./viewmode";
 
 /** Clear space left round a box in the schematic: the wires run in it. */
@@ -63,14 +62,7 @@ interface SheetItem extends Item {
 
 const keyOf = (kind: SheetObject, ref: string): string => `${kind}:${ref}`;
 
-/**
- * The room something takes in the drawing, without the notes of the screen:
- * nothing is saved in another place because of what is not on paper.
- */
-export const roomOf = (renderer: RendererApi, type: SheetObject, id: string): Rect | null =>
-  withoutScreenMarks(() => renderer.entityBBox({ type, id }), ["notes"]);
-
-/** Every connector and every table on the sheet, with the room it takes; `withNotes`, a table's note too. */
+/** Every connector and every table on the sheet, with the room it takes; `withNotes`, that of the notes under tables too. */
 function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean, withNotes = false): SheetItem[] {
   const items: SheetItem[] = [];
   const add = (kind: SheetObject, ref: string, origin: Point, rect: Rect | null): void => {
@@ -88,21 +80,15 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean, withN
   for (const node of doc.nodes) {
     // plugged into a module, a connector is part of it
     if (node.kind === "connector" && !pluggedInto(doc, node.id))
-      add("node", node.id, node, roomOf(renderer, "node", node.id));
+      add("node", node.id, node, renderer.entityBBox({ type: "node", id: node.id }));
   }
   for (const table of doc.tables) {
     // the tag of a folded table is part of its connector
     if (isCollapsed(table) && nodeForTable(doc, table)) continue;
-    const { id } = table;
-    add(
-      "table",
-      id,
-      table,
-      withNotes ? renderer.entityBBox({ type: "table", id }) : roomOf(renderer, "table", id),
-    );
+    add("table", table.id, table, renderer.entityBBox({ type: "table", id: table.id }, withNotes));
   }
   for (const module of doc.modules ?? [])
-    add("module", module.id, module, roomOf(renderer, "module", module.id));
+    add("module", module.id, module, renderer.entityBBox({ type: "module", id: module.id }));
   return items;
 }
 
@@ -404,7 +390,7 @@ export function growTable(
   tableId: string,
   change: () => void,
 ): Moved[] {
-  const boxOf = (id: string): Rect | null => roomOf(renderer, "table", id);
+  const boxOf = (id: string): Rect | null => renderer.entityBBox({ type: "table", id });
   const before = boxOf(tableId);
   change();
   const after = boxOf(tableId);
@@ -528,7 +514,7 @@ export function separateOverlaps(app: AppContext): number {
  */
 export function editDefaults(app: AppContext, change: (doc: HarnessDoc) => void, reason: string): void {
   app.store.edit((doc) => {
-    const widthOf = (id: string): number => roomOf(app.renderer, "table", id)?.w ?? 0;
+    const widthOf = (id: string): number => app.renderer.entityBBox({ type: "table", id })?.w ?? 0;
     const before = new Map(doc.tables.map((table) => [table.id, widthOf(table.id)]));
     widenTables(doc, app.renderer, app.store.snapEnabled, () => {
       change(doc);
