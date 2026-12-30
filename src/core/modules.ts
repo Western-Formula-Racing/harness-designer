@@ -9,7 +9,15 @@
  * compared with would always agree with it.
  */
 import { connectorType } from "./connectortypes";
-import { FACINGS, facingVector, findNode, nodeDegree, tableForNode, unmateConnector } from "./doc";
+import {
+  FACINGS,
+  facingVector,
+  findNode,
+  isSpliceNode,
+  nodeDegree,
+  tableForNode,
+  unmateConnector,
+} from "./doc";
 import { cell, isFreeRow, tableColumns } from "./cavity";
 import type { Facing } from "./doc";
 import { uid } from "./ids";
@@ -308,11 +316,7 @@ export const typeOfNode = (doc: HarnessDoc, nodeId: string): string =>
 
 /** Only the end of a branch plugs in, and not one that is already plugged into another connector. */
 const isPlug = (doc: HarnessDoc, node: HNode | undefined): node is HNode =>
-  !!node &&
-  node.kind === "connector" &&
-  node.style !== "splice" &&
-  !node.mate &&
-  nodeDegree(doc, node.id) <= 1;
+  !!node && node.kind === "connector" && !isSpliceNode(node) && !node.mate && nodeDegree(doc, node.id) <= 1;
 
 export type Fit = "yes" | "type" | "no";
 

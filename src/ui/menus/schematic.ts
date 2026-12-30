@@ -1,4 +1,4 @@
-import { findNode } from "@/core/doc";
+import { findNode, isSpliceNode } from "@/core/doc";
 import { deleteConnectorFlow } from "./connector";
 import type { MenuItem } from "../menu";
 import type { SchematicMenuTarget } from "../schematic";
@@ -23,7 +23,7 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
       ]
     : [];
   // a name with no node on the sheet is a splice unless it has a cavity table to be the connector's
-  const splice = node ? node.style === "splice" : !target.hasTable;
+  const splice = node ? isSpliceNode(node) : !target.hasTable;
   return [
     ...netItems,
     { header: target.name },

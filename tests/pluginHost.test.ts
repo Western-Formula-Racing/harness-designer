@@ -476,6 +476,19 @@ describe.each(["web", "standalone"])("bundled plugins, %s build", (build) => {
     expect(issues.filter((i) => i.rule === "metraggi.missing-length")).toHaveLength(1);
   });
 
+  it.each(["splice", "cansplice"])("takes no length for one on the branch that shows a %s", async (style) => {
+    const env = await load();
+    env.app.store.load({
+      nodes: [
+        { id: "n1", x: 0, y: 0 },
+        { id: "n2", x: 100, y: 0, kind: "connector", name: "S1", style },
+      ],
+      segments: [{ id: "s1", a: "n1", b: "n2", len: "0 mm" }],
+    });
+    const issues = env.validate.validateDoc(env.app.store.doc, env.i18n.t);
+    expect(issues.filter((i) => i.rule === "metraggi.missing-length")).toEqual([]);
+  });
+
   it("can only be disabled, not removed, and stays off next session", async () => {
     const env = await load();
     env.host.remove("metraggi");

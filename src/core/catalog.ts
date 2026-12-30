@@ -1,5 +1,5 @@
 import { connectorType } from "./connectortypes";
-import { nodeForTable, tableForNode } from "./doc";
+import { isSpliceNode, nodeForTable, tableForNode } from "./doc";
 import { cell, ownerName, tableColumns } from "./cavity";
 import type { HarnessDoc, Table } from "./types";
 
@@ -301,7 +301,7 @@ export function syncCatalogs(doc: HarnessDoc): void {
   }
 
   for (const node of doc.nodes) {
-    if (node.kind !== "connector" || node.style === "splice") continue;
+    if (node.kind !== "connector" || isSpliceNode(node)) continue;
     const table = tableForNode(doc, node.id);
     if (!table || table.kind !== "table") continue;
     const symbol = symbolFor(doc, table);

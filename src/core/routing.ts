@@ -1,4 +1,5 @@
 /** Routes are derived from the current branches and cavity tables, never persisted. */
+import { isSpliceNode } from "./doc";
 import { parseLengthMm } from "./length";
 import { buildWireList } from "./wirelist";
 import type { HarnessDoc, HNode, Segment, WireRow } from "./types";
@@ -100,7 +101,7 @@ interface DocIndex {
   splices: Set<string>;
 }
 
-const isSplice = (n: HNode): boolean => n.style === "splice" && !!n.name.trim();
+const isSplice = (n: HNode): boolean => isSpliceNode(n) && !!n.name.trim();
 
 function indexDoc(doc: HarnessDoc): DocIndex {
   const nodes = new Map<string, HNode>();

@@ -246,7 +246,7 @@ with whatever names and colours you give it.
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | **Splice**         | One wire for two pins. For three or more, a splice at the best junction, and every wire cut there                           |
 | **Separate wires** | One wire to each pin from the connector you choose, for example a fuse box. Its pin you pick is used first, then its others |
-| **Daisy chain**    | Each connector wired to the next, in the order you set. Use this for CAN, which should not be spliced to one point          |
+| **Daisy chain**    | Each connector wired to the next, in the order you set. For a CAN bus that is spliced, see [CAN splices](#can-splices)      |
 
 - **Highlight a net**: click its name in a cavity table, one of its wires in the schematic, or **Highlight** in
   the panel. Everything else dims. A dashed line is a wire still missing. `Esc` or a click on empty space puts
@@ -267,6 +267,26 @@ with whatever names and colours you give it.
 - **Where a new splice goes**: at the junction that needs the least wire. If there is none, the longest branch is
   divided in half and so is its length: correct both if the splice goes elsewhere. The short branch that shows
   the splice is `0 mm`, because the splice sits in the bundle.
+
+### CAN splices
+
+A CAN bus is one trunk with short branches to its nodes. To add a node, cut into the trunk where it should join:
+
+1. Right-click a branch the bus runs through → **Splice into the CAN bus here…**. It is offered where an H and an L wire run
+   together, known by their net or function: `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`.
+2. Pick the connector of the node, or type a new name to make one, and its H and L pins. Leave the name empty to put in
+   the splice alone.
+3. Give the length to the node, and correct the two lengths of the branch: they are shared out by where you clicked.
+
+- H and L are cut together and joined in one **CAN splice**. Its table, folded away beside it, has a row for each wire in `H`
+  and in `L`, and a wire from one splice to the next is `S1.H → S2.H`. One undo takes it all back.
+- **Another node** on the same splice: right-click the splice → **Add CAN node…**.
+- **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
+  `CAN1-3`, of the same kind. A grounded shield is carried through the splice.
+- **Delete** a CAN splice and the trunk is joined again, with its node disconnected. With more than one node on it, all its
+  wires are disconnected.
+- **Connect** and **Rewire…** leave a net with CAN splices alone, since they would bring all of it to one point.
+- Check does not look at how long the branches to the nodes are, nor for the resistor at each end of the trunk.
 
 ### Mated connectors
 
@@ -358,7 +378,7 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
    splice or `shell`. Grounding one end is the usual choice; both ends give a warning.
 
 - A cable runs between **two** connectors. On a CAN daisy chain every leg is its own cable: `CAN1` from the ECU to the
-  dash, `CAN2` from the dash to the pump.
+  dash, `CAN2` from the dash to the pump. A CAN splice is an end too, for both wires of the pair.
 - The **schematic** marks both ends of a cable: a solid ring is a shield, a dashed ring has none, and a cross is a
   twist. TP is a twisted pair, TSP a twisted shielded pair, SH shielded, MC multi-core.
 - The **wire list** shows a cable as one numbered line with one cut length, and its wires under it (`5a`, `5b`) with

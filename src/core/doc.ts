@@ -78,6 +78,14 @@ export function nextName(doc: HarnessDoc, prefix: string): string {
   return prefix + i;
 }
 
+/** Style of a CAN splice: the joints of H and L as one part, with a cavity table of its own. */
+export const CAN_SPLICE = "cansplice";
+
+export const isCanSplice = (node: HNode | undefined): boolean => node?.style === CAN_SPLICE;
+
+/** Whether a node is wires joined in the bundle, of either kind, and not something that plugs in. */
+export const isSpliceNode = (node: HNode): boolean => node.style === "splice" || isCanSplice(node);
+
 /* ============================ Table ↔ connector link ============================ */
 
 export const titleMatchesName = (title: string | undefined, name: string): boolean =>

@@ -132,6 +132,8 @@ function coveringOf(doc, segment, t) {
     .join(" + ");
 }
 
+const SPLICES = new Set(["splice", "cansplice"]);
+
 /**
  * The branch of a splice written as having no length: the splice sits in the
  * bundle and is only drawn beside it, so there is nothing there to measure.
@@ -139,7 +141,7 @@ function coveringOf(doc, segment, t) {
 function isSpliceStub(doc, segment) {
   if (!/^0+(?:[.,]0+)?\s*[a-z"']*$/i.test(String(segment.len).trim())) return false;
   return doc.nodes.some(
-    (n) => (n.id === segment.a || n.id === segment.b) && n.style === "splice" && n.name.trim() !== "",
+    (n) => (n.id === segment.a || n.id === segment.b) && SPLICES.has(n.style) && n.name.trim() !== "",
   );
 }
 
