@@ -42,8 +42,9 @@ import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
-import { drawTable, setSuggestions, tableSize, withoutSuggestions } from "./tables";
-import { drawTag, tagBox } from "./tabletag";
+import { withoutScreenMarks } from "./screenonly";
+import { drawTable, drawTableNote, setSuggestions, tableSize } from "./tables";
+import { drawTag, drawTagNote, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
 import { el, text, textWidth } from "./svg";
@@ -117,7 +118,7 @@ export class Renderer implements RendererApi {
     this.svg = opts.svg;
     this.layout = new ViewportLayout(
       () => this.svg.getBoundingClientRect(),
-      () => this.contentBBox(),
+      () => this.contentBBox(true),
       ZOOM,
     );
     this.world = opts.world;
@@ -169,6 +170,8 @@ export class Renderer implements RendererApi {
     );
 
     // layer order is the visual contract: whatever comes later covers
+    // notes on the state of a table are behind all of it, and in the way of nothing
+    const gNotes = el("g", {}, world);
     const gTables = el("g", {}, world);
     const gSegOuter = el("g", {}, world);
     const gSegInner = el("g", {}, world);
@@ -208,6 +211,7 @@ export class Renderer implements RendererApi {
     for (const table of doc.tables) {
       if (isCollapsed(table)) continue;
       const current = this.found?.current;
+      drawTableNote(table, layer(gNotes, !!net?.rows.has(table.id)));
       drawTable(
         table,
         doc.meta,
@@ -255,7 +259,9 @@ export class Renderer implements RendererApi {
       if (!isCollapsed(table)) continue;
       const place = tagPlace(doc, table);
       const rowsLit = !!net?.rows.has(table.id);
-      drawTag(table, place, this.t, layer(gConnectors, rowsLit || (!!place && litNode(place.node.id))), {
+      const lit = rowsLit || (!!place && litNode(place.node.id));
+      drawTagNote(table, place, layer(gNotes, lit));
+      drawTag(table, place, this.t, layer(gConnectors, lit), {
         lit: rowsLit,
         found: !exporting && !!this.found?.tables.has(table.id),
         error: !!wireErrors.get(table.id)?.size || (!exporting && isOrphanTable(doc, table)),
@@ -573,9 +579,9 @@ export class Renderer implements RendererApi {
   }
 
   /** The room a table takes on the sheet: its tag's, while it is folded. */
-  private tableRect(doc: HarnessDoc, table: Table): Rect {
-    if (isCollapsed(table)) return tagBox(table, tagPlace(doc, table));
-    return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t) };
+  private tableRect(doc: HarnessDoc, table: Table, withNote = false): Rect {
+    if (isCollapsed(table)) return tagBox(table, tagPlace(doc, table), withNote);
+    return { x: table.x, y: table.y, ...tableSize(table, doc.meta, this.t, withNote) };
   }
 
   /**
@@ -850,16 +856,17 @@ export class Renderer implements RendererApi {
     );
   }
 
-  private tableBox(doc: HarnessDoc, id: string): Rect | null {
+  private tableBox(doc: HarnessDoc, id: string, withNote: boolean): Rect | null {
     const table = findTable(doc, id);
     if (!table) return null;
-    const { x, y, w, h } = this.tableRect(doc, table);
+    const { x, y, w, h } = this.tableRect(doc, table, withNote);
     return { x: x - 4, y: y - 4, w: w + 8, h: h + 8 };
   }
 
   /* ---------------- riquadri ---------------- */
 
-  entityBBox(selection: Selection): Rect | null {
+  /** The room something takes. The note of a table is on screen only, and is left out unless `withNote`. */
+  entityBBox(selection: Selection, withNote = false): Rect | null {
     const doc = this.store.doc;
     if (selection.type === "node") {
       const node = findNode(doc, selection.id);
@@ -870,7 +877,7 @@ export class Renderer implements RendererApi {
       const table = tableForNode(doc, node.id);
       if (!table || !isCollapsed(table)) return box;
       // the tag goes wherever the connector does, and is part of it
-      const tag = this.tableRect(doc, table);
+      const tag = this.tableRect(doc, table, withNote);
       const x = Math.min(box.x, tag.x);
       const y = Math.min(box.y, tag.y);
       return {
@@ -907,7 +914,7 @@ export class Renderer implements RendererApi {
       const { x, y, w, h } = moduleShape(doc, module).box;
       return { x: x - 5, y: y - 5, w: w + 10, h: h + 10 };
     }
-    return this.tableBox(doc, selection.id);
+    return this.tableBox(doc, selection.id, withNote);
   }
 
   selectionBBox(): Rect | null {
@@ -915,7 +922,8 @@ export class Renderer implements RendererApi {
     return sel ? this.entityBBox(sel) : null;
   }
 
-  contentBBox(): Rect {
+  /** All of the drawing, and with `withNotes` the notes of the screen on it. */
+  contentBBox(withNotes = false): Rect {
     const doc = this.store.doc;
     let x1 = Infinity;
     let y1 = Infinity;
@@ -939,7 +947,7 @@ export class Renderer implements RendererApi {
     // a branch can bend well outside the box its two ends make
     for (const seg of doc.segments) for (const p of seg.points ?? []) add(p.x, p.y);
     for (const table of doc.tables) {
-      const { x, y, w, h } = this.tableRect(doc, table);
+      const { x, y, w, h } = this.tableRect(doc, table, withNotes);
       add(x, y);
       add(x + w, y + h);
     }
@@ -1003,9 +1011,9 @@ export class Renderer implements RendererApi {
    */
   renderToString(): string {
     try {
-      return withoutSuggestions(() => this.exportDrawing());
+      return withoutScreenMarks(() => this.exportDrawing());
     } finally {
-      // the screen again, with whatever is suggested on it
+      // the screen again, with the marks that are only for it
       this.redrawNow();
     }
   }

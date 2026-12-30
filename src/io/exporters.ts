@@ -14,7 +14,7 @@ import type { DrawnPicture } from "@/io/harnessbook";
 import { writeXlsx } from "@/io/xlsx";
 import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
 import { withPaper } from "@/render/palette";
-import { withoutSuggestions } from "@/render/tables";
+import { withoutScreenMarks } from "@/render/screenonly";
 import { Renderer } from "@/render/renderer";
 import { SVGNS, el } from "@/render/svg";
 import { Store } from "@/core/store";
@@ -44,7 +44,7 @@ export function exportSvgFile(app: AppContext): void {
 
 export async function exportPngFile(app: AppContext): Promise<void> {
   try {
-    const { w, h } = withoutSuggestions(() => app.renderer.contentBBox());
+    const { w, h } = withoutScreenMarks(() => app.renderer.contentBBox());
     downloadBlob(await svgToPng(app.renderer.renderToString(), w, h), documentFileName(app.doc, "png"));
     app.toast.show(app.t("toast.exported"));
   } catch {
@@ -181,7 +181,7 @@ export async function exportXlsxFile(app: AppContext): Promise<void> {
     return;
   }
   try {
-    const diagram = await openDiagram(app);
+    const diagram = await withoutScreenMarks(() => openDiagram(app));
     const faces = new Map<string, DrawnPicture>();
     for (const { table } of connectors) {
       const face = table && (await facePicture(app, table));
@@ -206,7 +206,7 @@ export async function exportXlsxFile(app: AppContext): Promise<void> {
  */
 export function printDrawing(app: AppContext): void {
   const svg = app.renderer.renderToString();
-  const box = withoutSuggestions(() => app.renderer.contentBBox());
+  const box = withoutScreenMarks(() => app.renderer.contentBBox());
   const title = app.doc.meta.title.trim() || app.t("app.name");
   const page = printDocument(svg, escapeHtml(title), app.locale, box.w > box.h);
 
@@ -257,7 +257,8 @@ export function printDrawing(app: AppContext): void {
 
 /** Fallback: fit the view to the content and print the application page. */
 function printCurrentView(app: AppContext): void {
-  app.renderer.fitView();
+  // the notes are hidden on the page, so there is no room to leave for them
+  withoutScreenMarks(() => app.renderer.fitView());
   app.renderer.redrawNow();
   app.toast.show(app.t("toast.printFallback"));
   window.print();

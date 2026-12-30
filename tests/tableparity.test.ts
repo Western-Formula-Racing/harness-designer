@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { drawTable } from "@/render/tables";
+import { t as words } from "@/i18n";
 import { attachTableView } from "@/ui/tableview";
 import { FakeElement, fakeDocument } from "./fakedom";
 import { star } from "./nethelpers";
@@ -32,30 +32,25 @@ const doc = () => {
   return made;
 };
 
-it("puts the tracking hint of the sheet where the pointer can reach it", () => {
-  const made = doc();
-  const sheet = new FakeElement("svg");
-  drawTable(made.tables[0]!, made.meta, t, sheet as unknown as Element);
-  const nodes = sheet.all();
-  const hint = nodes.findIndex((n) => n.attrs["data-tip"] === "props.table.autoLinkOff");
-  const title = nodes.findIndex((n) => n.attrs["data-row"] === "-2");
-  // the title's hit area covers the whole width, so only what comes after it is pointed at
-  expect(hint).toBeGreaterThan(title);
-  expect(nodes[hint]!.attrs).toMatchObject({ "data-ent": "table", "data-row": "-2" });
-});
-
-const view = (): FakeElement => {
+const view = (made = doc()): FakeElement => {
   const host = new FakeElement("div");
-  const app = { t, doc: doc(), renderer: {}, store: { on: () => {} } } as unknown as AppContext;
+  const app = { t, doc: made, renderer: {}, store: { on: () => {} } } as unknown as AppContext;
   attachTableView(app, host as unknown as HTMLElement).requestRedraw();
   return host;
 };
 
-it("marks a connector with tracking disabled in the table view", () => {
-  const hints = view()
-    .all()
-    .filter((n) => n.dataset["tip"] === "props.table.autoLinkOff");
-  expect(hints.map((n) => n.textContent)).toEqual(["⊘"]);
+it("says in words which connector has tracking disabled, and only while it has", () => {
+  const notes = (made = doc()): string[] =>
+    view(made)
+      .all()
+      .filter((n) => n.classList.contains("tv__off"))
+      .map((n) => n.textContent);
+  expect(notes()).toHaveLength(1);
+  expect(notes()[0]).toContain(words("props.table.autoLinkOff"));
+  expect(notes()[0]).toContain(words("menu.autoLinkOn"));
+  const tracked = doc();
+  delete tracked.tables[0]!.autoLink;
+  expect(notes(tracked)).toEqual([]);
 });
 
 it("keeps the warning on a row that is also in error", () => {

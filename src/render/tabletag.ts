@@ -3,6 +3,14 @@ import type { HNode, Point, Rect, Table } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { palette } from "./palette";
 import { el, text, textWidth } from "./svg";
+import {
+  drawOffMark,
+  drawTrackingNote,
+  saysTrackingOff,
+  shortTrackingNote,
+  trackingNote,
+} from "./trackingnote";
+import type { TrackingNote } from "./trackingnote";
 
 const H = 20;
 const FONT = 12;
@@ -31,7 +39,7 @@ const labelOf = (table: Table, node: HNode | undefined): string =>
  * Under the connector, or over it when the cable hangs down from it and would
  * run through the tag. A table with no connector leaves its tag where it was.
  */
-export function tagBox(table: Table, place: TagPlace | null): Rect {
+function labelBox(table: Table, place: TagPlace | null): Rect {
   const w = Math.max(44, textWidth(labelOf(table, place?.node), FONT, true) + PAD * 2 + ARROW);
   if (!place) return { x: table.x, y: table.y, w, h: H };
   const { node, cable, tip, plug, mated } = place;
@@ -42,6 +50,71 @@ export function tagBox(table: Table, place: TagPlace | null): Rect {
   const x = !mated ? middle : cable.x > 0 ? Math.max(middle, nose.x + 3) : Math.min(middle, nose.x - 3 - w);
   if (cable.y > 0.5) return { x, y: nose.y - 6 - H, w, h: H };
   return { x, y: Math.max(node.y + CLEAR * (1 - Math.abs(cable.y)), nose.y + 6), w, h: H };
+}
+
+interface PlacedNote {
+  note: TrackingNote;
+  /** the room it takes, as it is turned */
+  box: Rect;
+  turned?: boolean;
+}
+
+/** Half of what a cable takes of the room round it, to be seen and pressed. */
+const CABLE = 10;
+
+/**
+ * What a folded table with tracking off says, against its tag on the side away
+ * from its cable and from the connector it is mated with. On a module there is
+ * a cable past the plug and others on both sides, so there it is one line in the
+ * gap: under a plug on a side, and along the cable where the cables hang.
+ */
+function noteAt(table: Table, place: TagPlace | null): PlacedNote | null {
+  const { cable, plug, mated } = place ?? {};
+  const note = plug ? shortTrackingNote(table) : trackingNote(table);
+  if (!note) return null;
+  const { w, h } = note;
+  const upright = !!cable && Math.abs(cable.y) > 0.5;
+  if (place && plug) {
+    if (upright) {
+      const y = place.cable.y > 0 ? plug.y + plug.h + 2 : plug.y - w - 2;
+      return { note, box: { x: place.node.x + CABLE, y, w: h, h: w }, turned: true };
+    }
+    const x = place.cable.x > 0 ? plug.x : plug.x + plug.w - w;
+    return { note, box: { x, y: plug.y + plug.h + 2, w, h } };
+  }
+  const tag = labelBox(table, place);
+  const at = (x: number, y: number): PlacedNote => ({ note, box: { x, y, w, h } });
+  if (!cable) return at(tag.x, tag.y + tag.h);
+  // its mate has a tag as near on the other side of where they meet
+  if (mated && upright) return at(tag.x + tag.w, cable.y > 0 ? tag.y : tag.y + tag.h - h);
+  const x = !mated ? tag.x + (tag.w - w) / 2 : cable.x > 0 ? tag.x : tag.x + tag.w - w;
+  return at(x, cable.y > 0.5 ? tag.y - h : tag.y + tag.h);
+}
+
+/** The room the tag takes; as in `tableSize`, the note beside it is counted only when asked for. */
+export function tagBox(table: Table, place: TagPlace | null, withNote = false): Rect {
+  const tag = labelBox(table, place);
+  const box = withNote ? noteAt(table, place)?.box : undefined;
+  if (!box) return tag;
+  const x = Math.min(tag.x, box.x);
+  const y = Math.min(tag.y, box.y);
+  return {
+    x,
+    y,
+    w: Math.max(tag.x + tag.w, box.x + box.w) - x,
+    h: Math.max(tag.y + tag.h, box.y + box.h) - y,
+  };
+}
+
+/** The note of a folded table, on the layer behind everything there is to press. */
+export function drawTagNote(table: Table, place: TagPlace | null, parent: Element): void {
+  const said = noteAt(table, place);
+  if (!said) return;
+  const { note, box, turned } = said;
+  const target = place
+    ? ({ ent: "node", id: place.node.id } as const)
+    : ({ ent: "table", id: table.id } as const);
+  drawTrackingNote(note, box.x, box.y, target, parent, turned);
 }
 
 export interface TagMarks {
@@ -61,7 +134,7 @@ export function drawTag(
   parent: Element,
   marks: TagMarks,
 ): void {
-  const box = tagBox(table, place);
+  const box = labelBox(table, place);
   // on a connector it is part of it, and dragging it drags the connector
   const g = el(
     "g",
@@ -87,6 +160,7 @@ export function drawTag(
     },
     g,
   );
+  if (saysTrackingOff(table)) g.append(drawOffMark(box.x + 2, box.y + 9, 8));
   const arrow = marks.exporting ? 0 : ARROW;
   text(
     box.x + (box.w - arrow) / 2,

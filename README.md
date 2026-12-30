@@ -106,6 +106,11 @@ schematic and in the table view.
 - `Esc` lets go without moving anything, and `Ctrl+Z` puts it back.
 - To move a table drag its title, and to move a box in the schematic drag its name.
 
+### Automatic tracking
+
+Tracking fills in the other end of a wire as you write one. Right-click a pin table to turn it off for that table, which
+the two-ends check then skips too. A note stays on the table while it is off, and is left out of prints and exports.
+
 ### Table view
 
 Pick **Tables** in the view drop-down to write a harness as one long sheet of tables, before laying it out. Every
@@ -179,6 +184,7 @@ the maker uses.
 3. Click a pin to find its row and light its net, or a row to find its pin.
 
 - The picture is always the **wire side**, the side the wires go in, as you see it when you crimp and insert them.
+  It says so under the picture, in prints and exports too.
 - A pin is filled with the colour of its wire. An empty one is a dashed hole, with a coloured ring when it is waiting
   for a wire of that colour; a ring in a filled pin is the tracer. Two wires in one pin take half each. Point at a pin
   to read its net and where its wire goes.

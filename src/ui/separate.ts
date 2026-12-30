@@ -62,8 +62,8 @@ interface SheetItem extends Item {
 
 const keyOf = (kind: SheetObject, ref: string): string => `${kind}:${ref}`;
 
-/** Every connector and every table on the sheet, with the room it takes. */
-function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): SheetItem[] {
+/** Every connector and every table on the sheet, with the room it takes; `withNotes`, that of the notes under tables too. */
+function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean, withNotes = false): SheetItem[] {
   const items: SheetItem[] = [];
   const add = (kind: SheetObject, ref: string, origin: Point, rect: Rect | null): void => {
     if (!rect) return;
@@ -85,7 +85,7 @@ function sheetItems(doc: HarnessDoc, renderer: RendererApi, snap: boolean): Shee
   for (const table of doc.tables) {
     // the tag of a folded table is part of its connector
     if (isCollapsed(table) && nodeForTable(doc, table)) continue;
-    add("table", table.id, table, renderer.entityBBox({ type: "table", id: table.id }));
+    add("table", table.id, table, renderer.entityBBox({ type: "table", id: table.id }, withNotes));
   }
   for (const module of doc.modules ?? [])
     add("module", module.id, module, renderer.entityBBox({ type: "module", id: module.id }));
@@ -278,7 +278,7 @@ export function openTables(doc: HarnessDoc, renderer: RendererApi, snap: boolean
  * connector. Returns how many objects moved.
  */
 function separateSheet(doc: HarnessDoc, renderer: RendererApi, snap: boolean): number {
-  const items = sheetItems(doc, renderer, snap);
+  const items = sheetItems(doc, renderer, snap, true);
   const movable = new Set<string>();
   const connectors = items
     .filter((i) => i.kind === "node")

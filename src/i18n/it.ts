@@ -287,6 +287,9 @@ export const it = {
   "props.table.deleteColumn": "Elimina colonna {n}",
   "props.table.importCsv": "Importa CSV…",
   "props.table.autoLinkOff": "Tracciamento automatico disattivato",
+  "table.trackingOff":
+    "L’altro capo di un filo non viene compilato e il controllo dei due capi salta questa tabella. Per riattivarlo: clic destro qui → {action}.",
+  "table.trackingHere": "clic destro qui",
   "props.linkedNode.unnamed": "(connettore senza nome)",
 
   "props.titleblock.title": "Cartiglio",

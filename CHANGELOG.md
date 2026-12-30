@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - **See where a new splice goes before it is made.** Connect, Rewire and a wire joined through a splice in the schematic show
   the junction or the branch it goes in, with the length of a split branch and of its two pieces, marked as an estimate or as unknown.
+- **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:
+  what is off, and how to turn it back on. The menu of a folded connector has the entry too. It is not printed or exported.
+- **Wire side** stands out under every picture of a connector, on the sheet, in the table view and on paper, and is never
+  cut short in a narrow table.
 - **Suggested wires.** A pin with a net and no wire shows in grey under **To** and **PIN** the pin or splice on the same net,
   and one click on its tick connects both ends. The button in the title takes all those of the connector. A dash under **To** and a pin number already
   written are kept. The list under **To** puts first what is suggested.

@@ -285,6 +285,9 @@ export const en = {
   "props.table.deleteColumn": "Delete column {n}",
   "props.table.importCsv": "Import CSV…",
   "props.table.autoLinkOff": "Automatic tracking disabled",
+  "table.trackingOff":
+    "The other end of a wire is not filled in, and the two-ends check skips this table. To turn it back on: right-click here → {action}.",
+  "table.trackingHere": "right-click here",
   "props.linkedNode.unnamed": "(unnamed connector)",
 
   "props.titleblock.title": "Title block",
