@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findNode } from "@/core/doc";
 import { chainOrder, connectNet } from "@/core/netconnect";
 import { netState } from "@/core/nets";
@@ -7,6 +7,9 @@ import type { HarnessDoc } from "@/core/types";
 import { halfLength } from "@/core/spliceplace";
 import { validateDoc } from "@/core/validate";
 import { at, goes, star } from "./nethelpers";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const t = (key: string): string => key;
 const net = (join: string, more: object = {}) => ({ nets: [{ name: "N", color: "red", join, ...more }] });

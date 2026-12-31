@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addCable,
   addCableColumn,
@@ -26,6 +26,9 @@ import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { buildWireList, wireListCsv, wireListRows } from "@/core/wirelist";
 import { at, star } from "./nethelpers";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const t = (key: string, p?: Record<string, string | number>): string =>
   p?.["name"] ? `${key}:${p["name"]}` : key;

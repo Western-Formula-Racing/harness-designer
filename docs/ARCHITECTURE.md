@@ -75,6 +75,8 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `store.ts`          | Lo `Store`: unico punto di modifica, cronologia annulla/ripristina, selezione, vista, strumento attivo, eventi                                                                                                                                          |
 | `validate.ts`       | Le regole della verifica di coerenza, in un registro estendibile dai plugin                                                                                                                                                                             |
 | `wirelist.ts`       | Distinta fili ricavata dalle tabelle cavità (le coppie speculari contano una volta sola), esportazione e lettura CSV                                                                                                                                    |
+| `lengthrule.ts`     | Che cosa ne è della lunghezza di un filo quando il filo cambia, deciso qui per ogni modo di cambiarlo                                                                                                                                                   |
+| `sheetlist.ts`      | La distinta fili messa sul foglio: trovarla, e dire quando le sue lunghezze non valgono più                                                                                                                                                             |
 | `factories.ts`      | Tabelle predefinite già intestate nella lingua attiva: cavità, note, revisioni, cartiglio                                                                                                                                                               |
 | `sample.ts`         | Il documento di esempio caricato al primo avvio                                                                                                                                                                                                         |
 | `schematic.ts`      | La vista schema ricavata dal documento: un riquadro per connettore con le sue cavità, un filo per riga di distinta, disposizione a colonne che riduce gli incroci, percorso squadrato di ogni filo e corrispondenze fra le due viste                    |
@@ -222,6 +224,7 @@ doc = {
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y }, beyond? }],
   nets?:    [{ name, type?, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
+  lengthsMoved?,              // lengths in Notes have been looked for; absent in older files, which are gone through once on opening
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
   modules?: [{ id, x, y, name, partNumber, revision, maker, notes, side?, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, type?, suggest?, board? }] }], board?: { file, date, nets } }],
 }

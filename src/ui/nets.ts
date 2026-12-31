@@ -160,6 +160,7 @@ function report(app: AppContext, name: string, result: ConnectResult): void {
     parts.push(t("toast.netSplice", { list: result.splices.map((s) => s.name).join(", ") }));
   }
   parts.push(...splitNotes(t, result.splices));
+  if (result.unmeasured) parts.push(t("toast.netLengths"));
   if (result.differ.length) parts.push(t("toast.netDiffer", { list: result.differ.join(", ") }));
   if (result.unwritable.length) parts.push(t("toast.netUnwritable", { list: result.unwritable.join(", ") }));
   else if (result.left > 1) parts.push(t("toast.netLeft", { n: result.left }));

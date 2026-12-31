@@ -8,7 +8,7 @@
  */
 import type { AppContext } from "@/app/context";
 import { DEFAULT_FIND_OPTIONS, cellKey, findAll, replaceAll, replaceAt, tableOfTarget } from "@/core/find";
-import type { FindTarget, ReplaceResult } from "@/core/find";
+import type { FindTarget, ReplacePass, ReplaceResult } from "@/core/find";
 import type { Selection } from "@/core/types";
 import type { FoundMarks } from "@/render/tables";
 import { icon } from "./icons";
@@ -117,13 +117,15 @@ function replaceCurrent(app: AppContext): void {
   const hit = state.hits[state.index];
   if (!hit) return;
   const was = JSON.stringify(hit);
+  const pass: ReplacePass = {};
   const changed = app.store.edit((doc) => {
-    replaceAt(doc, hit, state.query, state.replacement, state.options);
+    replaceAt(doc, hit, state.query, state.replacement, state.options, pass);
   }, "replace");
   if (!changed) {
     app.toast.error(app.t("find.refused"));
     return;
   }
+  if (pass.unmeasured) app.toast.show(app.t("find.unmeasured"));
   // The edit has already searched again. If the match is still there (the
   // replacement contains the query), the next one is the one after it, or
   // pressing Replace would never leave this spot.
@@ -139,11 +141,12 @@ function replaceEverywhere(app: AppContext): void {
   app.store.edit((doc) => {
     result = replaceAll(doc, state.query, state.replacement, state.options);
   }, "replace-all");
-  const { changed: n, held } = result;
+  const { changed: n, held, unmeasured } = result;
   if (!n) {
     app.toast.error(app.t("find.refused"));
     return;
   }
+  if (unmeasured) app.toast.show(app.t("find.unmeasured"));
   if (held) {
     app.toast.show(app.t("find.replacedHeld", { n, held }));
     return;

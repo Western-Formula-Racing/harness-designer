@@ -17,9 +17,10 @@ import {
   importTableRows,
   insertTableColumn,
   insertTableRow,
+  linkTable,
   moveTableRow,
 } from "@/core/tableops";
-import type { ImportRefusal } from "@/core/tableops";
+import type { ImportRefusal, Imported } from "@/core/tableops";
 import type { Table } from "@/core/types";
 import { isPictureOnly } from "@/core/connectorpins";
 import { parseCsv } from "@/core/wirelist";
@@ -280,7 +281,11 @@ function insertColumn(app: AppContext, id: string, at: number): void {
 }
 
 function deleteColumn(app: AppContext, id: string, at: number): void {
-  editDoc(app, (doc) => deleteTableColumn(doc, id, at));
+  let unmeasured = false;
+  editDoc(app, (doc) => {
+    unmeasured = deleteTableColumn(doc, id, at);
+  });
+  if (unmeasured) app.toast.show(app.t("toast.lengthsCleared"));
 }
 
 /** CSV import: replaces the table's headers and rows, or says why it does not fit the connector. */
@@ -292,15 +297,16 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
     app.toast.error(app.t("toast.csvEmpty"));
     return;
   }
-  let refused: ImportRefusal | null = null;
+  let done: Imported = {};
   app.store.edit((doc) => {
-    refused = importTableRows(doc, id, rows);
+    done = importTableRows(doc, id, rows);
   }, "table.csv");
-  if (refused) {
-    tellNotImported(app, id, refused);
+  if (done.refused) {
+    tellNotImported(app, id, done.refused);
     return;
   }
   app.toast.show(app.t("toast.csvImported", { n: Math.max(0, rows.length - 1) }));
+  if (done.unmeasured) app.toast.show(app.t("toast.lengthsCleared"));
 }
 
 function tellNotImported(app: AppContext, id: string, refusal: ImportRefusal): void {
@@ -317,26 +323,23 @@ function linkTableMenu(app: AppContext, id: string): void {
   const t = app.t;
   // a splice takes no cavity table
   const connectors = app.doc.nodes.filter((n) => n.kind === "connector" && !isSpliceNode(n));
+  const link = (nodeId?: string): void => {
+    let unmeasured = false;
+    editDoc(app, (doc) => {
+      unmeasured = linkTable(doc, id, nodeId);
+    });
+    if (unmeasured) app.toast.show(t("toast.lengthsRelinked"));
+  };
   const items: MenuItem[] = [
     { header: t("props.field.linkedNode") },
-    {
-      label: t("props.linkedNode.none"),
-      run: () =>
-        editDoc(app, (doc) => {
-          const table = findTable(doc, id);
-          if (table) delete table.node;
-        }),
-    },
+    { label: t("props.linkedNode.none"), run: () => link() },
   ];
   for (const node of connectors) {
     items.push({
       label: node.name || t("props.linkedNode.unnamed"),
       find: node.name || t("props.linkedNode.unnamed"),
       run: () => {
-        editDoc(app, (doc) => {
-          const table = findTable(doc, id);
-          if (table) table.node = node.id;
-        });
+        link(node.id);
         app.toast.show(t("toast.tableLinked", { name: node.name || t("props.linkedNode.unnamed") }));
       },
     });

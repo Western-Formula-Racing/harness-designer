@@ -24,10 +24,11 @@
  */
 
 import { nodeForTable } from "./doc";
-import { tableColumns } from "./cavity";
+import { isCavityTable, tableColumns } from "./cavity";
 import { snapTo } from "./geometry";
 import { uid } from "./ids";
 import { copyModule, findModule } from "./modules";
+import { dropLength } from "./wirelengths";
 import type { HNode, HarnessDoc, Inline, Module, Point, Segment, Selection, Table } from "./types";
 
 /** A piece of a drawing, on its own. */
@@ -181,8 +182,11 @@ export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: 
     if (table.connector) copy.connector = { ...table.connector };
     if (table.collapsed) copy.collapsed = { ...table.collapsed };
     // a cable is cut once, between the two ends it already has
-    const { cable } = tableColumns(copy);
+    const cols = tableColumns(copy);
+    const { cable } = cols;
     if (doc.cables && cable !== undefined) for (const row of copy.rows) if (row[cable]) row[cable] = "";
+    // and a length is that of the wire of the original, not of one from somewhere else
+    if (isCavityTable(copy)) for (const row of copy.rows) dropLength({ cols }, row);
     const owner = table.node ? idOf.get(table.node) : undefined;
     if (owner) {
       copy.node = owner;

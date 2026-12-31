@@ -9,6 +9,7 @@
  * A cable runs between two places and is cut once. On a bus that goes from
  * device to device, every leg is therefore a cable of its own.
  */
+import { sameMm } from "./length";
 import {
   cavityTables,
   cell,
@@ -233,16 +234,23 @@ export interface CableState {
    * run between the same two, which is no cable that can be made.
    */
   ends: readonly [string, string] | null;
-  /** cut length, when every wire has the same known one */
+  /** cut length, when its wires agree on a known one */
   lengthMm: number | null;
 }
 
 /** Every cable of the drawing with the wires in it, the ones with none included. */
 export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): CableState[] {
   if (!doc.cables?.length) return [];
-  const all = routes ?? routeWires(doc);
+  const byCable = new Map<string, RoutedWire[]>();
+  for (const route of routes ?? routeWires(doc)) {
+    if (!route.wire.cable) continue;
+    const key = cableKey(route.wire.cable);
+    const together = byCable.get(key);
+    if (together) together.push(route);
+    else byCable.set(key, [route]);
+  }
   return doc.cables.map((cable) => {
-    const wires = all.filter((r) => cableKey(r.wire.cable ?? "") === cableKey(cable.name));
+    const wires = byCable.get(cableKey(cable.name)) ?? [];
     const first = wires[0];
     const pairOf = (r: RoutedWire): [string, string] => [
       endpointConnector(r.wire.from),
@@ -251,14 +259,45 @@ export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): Ca
     const ends = first ? pairOf(first) : null;
     const key = ends && wireKey(...ends);
     const same = key !== null && wires.every((r) => wireKey(...pairOf(r)) === key);
-    const length = first?.lengthMm ?? null;
+    // it is cut as one piece, so a length typed for one of its wires is that of them all
+    const typed = wires.filter((r) => r.wire.typedMm !== undefined);
+    const measured = typed.length ? typed : wires;
+    const lengths = measured.flatMap((r) => r.lengthMm ?? []);
+    const agree = lengths.length === measured.length && sameMm(...lengths);
     return {
       cable,
       wires,
       ends: same ? ends : null,
-      lengthMm: same && wires.every((r) => r.lengthMm === length) ? length : null,
+      lengthMm: same && agree ? (lengths[0] ?? null) : null,
     };
   });
+}
+
+export interface CutLength {
+  /** null if unknown */
+  mm: number | null;
+  /** somebody typed it, for the wire or for another one of its cable */
+  typed: boolean;
+}
+
+/**
+ * What every wire is cut to, by its `index`. The wires of a cable that can be
+ * made are cut with it, whichever of them its length was typed for. In one that
+ * cannot, as in no cable at all, each wire has a length of its own.
+ */
+export function cutLengths(
+  doc: HarnessDoc,
+  routes: readonly RoutedWire[],
+  cables: readonly CableState[] = cableStates(doc, routes),
+): Map<number, CutLength> {
+  const typed = ({ wire }: RoutedWire): boolean => typeof wire.typedMm === "number";
+  const out = new Map(routes.map((r) => [r.wire.index, { mm: r.lengthMm, typed: typed(r) }]));
+  for (const { wires, ends, lengthMm } of cables) {
+    if (!ends) continue;
+    const cut = { mm: lengthMm, typed: wires.some(typed) };
+    for (const { wire } of wires) out.set(wire.index, cut);
+  }
+  return out;
 }
 
 /** Wires whose two ends name different cables. */

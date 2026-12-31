@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/normalize";
-import { formatLengthMm, parseLengthMm } from "@/core/length";
+import { formatLengthMm, parseCutLengthMm, parseLengthMm } from "@/core/length";
 import {
   findPath,
   pathLengthMm,
@@ -10,6 +10,9 @@ import {
   wireRowsWithLength,
 } from "@/core/routing";
 import type { HarnessDoc } from "@/core/types";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const HEAD = ["Cavità", "Verso", "Funzione", "Colore", "Sezione"];
 
@@ -55,6 +58,37 @@ describe("length", () => {
     expect(parseLengthMm("1.2m")).toBe(1200);
     expect(parseLengthMm("12 ft")).toBeCloseTo(3657.6);
     expect(parseLengthMm("250")).toBe(250);
+    expect(parseLengthMm("97.5")).toBe(97.5);
+    expect(parseLengthMm("1234.5")).toBe(1234.5);
+    expect(parseLengthMm("1,25 m")).toBe(1250);
+  });
+
+  it("does not guess whether three digits after a separator are thousands, in what a wire is cut to", () => {
+    for (const mm of ["1,200", "1.200", "12,000", "0,500", "1,200,000", "1.200.000", "1.200,5"])
+      for (const unit of ["", " mm", "mm", " MM.", " millimetri"])
+        expect(parseCutLengthMm(mm + unit), mm + unit).toBeNull();
+    // in metres they are the millimetres, as `formatLengthMm` writes them
+    for (const other of [
+      "1.235 m",
+      "1,235 m",
+      "1,25 m",
+      "0.625 in",
+      "97.5",
+      "1234.5",
+      "1200 mm",
+      "0",
+      "TBD",
+      "",
+    ])
+      expect(parseCutLengthMm(other), other).toBe(parseLengthMm(other));
+    expect(parseCutLengthMm("1.235 m")).toBeCloseTo(1235);
+    // a branch divided three times is written like that by the program itself
+    expect(parseLengthMm("24.375 mm")).toBe(24.375);
+  });
+
+  it("reads back what it writes, to the tenth of a millimetre", () => {
+    for (const mm of [0.1, 97.5, 965.2, 999.9, 1000, 1000.1, 1234.5, 1234.6, 1235, 12000, 1_234_567.8])
+      expect(parseCutLengthMm(formatLengthMm(mm)), formatLengthMm(mm)).toBeCloseTo(mm, 6);
   });
 
   it("rejects anything that is not a measurement, quietly", () => {
@@ -68,6 +102,8 @@ describe("length", () => {
   it("writes millimetres below a metre and metres above it", () => {
     expect(formatLengthMm(600)).toBe("600 mm");
     expect(formatLengthMm(1500)).toBe("1.5 m");
+    expect(formatLengthMm(1235)).toBe("1.235 m");
+    expect(formatLengthMm(1234.5)).toBe("1.2345 m");
     expect(formatLengthMm(0)).toBe("");
   });
 });

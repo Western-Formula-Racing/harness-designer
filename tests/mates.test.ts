@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findNode, tableForNode } from "@/core/doc";
+import { cavityTable } from "@/core/factories";
 import { mateConnectors } from "@/core/graphedit";
 import { normalizeDoc } from "@/core/normalize";
 import {
@@ -17,6 +18,7 @@ import {
 import { syncNets } from "@/core/nets";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
+import { t } from "@/i18n";
 
 const HEAD = ["Cavity", "Net", "Colour", "AWG", "To", "PIN", "Notes"];
 type Pin = [cavity: string, net?: string, to?: string, pin?: string];
@@ -150,6 +152,30 @@ describe("the other half", () => {
     ]);
     expect(to.connector).toEqual({ type: "dtm-12p-a" });
     expect(from.rows).toHaveLength(3);
+  });
+
+  it("has a Length column even when the first half has none, and none of its lengths", () => {
+    const made = (head: string[], row: string[]) => {
+      const from = { ...cavityTable(t, 0, 0), head, rows: [row] };
+      const to = cavityTable(t, 0, 0);
+      copyPins(from, to);
+      return { head: to.head, rows: to.rows };
+    };
+    const length = t("table.head.wireLength");
+    // where a table that is given the column gets it: after the wire size, or before the destination
+    expect(made(HEAD, ["1", "24V", "red", "16", "C", "7", "seal"])).toEqual({
+      head: ["Cavity", "Net", "Colour", "AWG", length, "To", "PIN", "Notes"],
+      rows: [["1", "24V", "red", "16", "", "", "", ""]],
+    });
+    expect(made(["Cavity", "To"], ["1", "C.7"])).toEqual({
+      head: ["Cavity", length, "To"],
+      rows: [["1", "", ""]],
+    });
+    // one that is there stays where it is, under the heading it has
+    expect(made(["Cavity", "To", "Length"], ["1", "C.7", "620"])).toEqual({
+      head: ["Cavity", "To", "Length"],
+      rows: [["1", "", ""]],
+    });
   });
 
   it("has a name nothing else has", () => {

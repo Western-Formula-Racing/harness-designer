@@ -184,7 +184,7 @@ export const en = {
   "dialog.canNode.note": "Pick a connector of the drawing or type a new name.",
   "dialog.canSplice.high": "CAN H pin",
   "dialog.canSplice.low": "CAN L pin",
-  "dialog.canSplice.stub": "Length from the splice to the node, e.g. 300 mm",
+  "dialog.canSplice.stub": "Length of the new branch to the node, e.g. 300 mm",
   "dialog.canSplice.side": "This branch, on the {name} side",
   "dialog.deleteCanSplice.body":
     "The trunk is joined again where the splice was, and its node is disconnected. With more than one node on the splice, or when H and L do not run to the same places, all its wires are disconnected.",
@@ -209,9 +209,9 @@ export const en = {
   "canBus.noLength": "no length",
   "canBus.missing": "no {wire} wire",
   "canBus.trunk": "Trunk: {len}",
-  "canBus.unknown": "not all lengths are set",
-  "canBus.stub": "Longest branch: {len}, to {name}",
-  "canBus.stubUnknown": "some branches have no length",
+  "canBus.unknown": "not known, as a piece has no Length in the pin tables or its H and L differ",
+  "canBus.stub": "Longest stub: {len}, to {name}",
+  "canBus.stubUnknown": "some stubs have no Length in the pin tables, or their H and L differ",
   "canBus.parts": "This bus is in {n} parts that are not wired to each other.",
   "canBus.ring": "The bus closes on itself here: {list}",
   "canBus.loose": "On the bus by name, but not wired to it: {list}",
@@ -514,13 +514,15 @@ export const en = {
   "find.replacedOne": "Replaced in 1 place",
   "find.replacedHeld":
     "Places replaced: {n}. Left as they were: {held}. A connector cannot take the name of another one, and what refers to it keeps its name. A table keeps a name of its own that starts with its connector's. A connector with a type keeps its cavities.",
+  "find.unmeasured":
+    "Wires that go somewhere else now, or whose two ends disagreed, had their lengths cleared",
   "find.refused":
     "Not replaced: a connector cannot be left without a name or take the name of another one, and a table cannot take the name of another table or lose the name of its connector. The cavities of a connector with a type are the type's, and so are the columns that hold them.",
   "cmd.find": "Find…",
   "cmd.replace": "Find and replace…",
   "dialog.wireDetails.title": "These two cavities describe the wire differently",
   "dialog.wireDetails.body":
-    "{start} and {target} do not agree on what the wire is. Pick the details it takes, or join them through a new splice so that each keeps its own.",
+    "{start} and {target} do not agree on what the wire is. Pick the details it takes, or join them through a new splice so that each keeps its own. The length of a wire that was already there is cleared then, because it ends at the splice.",
   "dialog.wireDetails.start": "Use {name}'s details",
   "dialog.wireDetails.target": "Use {name}'s details",
   "dialog.wireDetails.spliceIf": "If you join them through a new splice:",
@@ -815,6 +817,40 @@ export const en = {
   "menu.netClear": "No net",
   "toast.netColumnAdded": "Net column added to tables: {n}",
   "toast.netColumnNone": "Every cavity table already has a Net column",
+  "insert.lengthColumn": "Length column in every cavity table",
+  "cmd.insertLengthColumn": "Add a Length column to every cavity table",
+  "toast.lengthColumnAdded": "Length column added to tables: {n}",
+  "toast.lengthColumnNone": "Every cavity table already has a Length column",
+  "toast.lengthsMoved": "Wire lengths moved from Notes to the new Length column: {n}.",
+  "toast.lengthsSpliced":
+    "Left in Notes, because they go to a splice and Length is only as far as the splice: {n}.",
+  "toast.lengthsDiffer": "Left in Notes, because the two ends of the wire disagree: {n}.",
+  "toast.lengthsUnclear": "Left in Notes, because they are not clearly the length of one wire: {n}.",
+  "toast.tablesStuck": "Wider tables that now lie on something, to be moved by hand: {n}.",
+  "toast.lengthDropped": "The wire goes somewhere else now, so its length was cleared",
+  "toast.lengthWireOut": "The wire was taken out, so its length was cleared",
+  "toast.lengthsRelinked":
+    "The table belongs to another connector now, so the lengths measured from the old one were cleared",
+  "toast.lengthsCleared":
+    "Some wires are no longer the ones that were measured, so their lengths were cleared",
+  "toast.netLengths": "The lengths of the wires taken out were cleared.",
+  "toast.can.unmeasured": "The length typed for the whole wire was cleared",
+  "toast.can.noLength":
+    "Type a Length in the pin tables for each piece at {name}: until then it has no cut length. The lengths given when splicing are only those of the branches",
+  "toast.can.rejoined":
+    "The trunk is joined again, but the lengths typed for its pieces do not give one for the whole wire and were cleared: type it in the Length column",
+  "toast.can.severed":
+    "The trunk could not be joined again, since it is not clear which wires were the trunk. All the wires of the splice were disconnected, and any length typed for them was cleared: {n}",
+  "validate.lengthText": "{pin}: “{text}” in Length is not a length",
+  "validate.lengthEnds": "{from} → {to}: the two ends have different lengths, so the wire has none",
+  "validate.lengthJoint":
+    "{from} → {to} goes through mated connectors, so it is two wires and the length typed for it is not used. Give each side a wire of its own, to its half of the pair",
+  "validate.lengthBranches": "{from} → {to}: the length is {typed}, but its branches add up to {branches}",
+  "validate.lengthCable": "Cable {name}: its wires have different lengths",
+  "validate.lengthSheet":
+    "“{title}” on the sheet is out of date: its lengths are not the ones the wires are cut to now. Insert the wire list again to update it",
+  "validate.lengthSheetOther":
+    "“{title}” on the sheet is out of date: its lengths are not the ones the wires are cut to now. Delete it, and insert the wire list again",
   "toast.netAssigned": "{net}: {n} connected pins updated",
   "toast.netCleared": "Net removed from {n} connected pins",
   "toast.netJoined": "Put on {net}, but it is wired to {other}. Check the wire or the net.",
@@ -1085,7 +1121,7 @@ export const en = {
   "book.housing": "Housing",
   "book.drain": "Shield of {name}",
   "book.all": "All pin tables",
-  "book.length": "Length (mm)",
+  "table.head.wireLength": "Length (mm)",
   /* ---------------- modules ---------------- */
   "insert.module": "+ Module (ECU, display…)",
   "cmd.insertModule": "Insert module",

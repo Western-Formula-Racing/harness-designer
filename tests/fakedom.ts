@@ -65,6 +65,10 @@ export class FakeElement {
     this.append(node);
     return node;
   }
+  remove(): void {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+    this.parent = null;
+  }
   replaceChildren(...nodes: FakeElement[]): void {
     this.children = [...nodes];
     this.own = "";

@@ -104,6 +104,8 @@ export interface ToastOptions {
    * taken, or when the message itself is clicked to send it away.
    */
   action?: { label: string; run: () => void };
+  /** Takes the message away when aborted: what it is about is no longer on screen. */
+  signal?: AbortSignal;
 }
 
 export interface ToastApi {

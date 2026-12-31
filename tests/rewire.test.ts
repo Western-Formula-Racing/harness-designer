@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/normalize";
 import { HEAD_H, PIN_H, buildSchematic, targetAt, targetLabel } from "@/core/schematic";
 import {
@@ -14,6 +14,9 @@ import {
 } from "@/core/rewire";
 import { routeWires } from "@/core/routing";
 import type { HarnessDoc } from "@/core/types";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const HEAD = ["Cavity", "To", "Function", "Colour", "Section", "Wire type"];
 const SPLIT = ["Cavity", "Dest", "PIN", "Function", "Colour", "Section", "Wire type"];
@@ -541,7 +544,7 @@ describe("deleteConnector", () => {
 
   it("disconnects the other ends, deletes its table and takes the node off the sheet", () => {
     const doc = harness();
-    expect(deleteConnector(doc, "B", "b")).toBe(1);
+    expect(deleteConnector(doc, "B", "b").wires).toBe(1);
     expect(doc.tables.map((t) => t.id)).toEqual(["ta", "tc"]);
     expect(doc.nodes.some((n) => n.id === "b")).toBe(false);
     expect(rowOf(doc, "ta", "1")).toEqual(["1", "", "Power", "Red", "1.5", "GXL"]);
@@ -559,7 +562,7 @@ describe("deleteConnector", () => {
     const doc = harness();
     connectEnds(doc, "A.2", "S1");
     connectEnds(doc, "C.1", "S1");
-    expect(deleteConnector(doc, "S1", "s")).toBe(2);
+    expect(deleteConnector(doc, "S1", "s").wires).toBe(2);
     expect(rowOf(doc, "ta", "2")[1]).toBe("");
     expect(rowOf(doc, "tc", "1")[1]).toBe("");
     expect(doc.nodes.some((n) => n.id === "s")).toBe(false);
@@ -575,7 +578,7 @@ describe("deleteConnector", () => {
   it("does not touch a connector whose name only starts the same", () => {
     const doc = harness();
     connectEnds(doc, "A.2", "C.1");
-    expect(deleteConnector(doc, "C", "c")).toBe(1);
+    expect(deleteConnector(doc, "C", "c").wires).toBe(1);
     expect(rowOf(doc, "ta", "1")[1]).toBe("B.1");
     expect(rowOf(doc, "ta", "2")[1]).toBe("");
   });

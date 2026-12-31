@@ -1,13 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { segmentPath } from "@/core/branchpath";
 import { findNode, nodeForTable } from "@/core/doc";
 import { cavityTables, cell, resolveDest } from "@/core/cavity";
-import { routeWires } from "@/core/routing";
+import { alongPolyline, polylineLength } from "@/core/geometry";
+import { overlaps } from "@/core/overlap";
+import { routeWires, wireRowsWithLength } from "@/core/routing";
 import { buildSchematic } from "@/core/schematic";
 import { sampleDoc } from "@/core/sample";
+import { Store } from "@/core/store";
+import type { HarnessDoc, Rect } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { checkWireEnds } from "@/core/wireends";
 import { buildWireList } from "@/core/wirelist";
-import { t } from "@/i18n";
+import { BUILTIN_LOCALES, getLocale, setLocale, t } from "@/i18n";
+import { nodeBox } from "@/render/connectorlayout";
 import { tableSize } from "@/render/tables";
 
 /**
@@ -37,13 +43,52 @@ describe("the sample drawing", () => {
     }
   });
 
-  it("gives every wire a cut length, because every branch has one", () => {
-    for (const route of routeWires(doc)) {
+  it("gives every wire a cut length, which is what its branches add up to", () => {
+    for (const { wire, branchMm, lengthMm, jointed } of routeWires(doc)) {
       // a wire crossing a joint is two wires and has no single length: that is
       // the one case where the figure is deliberately missing
-      if (route.jointed) continue;
-      expect(route.lengthMm).not.toBeNull();
+      if (jointed) {
+        expect(lengthMm).toBeNull();
+        continue;
+      }
+      expect(lengthMm, `${wire.from} → ${wire.to}`).not.toBeNull();
+      expect(lengthMm, `${wire.from} → ${wire.to}`).toBe(branchMm);
     }
+    // the battery ground goes 300 mm to the fork and 200 mm on to the stud
+    const ground = wireRowsWithLength(doc).find((w) => w.from === "BAT.2");
+    expect(ground?.lengthMm).toBe(500);
+  });
+
+  it("has the length typed at both ends of the wire, in a column after the wire size", () => {
+    const typed = new Map<string, string>();
+    for (const { table, cols, owner } of cavityTables(doc)) {
+      expect(cols.length, owner).toBe(cols.section! + 1);
+      expect(table.head?.[cols.length!]).toBe(t("table.head.wireLength"));
+      for (const row of table.rows) {
+        const [here, dest, length] = [
+          `${owner}.${row[cols.cavity]}`,
+          cell(row, cols.dest),
+          cell(row, cols.length),
+        ];
+        if (dest === "n.c.") continue;
+        expect(length, here).toMatch(/^[1-9]\d*$/);
+        typed.set(`${here}|${dest}`, length);
+      }
+    }
+    for (const [ends, length] of typed) {
+      const [here, dest] = ends.split("|") as [string, string];
+      // a splice and a ring have no table of their own to say it again
+      if (dest.includes(".")) expect(typed.get(`${dest}|${here}`), ends).toBe(length);
+    }
+  });
+
+  it("has nothing to move out of Notes when it is opened", () => {
+    const store = new Store();
+    const opened: unknown[] = [];
+    store.on("load", ({ lengths }) => opened.push(lengths));
+    store.load(sampleDoc(t));
+    expect(opened).toEqual([undefined]);
+    expect(store.doc.tables).toEqual(doc.tables);
   });
 
   it("fills in every cavity of every connector", () => {
@@ -115,10 +160,23 @@ describe("what the sample shows off", () => {
   });
 });
 
-describe("how the sample is laid out", () => {
-  const boxes = doc.tables.map((table) => {
-    const { w, h } = tableSize(table, doc.meta, t);
-    return { id: table.id, x: table.x, y: table.y, w, h };
+// the headings are of different widths in the two languages, and so are the tables
+describe.each(BUILTIN_LOCALES)("where the tables of the sample are, in %s", (locale) => {
+  const before = getLocale();
+  let doc: HarnessDoc;
+  let boxes: (Rect & { id: string })[];
+  beforeAll(() => {
+    setLocale(locale);
+    doc = sampleDoc(t);
+    boxes = doc.tables.map((table) => {
+      const { w, h } = tableSize(table, doc.meta, t);
+      return { id: table.id, x: table.x, y: table.y, w, h };
+    });
+  });
+  afterAll(() => setLocale(before));
+
+  it("has nothing for the check to report", () => {
+    expect(validateDoc(doc, t).map((i) => i.message)).toEqual([]);
   });
 
   it("lays no table on top of another", () => {
@@ -132,6 +190,26 @@ describe("how the sample is laid out", () => {
         const over = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
         const down = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
         expect(over > TOUCH && down > TOUCH, `${a.id} covers ${b.id}`).toBe(false);
+      }
+    }
+  });
+
+  it("lays no table on a branch or a connector", () => {
+    /** half the width a bundle is drawn with, and a little air */
+    const CLEAR = 6;
+    for (const box of boxes) {
+      const around = { x: box.x - CLEAR, y: box.y - CLEAR, w: box.w + CLEAR * 2, h: box.h + CLEAR * 2 };
+      for (const seg of doc.segments) {
+        const path = segmentPath(doc, seg)!;
+        const steps = Math.ceil(polylineLength(path) / 4);
+        for (let i = 0; i <= steps; i++) {
+          const { x, y } = alongPolyline(path, i / steps).point;
+          expect(overlaps(around, { x, y, w: 0.01, h: 0.01 }), `${box.id} lies on ${seg.id}`).toBe(false);
+        }
+      }
+      for (const node of doc.nodes) {
+        if (node.kind !== "connector") continue;
+        expect(overlaps(box, nodeBox(node)), `${box.id} lies on ${node.name}`).toBe(false);
       }
     }
   });
@@ -152,7 +230,9 @@ describe("how the sample is laid out", () => {
       expect(away, `${table.id} is adrift of ${table.node}`).toBeLessThan(260);
     }
   });
+});
 
+describe("the schematic of the sample", () => {
   it("draws no two wires of the schematic on top of each other", () => {
     // seventy-odd wires in a dozen gutters: if lanes and ports were not spread,
     // this is where two wires would be drawn as one

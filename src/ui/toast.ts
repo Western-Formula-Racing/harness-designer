@@ -50,7 +50,8 @@ export function createToasts(host: HTMLElement): ToastApi {
   };
 
   const show = (message: string, options?: ToastOptions): void => {
-    if (message === "") return;
+    const signal = options?.signal;
+    if (message === "" || signal?.aborted) return;
     const kind = options?.kind ?? "info";
     const requested = options?.duration;
     const duration =
@@ -86,6 +87,7 @@ export function createToasts(host: HTMLElement): ToastApi {
 
     host.append(el);
     live.push(el);
+    signal?.addEventListener("abort", () => dismiss(el, false), { once: true });
 
     // The oldest make way at once, with no fade: otherwise the stack would sit
     // still for the length of the animation.

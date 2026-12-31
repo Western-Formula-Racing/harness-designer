@@ -84,7 +84,7 @@ interface PluginAPI {
 
   /* --- documento --- */
   getDoc(): HarnessDoc;
-  /** una sola azione annullabile; false se la funzione non ha cambiato nulla */
+  /** una sola azione annullabile; false se la funzione non ha cambiato nulla. Chi ricollega un filo ne svuota la Lunghezza */
   edit(mutate: (doc: HarnessDoc) => void, reason?: string): boolean;
   getSelection(): Selection | null;
   select(selection: Selection | null): void;
@@ -164,6 +164,7 @@ interface ValidationRule {
     t: Translate;
     tables: CavityTable[]; // tabelle cavità già riconosciute
     byOwner: Map<string, CavityTable>; // indicizzate per nome del connettore
+    routes?: readonly RoutedWire[]; // un filo per elemento, con le sue lunghezze: vedi "Lunghezze dei fili"
   }): Issue[];
 }
 
@@ -199,6 +200,38 @@ Da lì passa, per esempio, `app.renderer.contentBBox()` per sapere dove finisce 
 hai cambiato il documento senza passare da `store` (cosa che comunque non dovresti fare).
 `app.focusNet(nome)` evidenzia una rete nelle due viste e `app.focusedNet` dice quale lo è; `null` la spegne.
 Dopo ogni `api.edit` l'applicazione può completare da sé le celle vuote di Rete, Colore e Cavo e, con la scala attiva, spostare i nodi.
+
+### Lunghezze dei fili
+
+Un filo si taglia alla lunghezza scritta nella colonna _Lunghezza (mm)_ delle tabelle cavità. Prima era la
+somma dei rami: un plugin che la usava come tale deve ora leggere `branchMm`.
+
+```ts
+interface RoutedWire {
+  wire: WireRow; // from, to, func, color, section... e typedMm
+  path: string[]; // id dei rami percorsi, dal capo from al capo to
+  lengthMm: number | null; // lunghezza di taglio scritta per il filo; null se non è nota
+  branchMm: number | null; // somma dei rami percorsi; null se non si può fare (una lunghezza illeggibile, un giunto, nessun percorso)
+  unreachable: boolean;
+  jointed: boolean; // il percorso attraversa una coppia accoppiata: sono due fili
+}
+```
+
+- `wire.typedMm` è quello che dicono le tabelle: assente se nessuno dei due capi ha una lunghezza leggibile,
+  `null` se i due capi ne hanno due diverse. In entrambi i casi il filo non ha una lunghezza di taglio.
+- Le righe della lista fili (`WireRow`) hanno la stessa lunghezza di taglio in `lengthMm`, assente se non è
+  nota. Nelle regole si legge da `routes[i].lengthMm`: lì `wire.lengthMm` non è compilato.
+- **Un filo ricollegato perde la sua lunghezza, e con `api.edit` tocca al plugin toglierla.** I comandi
+  dell'applicazione svuotano la cella Lunghezza quando un filo cambia destinazione; `api.edit` scrive ciò che
+  gli si dice e basta. Chi cambia Verso o PIN svuoti quindi la Lunghezza della riga e quella dell'altro capo,
+  o il filo nuovo verrà tagliato alla misura del vecchio. Lo stesso vale per chi sostituisce righe o intestazioni
+  di una tabella, o il suo `node`. Lungo lo stesso connettore può restare, se i due capi non sono in disaccordo.
+- L'evento `load` porta `lengths` quando il disegno, aperto per la prima volta con la colonna, aveva nelle Note
+  qualcosa di simile a una lunghezza: `moved` sono i fili spostati, `spliced` quelli verso uno splice, `differ`
+  quelli con due numeri diversi e `unclear` quelli la cui nota non è chiaramente la lunghezza di quel solo filo.
+  Solo i primi lasciano le Note, e possono essere zero.
+- La chiave i18n `book.length` non esiste più: l'intestazione è `table.head.wireLength`, usata dalle tabelle
+  cavità e dalla cartella Excel. Un plugin che traduce l'applicazione o cambia quel testo deve usare la nuova.
 
 ### Regole di buon vicinato
 
@@ -388,7 +421,7 @@ interface PluginAPI {
 
   /* --- document --- */
   getDoc(): HarnessDoc;
-  /** one undo step; false when the callback changed nothing */
+  /** one undo step; false when the callback changed nothing. Clear the Length of a wire you re-point */
   edit(mutate: (doc: HarnessDoc) => void, reason?: string): boolean;
   getSelection(): Selection | null;
   select(selection: Selection | null): void;
@@ -468,6 +501,7 @@ interface ValidationRule {
     t: Translate;
     tables: CavityTable[]; // cavity tables already recognised
     byOwner: Map<string, CavityTable>; // indexed by connector name
+    routes?: readonly RoutedWire[]; // one per wire, with its lengths: see "Wire lengths"
   }): Issue[];
 }
 
@@ -504,6 +538,38 @@ not be doing anyway).
 
 `app.focusNet(name)` lights a net in both views and `app.focusedNet` says which one is lit; `null` puts it out.
 After every `api.edit` the application may fill in empty Net, Colour and Cable cells by itself and, with the scale on, move the nodes.
+
+### Wire lengths
+
+A wire is cut to the length typed in the _Length (mm)_ column of the cavity tables. It used to be the sum of
+the branches: a plugin that relied on that now has to read `branchMm`.
+
+```ts
+interface RoutedWire {
+  wire: WireRow; // from, to, func, color, section... and typedMm
+  path: string[]; // ids of the branches it runs through, from the from end to the to end
+  lengthMm: number | null; // cut length typed for the wire; null when it is not known
+  branchMm: number | null; // sum of those branches; null when there is none (an unreadable length, a joint, no way through)
+  unreachable: boolean;
+  jointed: boolean; // the way crosses a mated pair: these are two wires
+}
+```
+
+- `wire.typedMm` is what the tables say: absent when neither end has a readable length, `null` when the two
+  ends have different ones. Either way the wire has no cut length.
+- The rows of the wire list (`WireRow`) carry the same cut length in `lengthMm`, absent when it is not known.
+  In a rule, read it from `routes[i].lengthMm`: `wire.lengthMm` is not filled in there.
+- **A wire that is re-pointed loses its length, and through `api.edit` the plugin has to clear it.** The
+  application's own commands empty the Length cell when a wire goes somewhere else; `api.edit` writes what it
+  is told and no more. So whoever changes To or PIN should empty the Length of that row and of the other end,
+  or the new wire will be cut to the measure of the old one. The same goes for replacing the rows or headings
+  of a table, or its `node`. Along the same connector a length may stay, if the two ends do not disagree.
+- The `load` event carries `lengths` when a drawing opened for the first time with the column had something like
+  a length in Notes: `moved` is the wires whose length was moved, `spliced` those to a splice, `differ` those
+  with two different numbers and `unclear` those whose note is not clearly the length of that one wire. Only the
+  first ones leave Notes, and there may be none of them.
+- The i18n key `book.length` is gone: the heading is `table.head.wireLength`, used by the cavity tables and
+  the Excel workbook. A plugin that translates the application or rewords that heading has to use the new one.
 
 ### House rules
 

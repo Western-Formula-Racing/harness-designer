@@ -3,9 +3,11 @@
  * each. Nothing of this is stored. The tables say which wires there are, and
  * the bus is what those wires make.
  */
+import { cutLengths } from "./cables";
 import { canLine, canPlaces, lineOf, type CanConductor } from "./cansplice";
 import { cavityTables, cell, DEST_RE, isFreeRow } from "./cavity";
 import { isCanSplice, isSpliceNode } from "./doc";
+import { sameMm } from "./length";
 import { buildNetGraph, netKey, rowNet, type NetPin } from "./netgraph";
 import { endpointConnector, namedNodes, routeWires } from "./routing";
 import type { HarnessDoc, HNode } from "./types";
@@ -17,6 +19,7 @@ export interface BusWire {
   color: string;
   section: string;
   cable: string;
+  /** what it is cut to, with its cable when it is in one */
   lengthMm: number | null;
   /** the branches it runs through */
   path: readonly string[];
@@ -29,6 +32,7 @@ export interface BusLeg {
   wires: Partial<Record<CanConductor, BusWire>>;
   /** the two are plugged into each other, and there is no wire to cut */
   mated: boolean;
+  /** null while a wire of it has no length, or the two have different ones */
   lengthMm: number | null;
 }
 
@@ -151,7 +155,9 @@ export function canBuses(doc: HarnessDoc): CanBus[] {
     });
   }
 
-  for (const { wire, path, lengthMm } of routeWires(doc)) {
+  const routes = routeWires(doc);
+  const cuts = cutLengths(doc, routes);
+  for (const { wire, path } of routes) {
     // what a pin goes to may be a note and not a place
     if (!known.has(endpointConnector(wire.to)) && !DEST_RE.test(wire.to)) continue;
     const root = DEST_RE.test(wire.from) ? graph.rootOf(wire.from) : wire.from;
@@ -171,7 +177,7 @@ export function canBuses(doc: HarnessDoc): CanBus[] {
       color,
       section,
       cable,
-      lengthMm,
+      lengthMm: cuts.get(wire.index)!.mm,
       path,
     });
   }
@@ -268,8 +274,9 @@ function busOf(doc: HarnessDoc, key: string, draft: Draft, byName: ReadonlyMap<s
     leg.wires[conductor] = leg.a === a ? wire : { ...wire, from: wire.to, to: wire.from };
   }
   for (const leg of legs) {
-    const lengths = CONDUCTORS.flatMap((c) => leg.wires[c] ?? []).map((w) => w.lengthMm);
-    leg.lengthMm = lengths.some((mm) => mm === null) ? null : Math.max(...(lengths as number[]));
+    const wires = CONDUCTORS.flatMap((c) => leg.wires[c] ?? []);
+    const known = wires.flatMap((w) => w.lengthMm ?? []);
+    leg.lengthMm = known.length === wires.length && sameMm(...known) ? Math.max(...known) : null;
   }
   for (const pin of draft.pins) if (places.has(at(pin.place))) visit(at(pin.place), pin.id, pin.conductor);
 
@@ -427,11 +434,11 @@ export const busLegs = (part: BusPart): BusLeg[] => [
 ];
 
 export interface BusMeasure {
-  /** null while a leg of it has no length */
+  /** null while a leg of it has no single length */
   trunkMm: number | null;
   /** the furthest any node is from the trunk, of those whose length is known */
   stub: { name: string; mm: number } | null;
-  /** a branch has a leg of no length, so there may be a longer one */
+  /** a branch has a leg of no single length, so there may be a longer one */
   stubUnknown: boolean;
 }
 

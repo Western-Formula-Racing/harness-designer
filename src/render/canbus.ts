@@ -46,17 +46,30 @@ const boxWidth = (place: BusPlace): number =>
     ? SPLICE_W
     : Math.max(70, 20 + Math.max(textWidth(nameOf(place), NAME, true), textWidth(pinsOf(place), SMALL)));
 
+/**
+ * How long a leg is. H and L that are cut to different lengths are two lengths,
+ * and each is said to be the one of its own wire.
+ */
+export function legLength(leg: BusLeg, t: Translate): string {
+  if (leg.mated) return t("canBus.mated");
+  if (leg.lengthMm !== null) return formatLengthMm(leg.lengthMm) || "0 mm";
+  const wires = SIDES.flatMap(([side]) => {
+    const wire = leg.wires[side];
+    return wire ? [{ side, mm: wire.lengthMm }] : [];
+  });
+  if (wires.every(({ mm }) => mm === null)) return t("canBus.noLength");
+  const text = (mm: number | null): string =>
+    mm === null ? t("canBus.noLength") : formatLengthMm(mm) || "0 mm";
+  return wires.map(({ side, mm }) => `${side} ${text(mm)}`).join(", ");
+}
+
 /** What a leg says beside its wires: how long it is, and the cable it is in. */
 function legText(leg: BusLeg, t: Translate): { lines: string[]; unknown: boolean } {
-  if (leg.mated) return { lines: [t("canBus.mated")], unknown: false };
+  if (leg.mated) return { lines: [legLength(leg, t)], unknown: false };
   const cables = [...new Set([leg.wires.H?.cable, leg.wires.L?.cable].filter(Boolean))].join(", ");
-  const known = leg.lengthMm !== null;
   return {
-    lines: [
-      known ? formatLengthMm(leg.lengthMm!) || "0 mm" : t("canBus.noLength"),
-      ...(cables ? [ellipsize(cables, SMALL, NAME_MAX)] : []),
-    ],
-    unknown: !known,
+    lines: [legLength(leg, t), ...(cables ? [ellipsize(cables, SMALL, NAME_MAX)] : [])],
+    unknown: leg.lengthMm === null,
   };
 }
 const legWidth = (leg: BusLeg | null, t: Translate): number =>

@@ -6,6 +6,7 @@ import { adoptCables } from "./cables";
 import { findTable } from "./doc";
 import { cell, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import { fixedType, isOnlyRowOfPin, keepsPinColumns, rowsOfType } from "./fixedpins";
+import { changeTables } from "./lengthrule";
 import { adoptNets } from "./nets";
 import { clearRow } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
@@ -81,12 +82,27 @@ export function canDeleteColumn(table: Table, at: number): boolean {
   return keepsPinColumns(table, head, cavity !== undefined && at < cavity ? cavity - 1 : cavity);
 }
 
-/** Takes a column out, if it can go. */
-export function deleteTableColumn(doc: HarnessDoc, tableId: string, at: number): void {
+/** Takes a column out, if it can go. True when wires lost their length by it, as without the one that says where they go. */
+export function deleteTableColumn(doc: HarnessDoc, tableId: string, at: number): boolean {
   const table = findTable(doc, tableId);
-  if (!table || !canDeleteColumn(table, at)) return;
-  table.head?.splice(at, 1);
-  for (const row of table.rows) row.splice(at, 1);
+  if (!table || !canDeleteColumn(table, at)) return false;
+  return changeTables(doc, [table], () => {
+    table.head?.splice(at, 1);
+    for (const row of table.rows) row.splice(at, 1);
+  });
+}
+
+/**
+ * Makes a cavity table that of another connector, or of none. True when that cleared
+ * lengths: they were measured from the connector the table had.
+ */
+export function linkTable(doc: HarnessDoc, tableId: string, nodeId?: string): boolean {
+  const table = findTable(doc, tableId);
+  if (!table) return false;
+  return changeTables(doc, [table], () => {
+    if (nodeId === undefined) delete table.node;
+    else table.node = nodeId;
+  });
 }
 
 /** Why a CSV was not imported into a connector whose type fixes its pins. */
@@ -96,37 +112,43 @@ export type ImportRefusal =
   /** it names cavities the type does not have; a row that names none is `?` */
   | { reason: "pins"; pins: string[] };
 
+export interface Imported {
+  /** why nothing was imported */
+  refused?: ImportRefusal;
+  /** wires the CSV sends elsewhere, or leaves out, had a length at their other end, which is gone */
+  unmeasured?: boolean;
+}
+
 /**
  * Replaces the headers and rows of a table with those of a parsed CSV, whose
- * first row is the headers. The wires in it are not written at their other ends.
+ * first row is the headers. The wires in it are not written at their other ends,
+ * but those it no longer has lose the length written there.
  * A connector with fixed pins keeps them all, those the CSV leaves out as empty
  * rows; a CSV that does not fit it changes nothing, and the reason is returned.
  */
-export function importTableRows(
-  doc: HarnessDoc,
-  tableId: string,
-  rows: readonly string[][],
-): ImportRefusal | null {
+export function importTableRows(doc: HarnessDoc, tableId: string, rows: readonly string[][]): Imported {
   const table = findTable(doc, tableId);
   const [head, ...body] = rows;
-  if (!table || !head) return null;
+  if (!table || !head) return {};
   const type = fixedType(table);
   if (type) {
     const next = { ...table, head: [...head] };
     const { cavity } = tableColumns(next);
-    if (cavity === undefined || !isCavityTable(next)) return { reason: "columns" };
+    if (cavity === undefined || !isCavityTable(next)) return { refused: { reason: "columns" } };
     const extra = new Set(body.map((row) => cell(row, cavity)).filter((pin) => !type.labels.includes(pin)));
-    if (extra.size) return { reason: "pins", pins: [...extra].map((pin) => pin || "?") };
+    if (extra.size) return { refused: { reason: "pins", pins: [...extra].map((pin) => pin || "?") } };
     body.splice(0, body.length, ...rowsOfType(type, body, cavity, head.length));
   }
-  table.head = [...head];
-  table.rows = body.length ? body.map((row) => [...row]) : [blankRow(head.length)];
-  for (const row of table.rows) while (row.length < head.length) row.push("");
+  const unmeasured = changeTables(doc, [table], () => {
+    table.head = [...head];
+    table.rows = body.length ? body.map((row) => [...row]) : [blankRow(head.length)];
+    for (const row of table.rows) while (row.length < head.length) row.push("");
+  });
   // importing a pin-out with nets or cables in it is asking for them
   const { net, cable } = tableColumns(table);
   const names = (col: number | undefined): boolean =>
     col !== undefined && table.rows.some((row) => !isBlankCell(row[col] ?? ""));
   if (names(net)) adoptNets(doc);
   if (names(cable)) adoptCables(doc);
-  return null;
+  return unmeasured ? { unmeasured } : {};
 }

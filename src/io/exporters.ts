@@ -9,7 +9,7 @@ import type { AppContext, Exporter } from "@/app/context";
 import { routedWireList } from "@/core/factories";
 import { wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
-import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
+import { bookConnectors, harnessBook, lengthsAsListed, sizeLast } from "@/io/harnessbook";
 import type { DrawnPicture } from "@/io/harnessbook";
 import { writeXlsx } from "@/io/xlsx";
 import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
@@ -152,16 +152,17 @@ async function facePicture(app: AppContext, table: Table): Promise<DrawnPicture 
 }
 
 /**
- * The drawing with every pin table open, headed as in the rest of the workbook.
+ * The drawing with every pin table open, headed and measured as in the rest of the workbook.
  * It is drawn from a copy, on a sheet that is never shown: opening the tables
  * moves some out of each other's way, and none of that is for the drawing itself.
  */
 function openDiagram(app: AppContext): Promise<DrawnPicture> {
   const store = new Store();
-  store.load(notesAsLength(app.doc, app.t));
+  store.load(sizeLast(app.doc), { keepNotes: true });
   const svg = el("svg");
   const renderer = new Renderer({ store, t: app.t, svg, world: el("g", {}, svg) });
   for (const table of store.doc.tables) delete table.connector?.only;
+  lengthsAsListed(store.doc, routedWireList(app.t, app.doc));
   openTables(store.doc, renderer, true);
   // a name under a table can be made out on screen by moving it, and not in a picture
   const names = renderer.nameRects();

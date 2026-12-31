@@ -201,6 +201,13 @@ export interface HarnessDoc {
    */
   square?: boolean;
   /**
+   * The lengths kept in Notes have been looked for, and moved to Length where
+   * that was safe. Absent in a drawing from before there was a Length column,
+   * which is gone through once as it is opened: a number written in Notes after
+   * that is a note.
+   */
+  lengthsMoved?: boolean;
+  /**
    * The unit wire sizes are written in: the Section column is headed with it
    * and holds bare numbers in it. Absent in a drawing that has never been given
    * one, whose sizes are then read from how its column is headed.
@@ -387,11 +394,13 @@ export interface WireRow {
   net?: string;
   /** the cable the wire is in, when either end names one */
   cable?: string;
+  /** the length typed for it in millimetres, or null when its two ends say different ones */
+  typedMm?: number | null;
   /**
-   * Cut length in millimetres, summed over the branches the wire runs through.
-   * Absent when the route is unknown or any branch on the way carries no
-   * readable length: an unknown length has to stay visibly unknown, because a
-   * wire cut to a guessed figure is scrap.
+   * Cut length in millimetres: the one typed for it. Only with `CUT_FROM_BRANCHES`
+   * on is it otherwise the sum of the branches the wire runs through.
+   * Absent when it is not known: an unknown length has to stay visibly unknown,
+   * because a wire cut to a guessed figure is scrap.
    */
   lengthMm?: number;
 }

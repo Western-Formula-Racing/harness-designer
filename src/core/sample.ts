@@ -1,4 +1,6 @@
+import { emptyDoc } from "./doc";
 import { normalizeDoc } from "./normalize";
+import { findPath, pathLengthMm } from "./routing";
 import type { HarnessDoc, HNode, Inline, Point, Segment, Table } from "./types";
 import type { Translate } from "@/i18n";
 
@@ -20,7 +22,7 @@ import type { Translate } from "@/i18n";
  * Two things about it are worth reading before changing it:
  *
  * - **Every wire is declared once**, in `WIRES`, and both cavity tables are
- *   generated from that. Cross-references, colours and sections therefore
+ *   generated from that. Cross-references, colours, sections and lengths therefore
  *   cannot disagree between the two ends, which is exactly the mistake the
  *   consistency check exists to catch: an example that trips its own checks
  *   would teach the wrong lesson. `tests/sample.test.ts` holds it to that.
@@ -58,7 +60,7 @@ const TERMINALS: Terminal[] = [
     ways: 2,
     title: "BAT - Battery terminals",
     refs: "[2]",
-    table: { x: -20, y: 510 },
+    table: { x: -110, y: 510 },
   },
   { name: "G3", x: 150, y: 850, style: "ring", refs: "[4]" },
   {
@@ -91,7 +93,7 @@ const TERMINALS: Terminal[] = [
     ways: 12,
     title: "ECU-A - Engine control unit, power and network",
     refs: "[3]",
-    table: { x: 590, y: 40 },
+    table: { x: 430, y: -50 },
   },
   {
     name: "ECU-B",
@@ -101,7 +103,7 @@ const TERMINALS: Terminal[] = [
     ways: 16,
     title: "ECU-B - Engine control unit, sensors and actuators",
     refs: "[3]",
-    table: { x: 1060, y: 10 },
+    table: { x: 1010, y: 10 },
   },
   { name: "G1", x: 770, y: 1040, style: "ring", refs: "[4]" },
 
@@ -114,7 +116,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "INJ1 - Injector, cylinder 1",
-    table: { x: 710, y: 1330 },
+    table: { x: 490, y: 1330 },
   },
   {
     name: "IGN1",
@@ -123,7 +125,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN1 - Ignition coil, cylinder 1",
-    table: { x: 930, y: 1410 },
+    table: { x: 620, y: 1410 },
   },
   {
     name: "INJ2",
@@ -132,7 +134,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "INJ2 - Injector, cylinder 2",
-    table: { x: 1162, y: 1320 },
+    table: { x: 1162, y: 1430 },
   },
   {
     name: "IGN2",
@@ -141,7 +143,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN2 - Ignition coil, cylinder 2",
-    table: { x: 1364, y: 1420 },
+    table: { x: 1364, y: 1510 },
   },
   {
     name: "INJ3",
@@ -150,7 +152,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "INJ3 - Injector, cylinder 3",
-    table: { x: 1614, y: 1340 },
+    table: { x: 1720, y: 1430 },
   },
   {
     name: "IGN3",
@@ -159,7 +161,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "IGN3 - Ignition coil, cylinder 3",
-    table: { x: 1800, y: 1430 },
+    table: { x: 1900, y: 1510 },
   },
   {
     name: "INJ4",
@@ -188,7 +190,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "CKP - Crankshaft position sensor",
-    table: { x: 1120, y: 330 },
+    table: { x: 1360, y: 700 },
   },
   {
     name: "CMP",
@@ -197,7 +199,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 3,
     title: "CMP - Camshaft position sensor",
-    table: { x: 1440, y: 180 },
+    table: { x: 1490, y: 60 },
   },
   {
     name: "MAP",
@@ -206,7 +208,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 4,
     title: "MAP - Manifold pressure and intake air temperature",
-    table: { x: 1610, y: 280 },
+    table: { x: 1610, y: 160 },
   },
   { name: "S1", x: 1690, y: 555, style: "splice", refs: "[6]" },
   {
@@ -216,7 +218,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 2,
     title: "ECT - Coolant temperature sensor",
-    table: { x: 1904, y: 190 },
+    table: { x: 2010, y: 290 },
   },
   { name: "S2", x: 2160, y: 460, style: "splice", refs: "[6]" },
 
@@ -229,7 +231,7 @@ const TERMINALS: Terminal[] = [
     ways: 6,
     title: "IL-A - Inline pair, harness side",
     refs: "[8]",
-    table: { x: 2050, y: 670 },
+    table: { x: 1950, y: 680 },
   },
   {
     name: "IL-B",
@@ -239,7 +241,7 @@ const TERMINALS: Terminal[] = [
     ways: 6,
     title: "IL-B - Inline pair, sensor side",
     refs: "[8]",
-    table: { x: 2575, y: 670 },
+    table: { x: 2580, y: 680 },
   },
   {
     name: "O2S",
@@ -248,7 +250,7 @@ const TERMINALS: Terminal[] = [
     style: "plug",
     ways: 4,
     title: "O2S - Heated oxygen sensor, upstream",
-    table: { x: 2420, y: 240 },
+    table: { x: 2360, y: 180 },
   },
   {
     name: "KS",
@@ -279,7 +281,7 @@ const TERMINALS: Terminal[] = [
     ways: 8,
     title: "BH-C - Bulkhead connector, cabin side",
     refs: "[7]",
-    table: { x: 2600, y: 930 },
+    table: { x: 2620, y: 1110 },
   },
   {
     name: "DASH",
@@ -548,7 +550,7 @@ const WIRES: Wire[] = [
 ];
 
 /** Cavities that are there on the connector and go nowhere. */
-const SPARE = { dest: "n.c.", fn: "Spare", color: "-", mm: "-" };
+const SPARE = { dest: "n.c.", fn: "Spare", color: "-", mm: "-", length: "-" };
 
 const NOTES: string[] = [
   "Engine harness, 1.4 petrol, four cylinders: sequential injection, coil on plug",
@@ -572,18 +574,29 @@ const REVISIONS: string[][] = [
 /** Both ends of a wire, as the tables write them. */
 const endpoints = (w: Wire): [string, string] => [w.from, w.to];
 
+/**
+ * What a wire is cut to, as typed in the Length column: the branches it runs
+ * through, added up here so that the two ends and `BRANCHES` cannot disagree.
+ */
+function cutLength(drawing: HarnessDoc, wire: Wire): string {
+  const nodeId = (end: string): string => end.split(".")[0]!;
+  const path = findPath(drawing, nodeId(wire.from), nodeId(wire.to));
+  const mm = path && pathLengthMm(drawing, path);
+  return mm ? String(mm) : "";
+}
+
 /** The rows of a connector's cavity table, one per cavity, in order. */
-function rowsFor(terminal: Terminal): string[][] {
+function rowsFor(terminal: Terminal, lengths: ReadonlyMap<Wire, string>): string[][] {
   const rows: string[][] = [];
   for (let cavity = 1; cavity <= (terminal.ways ?? 0); cavity++) {
     const mine = `${terminal.name}.${cavity}`;
     const wire = WIRES.find((w) => endpoints(w).includes(mine));
     if (!wire) {
-      rows.push([String(cavity), SPARE.dest, SPARE.fn, SPARE.color, SPARE.mm]);
+      rows.push([String(cavity), SPARE.dest, SPARE.fn, SPARE.color, SPARE.mm, SPARE.length]);
       continue;
     }
     const other = wire.from === mine ? wire.to : wire.from;
-    rows.push([String(cavity), other, wire.fn, wire.color, wire.mm]);
+    rows.push([String(cavity), other, wire.fn, wire.color, wire.mm, lengths.get(wire) ?? ""]);
   }
   return rows;
 }
@@ -619,6 +632,11 @@ export function sampleDoc(t: Translate): HarnessDoc {
     inlines.push({ id: `m${i + 1}`, seg: segmentId(from, to), t: at, text, color });
   });
 
+  // worked out before the pairs are mated: a wire ends at a joint, and one declared
+  // across it would be two wires, which have no single length
+  const drawing: HarnessDoc = { ...emptyDoc(), nodes, segments };
+  const lengths = new Map(WIRES.map((wire) => [wire, cutLength(drawing, wire)]));
+
   // the two mated pairs: a joint is where one wire ends and the next begins,
   // which is why the colour is free to change across it
   const mate = (a: string, b: string): void => {
@@ -638,6 +656,7 @@ export function sampleDoc(t: Translate): HarnessDoc {
     t("table.head.function"),
     t("table.head.color"),
     t("table.head.section"),
+    t("table.head.wireLength"),
   ];
 
   // Every cavity table sits beside the connector it describes, where it was
@@ -653,7 +672,7 @@ export function sampleDoc(t: Translate): HarnessDoc {
       kind: "table",
       title: terminal.title ?? terminal.name,
       head,
-      rows: rowsFor(terminal),
+      rows: rowsFor(terminal, lengths),
     });
   }
 

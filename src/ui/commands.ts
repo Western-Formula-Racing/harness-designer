@@ -10,7 +10,7 @@
 import type { AppContext, Command, CommandRegistry } from "@/app/context";
 import { isCatalog } from "@/core/catalog";
 import { emptyDoc, findTable } from "@/core/doc";
-import { deleteFromSheet } from "@/core/rewire";
+import { deleteFromSheet, type Removed } from "@/core/rewire";
 import { autoLinkAll } from "@/core/autolink";
 import {
   previewUnitChange,
@@ -27,6 +27,7 @@ import { pointerAt } from "@/ui/pointer";
 import { uid } from "@/core/ids";
 import { cavityTable, notesTable, revisionsTable, titleBlock, routedWireList } from "@/core/factories";
 import { sampleDoc } from "@/core/sample";
+import { wireListOnSheet } from "@/core/sheetlist";
 import { LayeredRegistry } from "@/core/registry";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
@@ -40,8 +41,10 @@ import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCanBus } from "@/ui/canbus";
+import { tellRemoved } from "@/ui/cansplice";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
+import { addLengthColumns } from "@/ui/lengths";
 import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
 import { openCommandPalette } from "@/ui/palette";
@@ -225,8 +228,7 @@ function refreshWireList(app: AppContext): void {
     return;
   }
   const rows = wireListRows(wires, cables);
-  const title = t("table.title.wirelist");
-  const existing = app.doc.tables.find((tb) => tb.kind === "table" && tb.title === title);
+  const existing = wireListOnSheet(t, app.doc);
 
   if (existing) {
     const id = existing.id;
@@ -238,6 +240,7 @@ function refreshWireList(app: AppContext): void {
     }, "wirelist");
     app.store.select({ type: "table", id });
   } else {
+    const title = t("table.title.wirelist");
     insertTable(app, { id: uid("t"), x: 0, y: 0, kind: "table", title, head, rows });
   }
   app.toast.show(t("toast.wirelistUpdated", { n: wires.length }));
@@ -491,8 +494,10 @@ export function registerBuiltinCommands(app: AppContext): void {
           void deleteCatalogFlow(a, sel.id);
           return;
         }
-        a.store.edit((doc) => deleteFromSheet(doc, sel.type, sel.id), "delete");
+        let removed: Removed = { wires: 0 };
+        a.store.edit((doc) => void (removed = deleteFromSheet(doc, sel.type, sel.id)), "delete");
         a.store.select(null);
+        tellRemoved(a, removed);
       },
     },
     {
@@ -672,6 +677,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "insert.netColumn",
       titleKey: "cmd.insertNetColumn",
       run: (a) => addNetColumns(a),
+    },
+    {
+      id: "insert.lengthColumn",
+      titleKey: "cmd.insertLengthColumn",
+      run: (a) => addLengthColumns(a),
     },
     {
       id: "doc.unitMm2",

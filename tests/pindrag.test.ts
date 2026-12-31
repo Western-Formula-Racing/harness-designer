@@ -20,9 +20,6 @@ class Target extends FakeElement {
   getBoundingClientRect(): object {
     return { left: 0, top: 0, right: 10, bottom: 10 };
   }
-  remove(): void {
-    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
-  }
 }
 
 let body: Target;

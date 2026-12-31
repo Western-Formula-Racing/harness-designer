@@ -38,7 +38,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **Giunti**                  | Due connettori accoppiati: lì il filo finisce e ne comincia un altro, quindi il colore può cambiare e la verifica lo sa                                                                                                                      |
 | **Verifica di coerenza**    | Incroci che non tornano, cavità mancanti, riferimenti a senso unico e caratteristiche discordanti, ognuno cliccabile                                                                                                                         |
 | **Regola dei due capi**     | Lo stesso colore in tre o più connettori è segnalato per l'errore di cablaggio che è. Fanno eccezione i fili di un colore che arrivano allo stesso splice, il nero perché è la massa e i colori che il disegno esclude nel pannello Verifica |
-| **Distinta fili**           | Generata dalle tabelle, coppie speculari deduplicate, metraggi sommati, esportabile in CSV                                                                                                                                                   |
+| **Distinta fili**           | Generata dalle tabelle, coppie speculari deduplicate, con le misure di taglio, esportabile in CSV                                                                                                                                            |
 | **Bilingue**                | Italiano e inglese, si cambia al volo, nomi dei colori compresi                                                                                                                                                                              |
 | **Plugin**                  | Comandi, regole di verifica, esportazioni, simboli connettore e nomi colore, senza ricompilare                                                                                                                                               |
 | **Palette dei comandi**     | `Ctrl+K` per ogni azione con la sua scorciatoia                                                                                                                                                                                              |
@@ -351,7 +351,46 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   o a entrambi.
 - **Ricollegare una rete** toglie i suoi fili dai cavi, perché possono non andare più fra gli stessi connettori.
   Rimettili dopo.
-- La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
+- La misura di taglio è quella scritta per uno dei suoi fili. Se ne hanno di diverse, il cavo non ne ha. Non aggiunge nulla per l'intreccio o per la sguainatura.
+
+### Lunghezze dei fili
+
+Una tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagliato il filo, a uno dei due capi, e anche
+l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`. Scrivi
+le migliaia senza separatore: `1200`. In millimetri `1,200` e `1.200` si leggono in due modi, quindi il filo resta senza misura
+e Verifica lo segnala.
+
+- Verso uno **splice** è la lunghezza di quel tratto, dal pin allo splice.
+- È la sola lunghezza usata in distinta fili, CSV, cartella Excel, cavi e finestra del bus CAN. Un filo che non ce l'ha, o che
+  ha un testo come `TBD`, lì non ha misura.
+- Le **lunghezze dei rami** servono al disegno e alla sua scala. Per ora nessun filo è tagliato a quelle.
+- **Verifica** avvisa se i due capi non concordano, se non concordano i fili di un cavo, e se il testo non è una lunghezza.
+  Avvisa anche di una lunghezza scritta per un filo che attraversa connettori accoppiati: sono due fili, quindi non viene usata,
+  e ogni lato ha bisogno di un filo suo. Quella scritta da un lato non passa all'altro.
+- Modificare un'altra cella o **Riallinea i collegamenti fra le tabelle** non sceglie mai fra due capi che non concordano: scrivi
+  la lunghezza a uno dei due. Se a un filo così scrivi un altro pin o un'altra cavità, sono tolte tutte e due.
+- Viene **tolta** quando il filo va a un altro connettore, è scollegato, è tagliato da uno splice o unito a un altro pin con uno
+  splice, o quando la sua tabella passa a un altro connettore. Un messaggio lo dice quando sposti un filo, ricolleghi la sua rete,
+  colleghi la sua tabella o sostituisci un testo. Se va a un altro pin dello stesso connettore resta. Trova e sostituisci segue la stessa regola, e un
+  connettore incollato non ha lunghezze. Eliminando uno splice CAN i due tratti si sommano, se si conoscono entrambi.
+- **Importare un CSV** tiene le lunghezze che contiene, e toglie quella all'altro capo di ogni filo che manda altrove o che non ha
+  più. Eliminare o rinominare la colonna della cavità, Verso o PIN toglie le lunghezze non più sicure. Un messaggio lo dice. Senza
+  la colonna Lunghezza una tabella non dice nulla, e vale la lunghezza all'altro capo.
+- **Eliminare** un connettore o una tabella toglie le lunghezze che per questo non sono più sicure, ed eliminare uno splice quelle
+  misurate fino a lì. Un messaggio lo dice quando il filo c'è ancora.
+- Una **distinta fili sul foglio** tiene le lunghezze che aveva quando è stata inserita. La Verifica avvisa quando non sono più
+  quelle a cui si tagliano i fili: inseriscila di nuovo per aggiornarla.
+
+**Lunghezze nelle Note.** Passano da sole alla nuova colonna la prima volta che si apre il disegno, una volta sola, e un
+messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a mano:
+
+- quelle dei fili verso uno splice, che erano di tutto il percorso
+- quelle su cui i due capi non concordano, nelle Note o nella Lunghezza
+- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, `1,200`, un numero sotto 10, una riga senza cavità,
+  un filo attraverso una coppia accoppiata o un connettore con lo stesso nome di un altro
+
+L'apertura sposta le tabelle per far posto alla colonna e dice quante stanno ancora su qualcosa. Il file viene scritto solo alla
+prima modifica o al salvataggio. Un disegno senza lunghezze nelle Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavità**.
 
 ### Cartella Excel
 
@@ -363,9 +402,9 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
 - **Distinta fili** e **Giunzioni**, con i fili che si incontrano in ciascuna.
 - **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
 
-Per ora la colonna **Note** vale come lunghezza del filo in millimetri: la cartella la chiama _Lunghezza (mm)_ e la mette al
-posto della sezione, che va in fondo. Per un filo verso una giunzione è la lunghezza di tutto il percorso, quindi le liste
-dicono fino a dove: `970 → F_ECU_LEFT`. Cambierà quando il programma avrà lunghezze dei fili sue.
+Le lunghezze sono in millimetri, al posto della sezione, che va in fondo. Sono quelle di
+[Lunghezze dei fili](#lunghezze-dei-fili). Tabelle dei pin, immagine e distinta danno a un filo la stessa lunghezza, al decimo
+di millimetro. Una vuota non è nota, o i due capi non concordano. Un testo come `TBD` resta nella tabella dei pin.
 
 La cartella è una copia: modificarla non cambia il disegno.
 

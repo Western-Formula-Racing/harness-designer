@@ -294,6 +294,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       opts.notify?.(t(`toast.rewire.${outcome.reason}`, { to: taken ?? to, other }), "error");
       return;
     }
+    if (outcome.unmeasured) opts.notify?.(t("toast.lengthDropped"), "info");
     const kept = op.kind === "move" ? op.ends[op.moving === 0 ? 1 : 0] : op.from;
     if (outcome.splice) {
       focusWire(null);

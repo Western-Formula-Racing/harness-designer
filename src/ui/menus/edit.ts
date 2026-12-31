@@ -1,5 +1,6 @@
 /** How menu entries change the document, the same way from every menu. */
-import { deleteFromSheet } from "@/core/rewire";
+import { deleteFromSheet, type Removed } from "@/core/rewire";
+import { tellRemoved } from "../cansplice";
 import type { AppContext } from "@/app/context";
 import type { EntityType, HarnessDoc } from "@/core/types";
 
@@ -34,7 +35,9 @@ export async function textFlow(
 }
 
 export function removeEntity(app: AppContext, type: EntityType, id: string): void {
-  const changed = editDoc(app, (doc) => deleteFromSheet(doc, type, id), "delete");
+  let removed: Removed = { wires: 0 };
+  const changed = editDoc(app, (doc) => void (removed = deleteFromSheet(doc, type, id)), "delete");
   const selection = app.store.selection;
   if (changed && selection && selection.type === type && selection.id === id) app.store.select(null);
+  tellRemoved(app, removed);
 }

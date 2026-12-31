@@ -60,14 +60,39 @@ export function parseLengthMm(value: string | undefined): number | null {
 }
 
 /**
+ * Millimetres a wire is cut to, from what is typed as its length. It is
+ * `parseLengthMm`, except that `1,200` and `1.200 mm` are no length: they are
+ * twelve hundred to one reader and one and a fifth to another, and a wire with
+ * no length is measured where one cut to the wrong one is scrap. In metres the
+ * three digits are the millimetres, and in a branch they can be half of a half.
+ */
+export function parseCutLengthMm(value: string): number | null {
+  const mm = parseLengthMm(value);
+  const thousands = /^([0-9]+)[.,]([0-9]{3})(?![0-9])/.exec(value.trim());
+  // the number as it is written, so its unit is the millimetre
+  return thousands && mm === Number(`${thousands[1]}.${thousands[2]}`) ? null : mm;
+}
+
+/** Millimetres as a bare number, to the tenth: under a heading that says the unit. */
+export const mmText = (mm: number): string => round(mm, 1);
+
+/**
  * Millimetres back to text, in the unit a workshop reads: millimetres up to a
- * metre, metres above it. Trailing zeros are dropped because "1.5 m" is a
- * length and "1.50 m" is a false claim about precision.
+ * metre, metres above it, both to the tenth of a millimetre. Trailing zeros are
+ * dropped because "1.5 m" is a length and "1.50 m" is a false claim about
+ * precision.
  */
 export function formatLengthMm(mm: number): string {
   if (!Number.isFinite(mm) || mm <= 0) return "";
-  if (mm < 1000) return `${round(mm, 1)} mm`;
-  return `${round(mm / 1000, 3)} m`;
+  if (mm < 1000) return `${mmText(mm)} mm`;
+  return `${round(Number(mmText(mm)) / 1000, 4)} m`;
 }
+
+/** Lengths closer than this are the same one, written or rounded another way. */
+const SAME_MM = 0.5;
+
+/** Whether lengths are all the same one. The widest gap counts, so their order does not. */
+export const sameMm = (...lengths: readonly number[]): boolean =>
+  Math.max(...lengths) - Math.min(...lengths) <= SAME_MM;
 
 const round = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));

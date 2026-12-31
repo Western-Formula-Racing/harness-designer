@@ -301,7 +301,7 @@ describe("importing a CSV into a connector with fixed pins", () => {
   it("keeps the pins the CSV leaves out, and two rows for one pin", () => {
     const doc = drawing(FIXED);
     const rows = [head, ["3", "C2.1"], ["1", "S1"], ["1", "S2"]];
-    expect(importTableRows(doc, "tC1", rows)).toBeNull();
+    expect(importTableRows(doc, "tC1", rows)).toEqual({});
     expect(cavities(doc)).toEqual(["1", ...TWELVE]);
     expect(doc.tables[0]!.rows.slice(0, 4)).toEqual([
       ["1", "S1"],

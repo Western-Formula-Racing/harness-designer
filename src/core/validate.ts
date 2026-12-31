@@ -1,5 +1,5 @@
 import { otherSizePins } from "./filldefaults";
-import { cableMismatches, cableStates } from "./cables";
+import { cableMismatches, cableStates, type CableState } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
@@ -21,8 +21,11 @@ import { checkModules, hasText, typeOf } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, netsWithoutType, rowsWithoutCavity } from "./nets";
+import { CUT_FROM_BRANCHES } from "./cutsource";
+import { formatLengthMm, parseCutLengthMm, sameMm } from "./length";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
+import { outdatedWireLists, wireListOnSheet } from "./sheetlist";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
 import { wireKey } from "./wirekey";
@@ -47,6 +50,8 @@ export interface ValidationContext {
   jointed: Set<string>;
   /** Computed once by validateDoc. Standalone rules can omit this. */
   routes?: readonly RoutedWire[];
+  /** The same, for what the cables are made of. */
+  cables?: readonly CableState[];
 }
 
 export interface ValidationRule {
@@ -517,7 +522,7 @@ const nets: ValidationRule = {
 /** Cables that cannot be made as they are written, and shields with nowhere to go. */
 const cables: ValidationRule = {
   id: "cables",
-  run({ doc, t, tables, routes }) {
+  run({ doc, t, tables, routes, cables = cableStates(doc, routes) }) {
     const issues: Issue[] = [];
     const add = (severity: Issue["severity"], message: string, connector?: string): void => {
       const table = tables.find((ct) => ct.owner === connector)?.table;
@@ -531,7 +536,7 @@ const cables: ValidationRule = {
     for (const { from, to, a, b } of cableMismatches(doc)) {
       add("error", t("validate.cableMismatch", { from, to, a, b }), endpointConnector(from));
     }
-    for (const { cable, wires, ends } of cableStates(doc, routes)) {
+    for (const { cable, wires, ends } of cables) {
       const name = cable.name;
       const at = wires[0] ? endpointConnector(wires[0].wire.from) : undefined;
       if (!wires.length) {
@@ -561,6 +566,74 @@ const cables: ValidationRule = {
       for (const g of grounds) if (!g.to) add("warning", t("validate.shieldTo", { name, end: g.end }), at);
     }
     return issues;
+  },
+};
+
+/** Lengths typed for the wires: ones that cannot be read, and ones that something else contradicts. */
+const wireLengths: ValidationRule = {
+  id: "wire-lengths",
+  run({ doc, t, tables, routes = routeWires(doc), cables = cableStates(doc, routes) }) {
+    const issues: Issue[] = [];
+    const add = (message: string, connector: string): void => {
+      const table = tables.find((ct) => ct.owner === connector)?.table;
+      issues.push({
+        rule: "wire-lengths",
+        severity: "warning",
+        message,
+        ...(table ? { target: { type: "table" as const, id: table.id } } : {}),
+      });
+    };
+    // linking copies the text to the other end, and it is one wire to put right
+    const unreadable = new Set<string>();
+    for (const { table, cols, owner } of tables) {
+      for (const row of cols.length === undefined ? [] : table.rows) {
+        const text = cell(row, cols.length);
+        if (isBlankCell(text) || parseCutLengthMm(text) !== null) continue;
+        const pin = `${owner}.${cell(row, cols.cavity)}`;
+        const dest = destLabel(row, cols);
+        const wire = wireKey(pin, dest);
+        if (dest && unreadable.has(wire)) continue;
+        unreadable.add(wire);
+        add(t("validate.lengthText", { pin, text }), owner);
+      }
+    }
+    for (const { wire, branchMm, jointed } of routes) {
+      const { from, to, typedMm } = wire;
+      if (typedMm === undefined) continue;
+      const at = endpointConnector(from);
+      if (jointed) add(t("validate.lengthJoint", { from, to }), at);
+      else if (typedMm === null) add(t("validate.lengthEnds", { from, to }), at);
+      // branches that come to nothing have not been measured, and contradict nobody
+      else if (CUT_FROM_BRANCHES && branchMm && !sameMm(branchMm, typedMm)) {
+        const [typed, branches] = [formatLengthMm(typedMm), formatLengthMm(branchMm)];
+        add(t("validate.lengthBranches", { from, to, typed, branches }), at);
+      }
+    }
+    for (const { cable, wires, ends } of cables) {
+      // one that cannot be made is reported as such, and has no length to disagree about
+      if (!ends) continue;
+      const typed = wires.flatMap((r) => (r.jointed ? [] : (r.wire.typedMm ?? [])));
+      if (typed.length && !sameMm(...typed))
+        add(t("validate.lengthCable", { name: cable.name }), endpointConnector(wires[0]!.wire.from));
+    }
+    return issues;
+  },
+};
+
+/** A wire list on the sheet that somebody would cut the wires wrong from. */
+const sheetWireList: ValidationRule = {
+  id: "sheet-wire-list",
+  run({ doc, t, routes = routeWires(doc), cables = cableStates(doc, routes) }) {
+    const refreshed = wireListOnSheet(t, doc);
+    return outdatedWireLists(t, doc, routes, cables).map((table) => ({
+      rule: "sheet-wire-list",
+      severity: "warning" as const,
+      // inserting it again leaves a second list, or one in the other language, as it is
+      message: t(table === refreshed ? "validate.lengthSheet" : "validate.lengthSheetOther", {
+        title: table.title ?? "",
+      }),
+      target: { type: "table" as const, id: table.id },
+    }));
   },
 };
 
@@ -864,6 +937,8 @@ export const builtinRules: ValidationRule[] = [
   netTypes,
   cables,
   wireRouting,
+  wireLengths,
+  sheetWireList,
   scaleLoops,
   jointCavities,
   housings,
@@ -892,12 +967,13 @@ export function validateDoc(doc: HarnessDoc, t: Translate): Issue[] {
   const byOwner = new Map<string, CavityTable>();
   for (const ct of tables) if (!byOwner.has(ct.owner)) byOwner.set(ct.owner, ct);
   const routes = routeWires(doc);
+  const cables = cableStates(doc, routes);
   const jointed = new Set<string>();
   for (const route of routes) {
     if (route.jointed) jointed.add(wireKey(route.wire.from, route.wire.to));
   }
   const byTable = new Map(tables.map((ct) => [ct.table.id, ct]));
-  const ctx: ValidationContext = { doc, t, tables, byOwner, byTable, jointed, routes };
+  const ctx: ValidationContext = { doc, t, tables, byOwner, byTable, jointed, routes, cables };
 
   const issues: Issue[] = [];
   for (const rule of allRules()) {

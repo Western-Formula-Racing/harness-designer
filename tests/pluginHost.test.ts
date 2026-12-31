@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext, PluginSource } from "@/app/context";
-import type { HarnessPlugin, PluginAPI } from "@/plugins/api";
+import type { HarnessPlugin, PluginAPI, PluginEvents } from "@/plugins/api";
 
 const LIST = "harness.plugins.v1";
 
@@ -218,6 +218,62 @@ describe("activating and disabling", () => {
 
     expect(registered(env).rules).toBe(0);
     expect(env.host.list()[0]?.status).toBe("disabled");
+  });
+
+  it("tells a plugin the lengths of the wires, and leaves those of a wire it re-points to it", async () => {
+    const env = await setup();
+    const loads: PluginEvents["load"]["lengths"][] = [];
+    const seen: unknown[] = [];
+    let api!: PluginAPI;
+    await env.host.install(
+      source({
+        id: "acme.lengths",
+        name: "Lengths",
+        activate(given: PluginAPI) {
+          api = given;
+          api.events.on("load", ({ lengths }) => loads.push(lengths));
+          api.validation.addRule({
+            id: "acme.lengths",
+            run({ routes = [] }) {
+              for (const { wire, lengthMm, branchMm } of routes)
+                seen.push({ to: wire.to, typed: wire.typedMm, lengthMm, branchMm });
+              return [];
+            },
+          });
+        },
+      } satisfies HarnessPlugin),
+    );
+    const routes = () => {
+      seen.length = 0;
+      env.validate.validateDoc(env.app.store.doc, env.i18n.t);
+      return [...seen];
+    };
+    const wired = (heading: string, a: string, b: string) => ({
+      nodes: ["A", "B"].map((name, i) => ({ id: name, x: i * 500, y: 0, kind: "connector", name })),
+      segments: [{ id: "ab", a: "A", b: "B", len: "1000 mm" }],
+      tables: [
+        { name: "A", rows: [["1", "B.1", a]] },
+        { name: "B", rows: [["1", "A.1", b]] },
+      ].map(({ name, rows }) => ({
+        id: `t${name}`,
+        kind: "table",
+        title: name,
+        node: name,
+        head: ["Cavity", "To", heading],
+        rows,
+      })),
+    });
+
+    env.app.store.load(wired("Notes", "970", "970"));
+    env.app.store.load(wired("Length (mm)", "970", "970"));
+    expect(loads).toEqual([{ moved: 1, spliced: 0, differ: 0, unclear: 0 }, undefined]);
+    expect(routes()).toEqual([{ to: "B.1", typed: 970, lengthMm: 970, branchMm: 1000 }]);
+
+    api.edit((doc) => void (doc.tables[0]!.rows[0]![1] = "B.2"));
+    expect(env.app.store.doc.tables[0]!.rows[0]).toEqual(["1", "B.2", "970"]);
+
+    env.app.store.load(wired("Length (mm)", "970", "980"));
+    expect(routes()).toEqual([{ to: "B.1", typed: null, lengthMm: null, branchMm: 1000 }]);
   });
 
   it("contains errors thrown by contributions", async () => {
@@ -474,6 +530,31 @@ describe.each(["web", "standalone"])("bundled plugins, %s build", (build) => {
     expect(tables[0]?.kind === "table" && tables[0].rows.map((r) => r[2])).toContain("1200");
     const issues = env.validate.validateDoc(env.app.store.doc, env.i18n.t);
     expect(issues.filter((i) => i.rule === "metraggi.missing-length")).toHaveLength(1);
+  });
+
+  it("adds up the branches of the sample, whatever its wires are cut to", async () => {
+    const env = await load();
+    const { sampleDoc } = await import("@/core/sample");
+    const { tableColumns } = await import("@/core/cavity");
+    const report = async () => {
+      await env.commands.get("metraggi.report")?.run(env.app);
+      return env.app.store.doc.tables.find((tb) => tb.id.startsWith("t-metraggi"))?.rows;
+    };
+    env.app.store.load(sampleDoc(env.i18n.t));
+    const { segments } = env.app.store.doc;
+    const total = segments.reduce((mm, { len }) => mm + Number(len.replace(" mm", "")), 0);
+    const rows = await report();
+    expect(rows?.at(-1)?.slice(1, 3)).toEqual([String(segments.length), String(total)]);
+
+    env.app.store.edit((doc) => {
+      for (const table of doc.tables) {
+        const { length } = tableColumns(table);
+        if (table.node && length !== undefined) for (const row of table.rows) row[length] = "";
+      }
+    });
+    expect(await report()).toEqual(rows);
+    const issues = env.validate.validateDoc(env.app.store.doc, env.i18n.t);
+    expect(issues.filter((i) => i.rule === "metraggi.missing-length")).toEqual([]);
   });
 
   it.each(["splice", "cansplice"])("takes no length for one on the branch that shows a %s", async (style) => {

@@ -16,6 +16,7 @@ import {
   type CavityTable,
 } from "./cavity";
 import { fixedType } from "./fixedpins";
+import { fillLength, matchLength } from "./lengthrule";
 import type { HarnessDoc, Table, WireUnit } from "./types";
 
 /**
@@ -39,7 +40,7 @@ export type AutoLinkStatus =
   | "linked"
   /** the link already existed: wire properties were brought in step */
   | "already"
-  /** the link already existed and colour, section or type were updated at the other end */
+  /** the link already existed and colour, section, type or length were updated at the other end */
   | "updated"
   /** the target cavity points at another connector or a splice: left untouched */
   | "conflict"
@@ -69,8 +70,10 @@ export interface AutoLinkResult {
   /** true if the target cavity had no row and one was added */
   rowCreated?: boolean;
   /** properties brought in step at the other end, to report back to the user */
-  updatedFields?: ("color" | "section" | "type")[];
+  updatedFields?: LinkedField[];
 }
+
+export type LinkedField = "color" | "section" | "type" | "length";
 
 const label = (connector: string, cavity: string): string => `${connector}.${cavity}`;
 
@@ -139,6 +142,22 @@ function alignField(
   return true;
 }
 
+/**
+ * What linking does about the lengths of the two ends. Unlike a colour, one is
+ * never settled by an edit of something else: ends that disagree are left for the check.
+ */
+export type LengthLink =
+  /** an end that has none takes the other's */
+  | "fill"
+  /** the length was just typed in this row: the other end gets it, or loses its own when it was emptied */
+  | "typed"
+  /** a wire that was there was sent here, so a length waiting on the pin was not typed for it */
+  | "give"
+  /** the same, and it lost its own by that: one waiting on the pin goes too, or it would be taken for its own */
+  | "none"
+  /** neither end is touched */
+  | "leave";
+
 const headingOf = (ct: CavityTable, col: number | undefined): string | undefined =>
   col === undefined ? undefined : ct.table.head?.[col];
 
@@ -146,7 +165,12 @@ const headingOf = (ct: CavityTable, col: number | undefined): string | undefined
  * Applies mutual linking for one row. Mutates the document, so it must be
  * called from inside a store edit.
  */
-export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number): AutoLinkResult {
+export function autoLinkRow(
+  doc: HarnessDoc,
+  tableId: string,
+  rowIndex: number,
+  lengths: LengthLink = "fill",
+): AutoLinkResult {
   const tables = cavityTables(doc);
   const source = tables.find((c) => c.table.id === tableId);
   if (!source) return { status: "no-owner" };
@@ -196,7 +220,7 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
   const already = existing.kind === "cavity";
   if (!already) writeDest(targetRow, target.cols, { connector: source.owner, cavity });
 
-  const updatedFields: ("color" | "section" | "type")[] = [];
+  const updatedFields: LinkedField[] = [];
   if (alignField(row, targetRow, source.cols.color, target.cols.color, already)) updatedFields.push("color");
   const sizes = {
     from: headingOf(source, source.cols.section),
@@ -207,6 +231,15 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
     updatedFields.push("section");
   }
   if (alignField(row, targetRow, source.cols.type, target.cols.type, already)) updatedFields.push("type");
+  const [near, far] = [
+    { ct: source, row },
+    { ct: target, row: targetRow },
+  ];
+  const over = lengths === "typed" || (lengths === "none" && existing.kind === "none");
+  const given = over ? matchLength : fillLength;
+  if (lengths !== "leave" && given(doc, near, far)) updatedFields.push("length");
+  // measured before the wire was joined up, it may have been written at the far end
+  if (!already && lengths === "fill") fillLength(doc, far, near);
   // function is a description, not a physical property: never overwritten
   alignField(row, targetRow, source.cols.func, target.cols.func, false);
 

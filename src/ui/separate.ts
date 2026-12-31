@@ -18,10 +18,12 @@ import { moveNode } from "@/core/graphedit";
 import { segmentPath } from "@/core/branchpath";
 import { GRID } from "@/core/geometry";
 import { moveModule, pluggedInto } from "@/core/modules";
-import { OVERLAP_GAP, freeSpot, overlaps, separate } from "@/core/overlap";
+import { OVERLAP_GAP, freeSpot, overlaps, overlapsAny, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
 import { buildSchematic } from "@/core/schematic";
+import type { Store, Widener } from "@/core/store";
 import type { HarnessDoc, Point, Rect } from "@/core/types";
+import { suggestAll } from "@/render/tables";
 import { showsBoard, showsSchematic } from "./viewmode";
 
 /** Clear space left round a box in the schematic: the wires run in it. */
@@ -108,33 +110,59 @@ function moveSheetObject(doc: HarnessDoc, item: SheetItem, corner: Point): void 
 /** Clear space round a branch, as the selection draws it: the line has a width and a label. */
 const BRANCH_MARGIN = 10;
 
+/** How far beside a slanting branch the pieces it is cut into still reach. */
+const SLANT_STEP = 5;
+
+/** A rectangle of the bundle, with the id of the node or branch it is part of. */
+interface BundlePiece {
+  id: string;
+  rect: Rect;
+}
+
 /**
  * The bundle as rectangles: every node that is not a connector, and every
- * straight piece of every branch. A drop may land on a branch, since it is
- * where the person put it; a table the application puts down must not.
+ * straight piece of every branch with a margin round it, cut into shorter ones
+ * where it slants more than `step`.
  */
-function bundleRects(doc: HarnessDoc, renderer: RendererApi): Rect[] {
-  const rects: Rect[] = [];
+function bundlePieces(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  margin: number,
+  step = Infinity,
+): BundlePiece[] {
+  const pieces: BundlePiece[] = [];
   for (const node of doc.nodes) {
     if (node.kind === "connector") continue;
-    const box = renderer.entityBBox({ type: "node", id: node.id });
-    if (box) rects.push(box);
+    const rect = renderer.entityBBox({ type: "node", id: node.id });
+    if (rect) pieces.push({ id: node.id, rect });
   }
   for (const seg of doc.segments) {
     const path = segmentPath(doc, seg) ?? [];
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1]!;
       const b = path[i]!;
-      rects.push({
-        x: Math.min(a.x, b.x) - BRANCH_MARGIN,
-        y: Math.min(a.y, b.y) - BRANCH_MARGIN,
-        w: Math.abs(a.x - b.x) + BRANCH_MARGIN * 2,
-        h: Math.abs(a.y - b.y) + BRANCH_MARGIN * 2,
-      });
+      const cuts = Math.max(1, Math.ceil(Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / step));
+      const [w, h] = [(b.x - a.x) / cuts, (b.y - a.y) / cuts];
+      for (let n = 0; n < cuts; n++) {
+        const rect = {
+          x: a.x + w * n + Math.min(w, 0) - margin,
+          y: a.y + h * n + Math.min(h, 0) - margin,
+          w: Math.abs(w) + margin * 2,
+          h: Math.abs(h) + margin * 2,
+        };
+        pieces.push({ id: seg.id, rect });
+      }
     }
   }
-  return rects;
+  return pieces;
 }
+
+/**
+ * The bundle for something the application puts down. A drop may land on a
+ * branch, since it is where the person put it; a table nobody placed must not.
+ */
+const bundleRects = (doc: HarnessDoc, renderer: RendererApi): Rect[] =>
+  bundlePieces(doc, renderer, BRANCH_MARGIN).map((piece) => piece.rect);
 
 /** Two mated connectors as the one object they are dropped as. */
 function joined(item: SheetItem, half: SheetItem): SheetItem {
@@ -317,17 +345,21 @@ export function separateTables(
 
 /**
  * Lets tables get wider without them lying on their neighbours: `widen` changes
- * the document and returns the ids of the tables it made wider. A table that
- * the wider one now lies on is pushed to the right, just far enough to clear it
- * (and onto the grid), and pushes in turn whatever it now lies on, so the
- * layout stays what it was and nothing travels farther than it has to; a table
- * that was clear of the widened one does not move. What still lies on something
- * afterwards, a connector or a table that was not to the right, gives way as in
- * `separateTables`, but not farther than `MAX_WIDEN_NUDGE`: past that the table stays
- * where it is, since the nearest free place is somewhere it was not drawn and
- * the bundle is not something the search can see. Those are returned in `stuck`
- * so the person can be told which tables still lie on something. Returns the
- * tables that were widened, how many moved, and the ones left on something.
+ * the document and returns the ids of the tables it made wider.
+ *
+ * What the wider table now lies on is pushed to the right, just far enough to
+ * clear it (and onto the grid), and pushes in turn whatever it now lies on, so
+ * the layout stays what it was and a table that was clear of the widened one
+ * does not move. Where that would put a table on the bundle or a long way off,
+ * the wider one gives way instead, to a place no farther than `MAX_WIDEN_NUDGE`
+ * that is clear of everything. With no such place they are pushed all the same:
+ * a table is hidden more by another table than by a branch.
+ *
+ * What still lies on a table or a connector afterwards gives way as in
+ * `separateTables`, but not farther than `MAX_WIDEN_NUDGE` either. The tables
+ * that end up on something, or on a branch they were not on before, are in
+ * `stuck`, for the person to be told. Returns the tables that were widened and
+ * how many moved as well.
  */
 export function widenTables(
   doc: HarnessDoc,
@@ -335,39 +367,130 @@ export function widenTables(
   snap: boolean,
   widen: () => string[],
 ): { widened: string[]; moved: number; stuck: string[] } {
+  const tablesNow = (): Map<string, SheetItem> =>
+    new Map(
+      sheetItems(doc, renderer, snap)
+        .filter((i) => i.kind === "table")
+        .map((i) => [i.ref, i]),
+    );
+  const before = tablesNow();
   const widened = widen();
-  const rects = new Map<string, Rect>();
-  for (const i of sheetItems(doc, renderer, snap)) if (i.kind === "table") rects.set(i.ref, { ...i.rect });
+  if (!widened.length) return { widened, moved: 0, stuck: [] };
+  const tables = tablesNow();
+  const rects = new Map([...tables].map(([id, i]) => [id, i.rect]));
+  const things = sheetItems(doc, renderer, snap)
+    .filter((i) => i.kind !== "table")
+    .map((i) => i.rect);
+  // the lines themselves: a table beside a branch is not on it, and a new place is given a gap anyway
+  const bundle = bundlePieces(doc, renderer, 0, SLANT_STEP);
+  const bundles = new Map<string, Rect[]>();
+  /** The bundle for one table: without the branches it was on all along, which are nothing new. */
+  const bundleFor = (id: string): Rect[] => {
+    const known = bundles.get(id);
+    if (known) return known;
+    const was = before.get(id)?.rect;
+    const on = new Set(bundle.filter((p) => was && overlaps(was, p.rect)).map((p) => p.id));
+    const rest = bundle.filter((p) => !on.has(p.id)).map((p) => p.rect);
+    bundles.set(id, rest);
+    return rest;
+  };
 
-  const pushed = new Set<string>();
-  const pending = widened.filter((id) => rects.has(id));
-  while (pending.length) {
-    pending.sort((p, q) => rects.get(p)!.x - rects.get(q)!.x);
-    const id = pending.shift()!;
-    const wide = rects.get(id)!;
-    for (const [other, rect] of rects) {
-      if (other === id || rect.x < wide.x || !overlaps(wide, rect)) continue;
-      let by = wide.x + wide.w + OVERLAP_GAP - rect.x;
-      if (snap) by = Math.ceil(by / GRID) * GRID;
-      const table = findTable(doc, other);
-      if (!table) continue;
-      table.x += by;
-      rect.x += by;
-      pushed.add(other);
-      if (!pending.includes(other)) pending.push(other);
+  /** Where the tables to the right of one go to make room for it, each pushing the next. */
+  const push = (from: string): Map<string, Rect> => {
+    const to = new Map<string, Rect>();
+    const rectOf = (id: string): Rect => to.get(id) ?? rects.get(id)!;
+    const pending = [from];
+    while (pending.length) {
+      pending.sort((p, q) => rectOf(p).x - rectOf(q).x);
+      const id = pending.shift()!;
+      const wide = rectOf(id);
+      for (const other of rects.keys()) {
+        const rect = rectOf(other);
+        if (other === id || rect.x < wide.x || !overlaps(wide, rect)) continue;
+        let by = wide.x + wide.w + OVERLAP_GAP - rect.x;
+        if (snap) by = Math.ceil(by / GRID) * GRID;
+        to.set(other, { ...rect, x: rect.x + by });
+        if (!pending.includes(other)) pending.push(other);
+      }
     }
+    return to;
+  };
+
+  const leftFirst = widened.filter((id) => rects.has(id)).sort((p, q) => rects.get(p)!.x - rects.get(q)!.x);
+  for (const id of leftFirst) {
+    const rect = rects.get(id)!;
+    const others = [...rects].filter(([other]) => other !== id);
+    const inPlace = [...things, ...bundleFor(id)];
+    const blocked = [...others.map(([, r]) => r), ...inPlace];
+    if (!overlapsAny(rect, blocked)) continue;
+    const pushed = push(id);
+    const fits =
+      !overlapsAny(rect, [...others.map(([other, r]) => pushed.get(other) ?? r), ...inPlace]) &&
+      [...pushed].every(
+        ([other, to]) =>
+          to.x - (before.get(other)?.rect ?? to).x <= MAX_NUDGE &&
+          !overlapsAny(to, [...things, ...bundleFor(other)]),
+      );
+    const spot = fits ? null : spotNear(rect, blocked, tables.get(id)!.options);
+    if (spot) rects.set(id, { ...rect, ...spot });
+    else for (const [other, to] of pushed) rects.set(other, to);
   }
 
-  const items = sheetItems(doc, renderer, snap);
-  const movable = new Set([...widened, ...pushed].map((id) => keyOf("table", id)));
-  const { moved, stuck } = moveApartNear(doc, items, movable);
-  const clearedUp = moved.map((id) => id.slice("table:".length));
-  return {
-    widened,
-    moved: new Set([...pushed, ...clearedUp]).size,
-    stuck: stuck.map((id) => id.slice("table:".length)),
-  };
+  const changed = new Set(widened);
+  for (const [id, item] of tables) {
+    const rect = rects.get(id)!;
+    if (rect === item.rect) continue;
+    moveSheetObject(doc, item, rect);
+    changed.add(id);
+  }
+  const movable = new Set([...changed].map((id) => keyOf("table", id)));
+  const { stuck } = moveApartNear(doc, sheetItems(doc, renderer, snap), movable);
+
+  const still = new Set(stuck.map((id) => id.slice("table:".length)));
+  let moved = 0;
+  for (const [id, { rect }] of tablesNow()) {
+    const was = before.get(id)?.rect;
+    if (was && (rect.x !== was.x || rect.y !== was.y)) moved++;
+    if (changed.has(id) && overlapsAny(rect, bundleFor(id))) still.add(id);
+  }
+  return { widened, moved, stuck: [...still] };
 }
+
+/** The nearest free place for a rectangle, if there is one no farther than `MAX_WIDEN_NUDGE`. */
+function spotNear(rect: Rect, obstacles: readonly Rect[], options: Item["options"]): Point | null {
+  // what is out of reach has no say, and there may be a lot of it
+  const reach = MAX_WIDEN_NUDGE + OVERLAP_GAP + GRID;
+  const around = { x: rect.x - reach, y: rect.y - reach, w: rect.w + reach * 2, h: rect.h + reach * 2 };
+  const spot = freeSpot(
+    rect,
+    obstacles.filter((o) => overlaps(around, o)),
+    options,
+  );
+  return Math.hypot(spot.x - rect.x, spot.y - rect.y) > MAX_WIDEN_NUDGE ? null : spot;
+}
+
+/** `widenTables` for a change of which it is not known what tables it makes wider. */
+export function widenAfter(
+  doc: HarnessDoc,
+  renderer: RendererApi,
+  snap: boolean,
+  change: () => void,
+): ReturnType<typeof widenTables> {
+  const widthOf = (id: string): number => renderer.entityBBox({ type: "table", id })?.w ?? 0;
+  const before = new Map(doc.tables.map((table) => [table.id, widthOf(table.id)]));
+  return widenTables(doc, renderer, snap, () => {
+    change();
+    return doc.tables.filter((t) => widthOf(t.id) > (before.get(t.id) ?? Infinity)).map((t) => t.id);
+  });
+}
+
+/** What `Store` makes room with as it converts a drawing that has just been read. */
+export const widenerFor =
+  (renderer: RendererApi, store: Store): Widener =>
+  (doc, change) => {
+    suggestAll(doc);
+    return widenAfter(doc, renderer, store.snapEnabled, change).stuck.length;
+  };
 
 /** A table that was moved to make room, and where it was. */
 export interface Moved {
@@ -514,12 +637,9 @@ export function separateOverlaps(app: AppContext): number {
  */
 export function editDefaults(app: AppContext, change: (doc: HarnessDoc) => void, reason: string): void {
   app.store.edit((doc) => {
-    const widthOf = (id: string): number => app.renderer.entityBBox({ type: "table", id })?.w ?? 0;
-    const before = new Map(doc.tables.map((table) => [table.id, widthOf(table.id)]));
-    widenTables(doc, app.renderer, app.store.snapEnabled, () => {
+    widenAfter(doc, app.renderer, app.store.snapEnabled, () => {
       change(doc);
       syncDefaults(doc);
-      return doc.tables.filter((t) => widthOf(t.id) > (before.get(t.id) ?? Infinity)).map((t) => t.id);
     });
   }, reason);
 }

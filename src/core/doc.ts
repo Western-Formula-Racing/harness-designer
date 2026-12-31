@@ -26,6 +26,7 @@ export function emptyDoc(): HarnessDoc {
     inlines: [],
     tables: [],
     square: true,
+    lengthsMoved: true,
   };
 }
 

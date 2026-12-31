@@ -39,7 +39,7 @@ every branch it runs through lit along the harness._
 | **Joints**                  | Two connectors mated: the wire ends there and another begins, so the colour may change and the checks allow it                                                                                                                            |
 | **Consistency check**       | Mismatched cross-references, missing cavities, one-way links and disagreeing wire properties, each clickable                                                                                                                              |
 | **Two-ends rule**           | The same colour across three or more connectors is flagged as the wiring mistake it is. Exempt: wires on a net, the wires of a colour that meet at one splice, black as ground, and the colours the drawing leaves out in the Check panel |
-| **Wire list**               | Generated from the tables, mirrored pairs collapsed, cut lengths summed, exportable as CSV                                                                                                                                                |
+| **Wire list**               | Generated from the tables, mirrored pairs collapsed, with cut lengths, exportable as CSV                                                                                                                                                  |
 | **Bilingual**               | Italian and English, switchable at runtime, colour names included                                                                                                                                                                         |
 | **Plugins**                 | Commands, validation rules, exporters, connector symbols and colour names, without recompiling                                                                                                                                            |
 | **Command palette**         | `Ctrl+K` for every action and its shortcut                                                                                                                                                                                                |
@@ -285,15 +285,17 @@ A CAN bus is one trunk with short branches to its nodes. To add a node, cut into
    together, known by their net or function: `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`.
 2. Pick the connector of the node, or type a new name to make one, and its H and L pins. Leave the name empty to put in
    the splice alone.
-3. Give the length to the node, and correct the two lengths of the branch: they are shared out by where you clicked.
+3. Give the length of the new branch to the node, and correct the two lengths of the branch: they are shared out by where you
+   clicked. These are for the drawing: type the cut length of each piece in the pin tables.
 
 - H and L are cut together and joined in one **CAN splice**. Its table, folded away beside it, has a row for each wire in `H`
   and in `L`, and a wire from one splice to the next is `S1.H → S2.H`. One undo takes it all back.
 - **Another node** on the same splice: right-click the splice → **Add CAN node…**.
 - **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
   `CAN1-3`, of the same kind. A grounded shield is carried through the splice.
-- **Delete** a CAN splice and the trunk is joined again, with its node disconnected. With more than one node on it, all its
-  wires are disconnected.
+- **Delete** a CAN splice and the trunk is joined again, with its node disconnected. The joined wire is as long as its two
+  pieces when both are known. Otherwise a length typed for one is cleared, and a message says so. If only one piece was in a
+  cable, the whole wire is in that cable. With more than one node on it, all its wires are disconnected.
 - **Connect** and **Rewire…** leave a net with CAN splices alone, since they would bring all of it to one point.
 - **Suggested wires** on such a net go only to a free place in a CAN splice, never from one node to another.
 - What is on `H` and `L` of a CAN splice cannot be dragged from one to the other.
@@ -304,7 +306,8 @@ also under **View bus** on the net's card in **Nets**, and in the command palett
 
 - The window shows the trunk from end to end, with every splice and the nodes that hang from it, the length and cable of each
   piece, and a list of the wires pin by pin. It is a diagram and not to scale.
-- The trunk length and the longest branch are at the top. A piece with no length says so.
+- The trunk length and the longest stub are at the top, from the lengths typed in the pin tables. A piece with no length says
+  so, and loose H and L of different lengths are each shown.
 - In red: a missing H or L wire, a bus in separate parts or closed in a ring, and pins on the net that are not wired to it.
 - Click a splice or a connector to go to it on the sheet. With more than one bus, pick which one at the top.
 - The first two rows of `H` in a splice are taken as the trunk, and the others as branches.
@@ -409,7 +412,47 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   or at both.
 - **Rewiring a net** takes its wires out of their cables, since they may no longer run between the same connectors. Put
   them back afterwards.
-- The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
+- The cut length is the one typed for any of its wires. If they have different ones, the cable has none. It adds nothing for
+  the twist or for stripping back the shield.
+
+### Wire lengths
+
+A pin table has a **Length (mm)** column. Type the length a wire is cut to, at either end, and the other end gets it too.
+A bare number is millimetres; `1.2 m`, `97 cm` and `38 in` work as well. Write thousands without a separator: `1200`. In
+millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length and Check says so.
+
+- To a **splice** it is the length of that piece, from the pin to the splice. Each wire at a splice has its own.
+- It is the only length used in the wire list, CSV, Excel workbook, cables and CAN bus window. A wire without one, or with
+  text such as `TBD`, has no length there. Typing one moves nothing on the drawing.
+- The **lengths of the branches** are for the drawing and its scale. For now no wire is cut to them.
+- **Check** warns when the two ends disagree, when the wires of one cable do, and about text that is no length. A wire whose
+  ends disagree has no length in the lists. It also warns about a length typed for a wire that goes through mated connectors:
+  that is two wires, so the length is not used, and each side needs a wire of its own. What is typed on one side is not copied
+  to the other.
+- Editing another cell or **Realign links between tables** never settles two ends that disagree: type the length at either one.
+  Typing another pin or cavity for such a wire clears both.
+- The length is **cleared** when the wire goes to another connector, is disconnected, is cut by a splice or joined to another
+  pin through one, or when its pin table is linked to another connector. A message says so when you re-point a wire, rewire its
+  net, link its table or replace text. Moving it to another pin of the same connector keeps it. Find and replace follows the same rule, and a
+  pasted connector has no lengths. Deleting a CAN splice adds the two pieces up when both are known.
+- **Importing a CSV** keeps the lengths in it, and clears the one at the other end of each wire it sends elsewhere or leaves out.
+  Deleting or renaming the cavity, To or PIN column clears the lengths that are no longer sure. A message says so. Without its
+  Length column a table has no say, and the length at the other end counts.
+- **Deleting** a connector or a table clears the lengths that are no longer sure because of it, and deleting a splice those
+  measured to it. A message says so when the wire is still there.
+- A **wire list on the sheet** keeps the lengths it was inserted with. Check warns when they are no longer the ones the wires
+  are cut to: insert the wire list again to update it.
+
+**Drawings with lengths in Notes.** They move to Length by themselves the first time the drawing is opened, once, and a
+message says how many. These stay in Notes and are counted in the message, to be entered by hand:
+
+- those of wires to a splice, which were the whole run
+- those where the two ends disagree, in Notes or in Length
+- those that are not clearly the length of one wire, such as `~990`, `1,200`, a number under 10, a row with no cavity, a wire
+  across a mated pair or a connector with the same name as another
+
+Opening moves tables aside for the new column and says how many still lie on something. The file itself is written only at the
+first edit or save. A drawing with none in Notes gets the column from **Insert → Length column in every cavity table**.
 
 ### Excel workbook
 
@@ -421,9 +464,9 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
 - **Wire list**, and **Splices**, with the wires that meet at each.
 - **A sheet for each connector**, with its picture from the wire side and its pin table, wire colours included.
 
-For now the **Notes** column is taken as the wire length in millimetres: the workbook calls it _Length (mm)_ and shows it
-where the wire size was, with the size last. For a wire to a splice it is the length of the whole run, so the lists say
-where to: `970 → F_ECU_LEFT`. This will change when the tool has wire lengths of its own.
+The lengths are in millimetres, in the place of the wire size, with the size last. They are the ones under
+[Wire lengths](#wire-lengths). The pin tables, the picture and the wire list give a wire the same length, to a tenth of a
+millimetre. A blank one is not known, or its two ends disagree. Text such as `TBD` stays in the pin table.
 
 The workbook is a copy: changing it changes nothing in the drawing.
 

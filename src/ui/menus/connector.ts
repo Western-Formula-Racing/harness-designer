@@ -21,13 +21,14 @@ import { renameConnector } from "@/core/renameconnector";
 import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core/catalog";
 import { pluggedInto, unplug } from "@/core/modules";
 import { canMate, checkMateOf, mateChoices } from "@/core/mates";
-import { connectionCount, deleteConnector } from "@/core/rewire";
+import { connectionCount, deleteConnector, type Removed } from "@/core/rewire";
+import { changeTables } from "@/core/lengthrule";
 import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
 import { canBusItems } from "../canbus";
-import { addCanNodeFlow } from "../cansplice";
+import { addCanNodeFlow, tellRemoved } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -276,11 +277,20 @@ function mateFlow(app: AppContext, a: string, b: string): void {
 
 function mergeSelectedNodes(app: AppContext, ids: readonly string[], intoId: string): void {
   let merged = 0;
-  editDoc(app, (doc) => (merged = mergeNodes(doc, ids, intoId)), "merge-nodes");
+  let unmeasured = false;
+  editDoc(
+    app,
+    (doc) => {
+      // the table of a node that goes may become that of the one that stays
+      unmeasured = changeTables(doc, doc.tables, () => (merged = mergeNodes(doc, ids, intoId)));
+    },
+    "merge-nodes",
+  );
   if (!merged) return;
   // the group is gone, and what is left is the one node it became
   app.store.select({ type: "node", id: intoId });
   app.toast.show(app.t("toast.nodesMerged", { n: merged + 1 }));
+  if (unmeasured) app.toast.show(app.t("toast.lengthsRelinked"));
 }
 
 /** Exact coordinates: dragging is almost always enough, but not for dimensioning. */
@@ -378,6 +388,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
 
   if (choice.type === "pick") {
     let refused = "";
+    let unmeasured = false;
     editDoc(
       app,
       (doc) => {
@@ -386,13 +397,16 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
         if (!target || !table) return;
         target.kind = "connector";
         if (target.style === "splice" || target.style === "none") target.style = "plug";
-        table.node = target.id;
         const name = /^([A-Za-z0-9_+-]+)/.exec(table.title ?? "")?.[1] ?? "";
-        if (name && renameConnector(doc, id, name).taken) refused = name;
+        unmeasured = changeTables(doc, [table], () => {
+          table.node = target.id;
+          if (name && renameConnector(doc, id, name).taken) refused = name;
+        });
       },
       "connector",
     );
     if (refused) app.toast.error(app.t("toast.connectorNameTaken", { name: refused }));
+    if (unmeasured) app.toast.show(app.t("toast.lengthsRelinked"));
     return;
   }
 
@@ -490,10 +504,12 @@ export async function deleteConnectorFlow(
     danger: true,
   });
   if (!ok) return;
-  editDoc(app, (doc) => void deleteConnector(doc, name, nodeId), "delete-connector");
+  let removed: Removed = { wires: 0 };
+  editDoc(app, (doc) => void (removed = deleteConnector(doc, name, nodeId)), "delete-connector");
   app.store.select(null);
   app.schematic.focusedWire = null;
   app.schematic.requestRedraw();
+  tellRemoved(app, removed);
 }
 
 /** Folding a cavity table into the tag of its connector, or opening it. */
