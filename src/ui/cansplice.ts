@@ -12,7 +12,8 @@ import {
 } from "@/core/cansplice";
 import { segmentPath } from "@/core/branchpath";
 import { cavityTables } from "@/core/cavity";
-import { findNode, findSegment, findTable, isCanSplice, nextName, nodeDegree } from "@/core/doc";
+import { findNode, findSegment, findTable, isCanSplice, nodeDegree } from "@/core/doc";
+import { nextName } from "@/core/graphedit";
 import { projectPolyline } from "@/core/geometry";
 import { datalist } from "./controls";
 import { openDialog } from "./dialogs";

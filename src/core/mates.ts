@@ -18,7 +18,8 @@ import {
   tableForNode,
 } from "./doc";
 import { branchDirection } from "./branchpath";
-import { cavityTables, cell, tableColumns } from "./cavity";
+import { cell, tableColumns } from "./cavity";
+import { namesInUse } from "./graphedit";
 import { pluggedInto } from "./modules";
 import type { PinNeed } from "./modules";
 import { netKey, rowNet } from "./netgraph";
@@ -178,14 +179,10 @@ export function facingTowards(way: Point): NonNullable<HNode["facing"]> {
 
 /** A name for the other half of a connector: `BSPD_MATE`, numbered when it is taken. */
 export function mateName(doc: HarnessDoc, name: string): string {
-  const taken = new Set(
-    [...doc.nodes.map((n) => n.name), ...cavityTables(doc).map((ct) => ct.owner)].map((n) =>
-      n.trim().toLowerCase(),
-    ),
-  );
+  const used = namesInUse(doc);
   const base = `${name.trim() || "C"}_MATE`;
   let out = base;
-  for (let i = 2; taken.has(out.toLowerCase()); i++) out = base + i;
+  for (let i = 2; used.has(out.toLowerCase()); i++) out = base + i;
   return out;
 }
 

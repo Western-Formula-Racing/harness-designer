@@ -106,6 +106,35 @@ describe("pasteClipping", () => {
     expect(doc.nodes.map((n) => n.name)).toContain("C4");
   });
 
+  it("skips the name of a deleted connector whose table or wires are still there", () => {
+    const doc = normalizeDoc({
+      nodes: [{ id: "a", x: 0, y: 0, kind: "connector", name: "C1" }],
+      tables: [
+        {
+          id: "ta",
+          x: 0,
+          y: 0,
+          kind: "table",
+          node: "a",
+          title: "C1",
+          head: ["Cavity", "To"],
+          rows: [["1", "C3.1"]],
+        },
+        {
+          id: "tb",
+          x: 0,
+          y: 0,
+          kind: "table",
+          title: "C2 · Fuse",
+          head: ["Cavity", "To"],
+          rows: [["1", "C1.1"]],
+        },
+      ],
+    });
+    pasteClipping(doc, copySelection(doc, [sel("node", "a")]), at(0, 0), false);
+    expect(doc.nodes.map((n) => n.name)).toEqual(["C1", "C4"]);
+  });
+
   it("joins the copy of a branch to the copies of its ends, not to the originals", () => {
     const doc = twoEndDoc();
     pasteClipping(doc, copySelection(doc, [sel("segment", "s1")]), at(0, 400), false);

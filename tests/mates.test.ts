@@ -184,6 +184,11 @@ describe("the other half", () => {
     expect(mateName(d, "")).toBe("C_MATE");
   });
 
+  it("does not have the name of one that was deleted while wires still go to it", () => {
+    const d = doc({ A: [["1", "", "B_MATE", "1"]], B: [["1"]] });
+    expect(mateName(d, "B")).toBe("B_MATE2");
+  });
+
   it("goes in front of the connector, facing it", () => {
     const d = doc({ A: [["1"]] });
     const a = findNode(d, "A")!;

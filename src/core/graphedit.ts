@@ -1,8 +1,8 @@
 /* Edits to the drawing's graph: names, joints, junctions, bends, branches and deletion. */
 
-import type { HarnessDoc, HNode, Inline, Point, Segment } from "./types";
+import type { HarnessDoc, HNode, Inline, Point, Segment, Table } from "./types";
 import { segmentPath } from "./branchpath";
-import { cavityTables, cell, resolveDest, setCell, writeDest } from "./cavity";
+import { cavityTables, cell, destLabel, resolveDest, setCell, writeDest, type CavityTable } from "./cavity";
 import {
   findNode,
   mateOf,
@@ -18,20 +18,33 @@ import { uid } from "./ids";
 import { T_MAX, T_MIN, alongPolyline, clamp, dist, polylineLength, projectPolyline } from "./geometry";
 
 /**
- * A free name for a splice: not one a node has, and not one the tables still
- * use either. A splice deleted from the sheet leaves its name in the cells of
- * the wires that went to it, and a new one of that name would join them all.
+ * Every name that means something in the drawing, in lower case: what the nodes
+ * are called, and what the tables still say. A connector or a splice deleted from
+ * the sheet leaves its name on its table and in the cells of the wires that went
+ * to it, and a new one of that name would take them all over.
  */
-export function nextSpliceName(doc: HarnessDoc): string {
-  const taken = new Set(doc.nodes.map((n) => n.name.trim()));
-  for (const { table, cols, owner } of cavityTables(doc)) {
-    taken.add(owner);
-    for (const row of table.rows) taken.add(leadingName(cell(row, cols.dest)));
+export function namesInUse(doc: HarnessDoc): Set<string> {
+  const used = new Set(doc.nodes.map((n) => n.name.trim().toLowerCase()));
+  for (const t of doc.tables) {
+    // a title starts with the name of its connector, whether or not one is drawn
+    if (t.kind === "table" && t.title) used.add(t.title.trim().split(" ")[0]!.toLowerCase());
   }
-  let i = 1;
-  while (taken.has(`S${i}`)) i++;
-  return `S${i}`;
+  for (const { table, cols, owner } of cavityTables(doc)) {
+    used.add(owner.toLowerCase());
+    for (const row of table.rows) used.add(leadingName(cell(row, cols.dest)).toLowerCase());
+  }
+  return used;
 }
+
+/** Next name with a given prefix (C1, C2, …) that nothing in the drawing has or refers to. */
+export function nextName(doc: HarnessDoc, prefix: string): string {
+  const used = namesInUse(doc);
+  let i = 1;
+  while (used.has(`${prefix}${i}`.toLowerCase())) i++;
+  return `${prefix}${i}`;
+}
+
+export const nextSpliceName = (doc: HarnessDoc): string => nextName(doc, "S");
 
 /** The name a destination starts with: `S1` in `S1`, in `S1 → W1` and in `S1 (spare)`. */
 const leadingName = (dest: string): string => /^([A-Za-z0-9_+-]+)/.exec(dest)?.[1] ?? "";
@@ -63,12 +76,19 @@ export function spliceNode(doc: HarnessDoc, nodeId: string): boolean {
  * Renames a connector, propagating the new name to its table title and to every
  * `NAME.cavity` reference in the other cavity tables. Returns how many
  * references were updated.
+ *
+ * In an older file another node may have the same name. What is written by that
+ * name alone then stays with the other one, and only the wires that this
+ * connector's own table confirms, pin for pin, follow it.
  */
 export function renameNode(doc: HarnessDoc, node: HNode, newName: string): number {
   const old = node.name.trim();
   const name = newName.trim();
   node.name = name;
   if (!old || old === name) return 0;
+  if (doc.nodes.some((n) => n.id !== node.id && n.name.trim() === old)) {
+    return renameNamesake(doc, node, old, name);
+  }
 
   // the box in the schematic is keyed by the name, so it follows the rename
   // rather than springing back to wherever the automatic layout would put it
@@ -94,10 +114,10 @@ export function renameNode(doc: HarnessDoc, node: HNode, newName: string): numbe
 
   const linked =
     doc.tables.find((t) => t.node === node.id) ??
-    doc.tables.find((t) => t.kind === "table" && titleMatchesName(t.title, old));
-  if (linked?.title && titleMatchesName(linked.title, old)) {
-    linked.title = name + linked.title.slice(old.length);
-  }
+    doc.tables.find(
+      (t) => t.kind === "table" && titleMatchesName(t.title, old) && !(t.node && findNode(doc, t.node)),
+    );
+  retitle(linked, old, name);
 
   let updated = 0;
   if (!name) return updated; // clearing the name would leave broken references: leave them alone
@@ -113,6 +133,41 @@ export function renameNode(doc: HarnessDoc, node: HNode, newName: string): numbe
     }
   }
   return updated;
+}
+
+function retitle(table: Table | undefined, old: string, name: string): void {
+  if (table?.title && titleMatchesName(table.title, old)) table.title = name + table.title.slice(old.length);
+}
+
+/** The part of a rename that is certain when another node goes by the old name as well. */
+function renameNamesake(doc: HarnessDoc, node: HNode, old: string, name: string): number {
+  const own = doc.tables.find((t) => t.node === node.id);
+  if (!own) return 0;
+
+  const tables = cavityTables(doc);
+  const ends = tables.filter((ct) => ct.table === own || ct.owner === old);
+  /** the tables called `old` whose pin `cavity` says its wire goes to `back` */
+  const confirming = (cavity: string, back: string): Table[] =>
+    ends
+      .filter(({ table, cols }) =>
+        table.rows.some((row) => cell(row, cols.cavity) === cavity && destLabel(row, cols) === back),
+      )
+      .map(({ table }) => table);
+
+  const mine: { row: string[]; cols: CavityTable["cols"]; cavity: string }[] = [];
+  for (const { table, cols, owner } of name ? tables : []) {
+    for (const row of table.rows) {
+      const dest = resolveDest(row, cols);
+      if (dest?.connector !== old) continue;
+      const from = `${table === own ? old : owner}.${cell(row, cols.cavity)}`;
+      const sure = confirming(dest.cavity, from);
+      if (sure.length === 1 && sure[0] === own) mine.push({ row, cols, cavity: dest.cavity });
+    }
+  }
+  // written only now: a wire between two pins of this connector is confirmed by the old name
+  for (const { row, cols, cavity } of mine) writeDest(row, cols, { connector: name, cavity });
+  retitle(own, old, name);
+  return mine.length;
 }
 
 /** Moves a node to a point, and with it the connector it is mated with: plugged in, the two are one thing. */

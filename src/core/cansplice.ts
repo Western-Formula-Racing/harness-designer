@@ -26,11 +26,11 @@ import {
   type CavityTable,
 } from "./cavity";
 import { collapseTable } from "./collapse";
-import { CAN_SPLICE, findNode, findSegment, isCanSplice, nextName, nodeDegree, tableForNode } from "./doc";
+import { CAN_SPLICE, findNode, findSegment, isCanSplice, nodeDegree, tableForNode } from "./doc";
 import { cavityTable, cavityTableFor } from "./factories";
 import { fixedType } from "./fixedpins";
 import { alongPolyline, dist } from "./geometry";
-import { connectNodes, nextSpliceName, splitSegment } from "./graphedit";
+import { connectNodes, nextName, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
 import { parseLengthMm } from "./length";
 import { endRow, inDoubt, type PinRow } from "./lengthrule";

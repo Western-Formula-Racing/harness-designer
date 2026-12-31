@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { collapseTable, isCollapsed } from "@/core/collapse";
 import { findNode, nodeForTable, segmentsOf, tableForNode } from "@/core/doc";
-import { mateConnectors } from "@/core/graphedit";
+import { mateConnectors, nextName } from "@/core/graphedit";
 import { copyPins, facingTowards, mateName, noseOf } from "@/core/mates";
 import { cavityTableFor } from "@/core/factories";
 import { uid } from "@/core/ids";
@@ -88,15 +88,12 @@ export function addConnector(app: AppContext): string {
   app.store.edit((doc) => {
     const snap = app.store.snapEnabled;
     const spot = waitingSpot(app, doc);
-    const taken = new Set([...doc.nodes.map((n) => n.name), ...doc.tables.map((tb) => tb.title ?? "")]);
-    let n = 1;
-    while (taken.has(`C${n}`)) n++;
     const node: HNode = {
       id: uid("n"),
       x: snapTo(spot.x, snap),
       y: snapTo(spot.y, snap),
       kind: "connector",
-      name: `C${n}`,
+      name: nextName(doc, "C"),
       style: "plug",
       refs: "",
     };

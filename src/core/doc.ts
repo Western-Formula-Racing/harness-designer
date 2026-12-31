@@ -71,14 +71,6 @@ export const segmentsOf = (doc: HarnessDoc, nodeId: string): Segment[] =>
 export const nodeDegree = (doc: HarnessDoc, nodeId: string): number => segmentsOf(doc, nodeId).length;
 export const isTerminalNode = (doc: HarnessDoc, nodeId: string): boolean => nodeDegree(doc, nodeId) <= 1;
 
-/** Next free name with a given prefix (C1, C2, …). */
-export function nextName(doc: HarnessDoc, prefix: string): string {
-  const taken = new Set(doc.nodes.map((n) => n.name));
-  let i = 1;
-  while (taken.has(prefix + i)) i++;
-  return prefix + i;
-}
-
 /** Style of a CAN splice: the joints of H and L as one part, with a cavity table of its own. */
 export const CAN_SPLICE = "cansplice";
 
@@ -92,14 +84,21 @@ export const isSpliceNode = (node: HNode): boolean => node.style === "splice" ||
 export const titleMatchesName = (title: string | undefined, name: string): boolean =>
   !!title && !!name && (title === name || title.startsWith(name + " "));
 
-/** A connector's cavity table: explicit link, falling back to the title when there is none. */
+/**
+ * A connector's cavity table: explicit link, falling back to the title when there
+ * is none. In an older file two connectors may have one name, and a title goes to
+ * only one of them: a table that belongs to the other is not this one's too.
+ */
 export function tableForNode(doc: HarnessDoc, nodeId: string): Table | undefined {
   const n = findNode(doc, nodeId);
   if (!n) return undefined;
-  return (
-    doc.tables.find((t) => t.node === nodeId) ??
-    (n.name ? doc.tables.find((t) => t.kind === "table" && titleMatchesName(t.title, n.name)) : undefined)
-  );
+  const linked = doc.tables.find((t) => t.node === nodeId);
+  if (linked || !n.name) return linked;
+  return doc.tables.find((t) => {
+    if (t.kind !== "table" || !titleMatchesName(t.title, n.name)) return false;
+    const owner = nodeForTable(doc, t);
+    return !owner || owner.id === nodeId;
+  });
 }
 
 export function nodeForTable(doc: HarnessDoc, t: Table): HNode | undefined {
