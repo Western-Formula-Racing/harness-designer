@@ -12,6 +12,10 @@ The address opens on **Projects**. Everybody who can sign in sees all of them an
 
 - **New project** and **Import file** make one. A drawing saved as `.json` can be imported, and **Download a copy** gives one back.
 - **Saved** in the top bar means that the edit is on the server's disk, not only sent. Beside it is who has the project open.
+- **The pointers of the others** show over the drawing in Board and Schematic, in their colour and with their name, on the
+  same spot of the drawing however you zoom or scroll. One goes away when it leaves the drawing, after 10 seconds without
+  moving, and when the connection drops. A click on the round marks in the top bar lists who is here, with a switch that
+  hides the pointers on your own screen.
 - **Two people changing the same thing:** the first edit to arrive counts. The other person sees _Not applied_, with who changed
   what, and does it again if it is still needed.
 - **Undo** takes back your own edits only, and only while nobody has built on them.
@@ -42,6 +46,9 @@ the edit is dropped and its author is told.
 
 **An edit is about what the person was looking at.** A menu, a dialog or a drag notes the number the drawing had when it was
 opened (`store.hold`). If what it is about changed before the choice is made, the choice is not applied.
+
+**Where somebody points is never saved.** `src/hosted/pointing.ts` says it in the coordinates of the drawing, the server
+passes it on, and `src/hosted/pointers.ts` shows it over the drawing.
 
 | Where                 | What                                                                                            |
 | --------------------- | ----------------------------------------------------------------------------------------------- |

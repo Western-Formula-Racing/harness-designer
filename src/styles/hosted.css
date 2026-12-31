@@ -9,6 +9,7 @@
  * Class inventory:
  *   page     .projects .projects__* .project .project__* .livepage .livepage__*
  *   bar      .livebar .livebar__* .avatar (--0 to --7, --more) .people .people__*
+ *   drawing  .pointers .pointer (--0 to --7) .pointer__arrow .pointer__name
  *   notices  .notices .notices__* .notice .notice__*
  *   others   .versions .versions__* .pausedline .live-note .live-problem
  */
@@ -116,6 +117,10 @@
   align-items: center;
   gap: 10px;
   padding: 5px 0;
+}
+.people__settings {
+  /* room for the outline of the focus, which the edge of the window would cut */
+  padding: 8px 3px 3px;
 }
 .people__name {
   min-width: 0;
@@ -438,6 +443,86 @@ a.project__name:focus-visible {
   display: none;
 }
 
+/* ---------------- the pointers of the others ---------------- */
+
+/* over the drawing and under the labels in its corners, by its place in the page */
+.pointers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* Without a size: the tip of the arrow is where the script puts it. Painted apart
+   from the drawing, a part of which would be painted again with every movement */
+.pointer {
+  --who: var(--person-7);
+  position: absolute;
+  top: 0;
+  left: 0;
+  transition: opacity 0.15s;
+  will-change: transform;
+}
+.pointer.is-leaving {
+  opacity: 0;
+}
+.pointer--0 {
+  --who: var(--person-0);
+}
+.pointer--1 {
+  --who: var(--person-1);
+}
+.pointer--2 {
+  --who: var(--person-2);
+}
+.pointer--3 {
+  --who: var(--person-3);
+}
+.pointer--4 {
+  --who: var(--person-4);
+}
+.pointer--5 {
+  --who: var(--person-5);
+}
+.pointer--6 {
+  --who: var(--person-6);
+}
+.pointer--7 {
+  --who: var(--person-7);
+}
+.pointer__arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 19px;
+  overflow: visible;
+  fill: var(--who);
+  /* half of it is under the fill */
+  stroke: #fff;
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.pointer__name {
+  position: absolute;
+  top: 18px;
+  left: 12px;
+  width: max-content;
+  max-width: 160px;
+  padding: 2px 7px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--who);
+  box-shadow: 0 0 0 1px #fff;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------------- editing is paused ---------------- */
 
 .pausedline {
@@ -699,6 +784,7 @@ a.project__name:focus-visible {
 @media print {
   .projects,
   .livebar,
+  .pointers,
   .notices,
   .pausedline {
     display: none !important;

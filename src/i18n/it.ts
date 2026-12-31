@@ -1397,6 +1397,7 @@ export const it = {
   "live.people.tip.you": "Sei tu",
   "live.people.tip.other": "Ha aperto questo progetto",
   "live.people.windows": "Aperto in {n} finestre",
+  "live.people.pointers": "Mostra i puntatori degli altri",
   "live.paused.lost": "Connessione persa. Puoi guardare il disegno: le modifiche si riattivano da sole.",
   "live.paused.signedOut": "L'accesso è scaduto. Puoi guardare il disegno, ma non modificarlo.",
   "live.paused.cannotSave":

@@ -15,6 +15,7 @@ const sara = { id: "sara", name: "Sara" };
 beforeEach(() => {
   setLocale("en");
   openPage();
+  pointersOn = true;
 });
 /** what was put on the page, which goes on listening until it is taken away */
 let made: { destroy(): void }[] = [];
@@ -37,9 +38,20 @@ const here = (id: string, name = id, session = id, color = 0): Presence => ({
   color,
   where: null,
 });
+/** whether the pointers of the others are wanted, as the project keeps it */
+let pointersOn = true;
 const bar = (state: SaveState, people: Presence[] = [here("me")]) => {
   const made = keep(
-    createLiveBar({ name: "Dash", state, people, me: "me", back: vi.fn(), versions: vi.fn() }),
+    createLiveBar({
+      name: "Dash",
+      state,
+      people,
+      me: "me",
+      back: vi.fn(),
+      versions: vi.fn(),
+      pointersShown: () => pointersOn,
+      showPointers: (on) => void (pointersOn = on),
+    }),
   );
   page.body.append(made.element as unknown as HostedElement);
   return made;
@@ -98,6 +110,68 @@ it("shows a person once, oneself first, and folds more than five", async () => {
 it("does without a colour it does not know", () => {
   bar("saved", [here("me", "Marco", "1", 99)]);
   expect(marks()[0]!.className).toBe("avatar");
+});
+
+it("leaves the marks alone while the others only move their pointers", () => {
+  const people = [here("me", "Marco"), here("sara", "Sara", "1", 3), here("sara", "Sara", "2", 3)];
+  const made = bar("saved", people);
+  const before = marks();
+  const moved = (list: Presence[], x: number): Presence[] =>
+    list.map((one) => ({ ...one, where: { sheet: "board", x, y: 0 } }));
+  for (let x = 0; x < 10; x++) made.setPeople(moved(people, x));
+  expect(marks()).toHaveLength(2);
+  marks().forEach((mark, i) => expect(mark).toBe(before[i]));
+
+  const looks = (): unknown[] =>
+    marks().map((el) => [el.textContent, el.classes().at(-1), el.dataset["tip"]]);
+  const told = "Has this project open";
+  const steps: [Presence[], unknown[]][] = [
+    // a window less, another name, another colour, somebody else, nobody but oneself
+    [people.slice(0, 2), ["S", "avatar--3", `Sara\n${told}`]],
+    [
+      [people[0]!, here("sara", "Ada", "1", 3)],
+      ["A", "avatar--3", `Ada\n${told}`],
+    ],
+    [
+      [people[0]!, here("sara", "Ada", "1", 4)],
+      ["A", "avatar--4", `Ada\n${told}`],
+    ],
+    [
+      [people[0]!, here("tom", "Ada", "3", 4)],
+      ["A", "avatar--4", `Ada\n${told}`],
+    ],
+  ];
+  for (const [next, look] of steps) {
+    const [, old] = marks();
+    made.setPeople(moved(next, 1));
+    expect(looks()[1]).toEqual(look);
+    expect(marks()[1]).not.toBe(old);
+  }
+  made.setPeople(people.slice(0, 1));
+  expect(marks()).toHaveLength(1);
+});
+
+it("has a switch for the pointers of the others, which works at once and says how it is", async () => {
+  bar("saved");
+  const open = (): HostedElement => {
+    byClass("livebar__people")[0]!.click();
+    return byClass("switch")[0]!;
+  };
+  const says = (el: HostedElement): unknown[] => [el.attrs["aria-pressed"], el.classes().includes("is-on")];
+  const first = open();
+  // a button, so that the space bar and Enter press it instead of closing the window
+  expect([first.tag, first.textContent]).toEqual(["button", "Show other people's pointers"]);
+  expect(says(first)).toEqual(["true", true]);
+  first.click();
+  expect([pointersOn, ...says(first)]).toEqual([false, "false", false]);
+  saying("OK").click();
+  await settle();
+  const again = open();
+  expect(says(again)).toEqual(["false", false]);
+  again.click();
+  expect([pointersOn, ...says(again)]).toEqual([true, "true", true]);
+  saying("OK").click();
+  await settle();
 });
 
 const notices = () => keep(createNotices(asHtml(page.body), "me"));

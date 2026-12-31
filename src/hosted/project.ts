@@ -6,18 +6,23 @@
 import type { AppContext, FileApi } from "@/app/context";
 import type { OpenProject } from "@/app/page";
 import { LiveDoc, type Outcome, type Refusal } from "@/collab/livedoc";
-import type { CloseReason, Person, ServerMessage } from "@/collab/types";
+import type { CloseReason, Person, Presence, ServerMessage } from "@/collab/types";
 import type { SharedEdits, Store } from "@/core/store";
+import type { Viewport } from "@/core/types";
 import { t } from "@/i18n";
 import { saveDocToFile } from "@/io/file";
+import { safeGet, safeSet } from "@/io/storage";
 import type { MenuItem } from "@/ui/menu";
 import { problemCode, type HostedApi } from "./api";
 import type { Link, LinkEvents } from "./link";
 import { createLiveBar, type LiveBar, type SaveState } from "./livebar";
 import { createNotices, type Notices } from "./notices";
 import { createPaused, type Paused, type PauseReason } from "./paused";
+import { createPointers, type Pointers } from "./pointers";
+import { followPointer } from "./pointing";
 import { projectAddress } from "./projects";
 import { showVersions } from "./versions";
+import type { Sheet, SheetView } from "./where";
 import { problemText } from "./words";
 
 type Joined = Extract<ServerMessage, { type: "joined" }>;
@@ -38,6 +43,19 @@ const PAUSE: Partial<Record<CloseReason, PauseReason>> = {
   "no-project": "deleted",
 };
 
+/** Kept in this browser, "off" once somebody does not want to see them. */
+const POINTERS_KEY = "harness.pointers";
+
+function sheetView(sheet: Sheet, drawing: string, viewport: () => Viewport): SheetView {
+  const svg = document.querySelector<SVGSVGElement>(drawing)!;
+  return {
+    sheet,
+    canvas: document.querySelector<HTMLElement>(`.canvas--${sheet}`)!,
+    area: () => svg.getBoundingClientRect(),
+    viewport,
+  };
+}
+
 const isTextField = (target: EventTarget | null): target is HTMLInputElement =>
   target instanceof HTMLInputElement && target.type === "text";
 
@@ -46,7 +64,7 @@ export interface SharedProjectOptions {
   session: string;
   joined: Joined;
   /** for what comes back over the connection from now on */
-  link: Pick<Link, "send" | "hurry" | "stop">;
+  link: Pick<Link, "send" | "where" | "hurry" | "stop">;
   /** to the Projects page, or to another project */
   go(address: string): void;
   reload(): void;
@@ -68,6 +86,10 @@ export class SharedProject implements OpenProject, SharedEdits {
   private store: Store | null = null;
   private app: AppContext | null = null;
   private pausedLine: Paused | null = null;
+  private pointers: Pointers | null = null;
+  private pointersShown = safeGet(POINTERS_KEY) !== "off";
+  /** kept for the pointers, which can only be shown once the editor is there */
+  private people: readonly Presence[];
   private pause: PauseReason | null = null;
   /** the number of the drawing that the views have actually drawn, which is what a click is about */
   private drawn: number;
@@ -81,6 +103,7 @@ export class SharedProject implements OpenProject, SharedEdits {
     this.id = joined.project.id;
     this.name = joined.project.name;
     this.epoch = joined.epoch;
+    this.people = joined.people;
     this.live = new LiveDoc({
       session,
       me: joined.you,
@@ -103,6 +126,8 @@ export class SharedProject implements OpenProject, SharedEdits {
       me: this.me.id,
       back: () => this.options.go("/"),
       versions: () => void this.openVersions(),
+      pointersShown: () => this.pointersShown,
+      showPointers: (on) => this.showPointers(on),
     });
     this.bar = this.liveBar.element;
     this.file = this.asFile();
@@ -139,6 +164,7 @@ export class SharedProject implements OpenProject, SharedEdits {
       download: () => this.download(),
     });
     this.showState();
+    this.startPointers(app);
     window.addEventListener("online", () => this.options.link.hurry());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.options.link.hurry();
@@ -146,6 +172,25 @@ export class SharedProject implements OpenProject, SharedEdits {
     window.addEventListener("beforeunload", (ev) => {
       if (this.live.waiting) ev.preventDefault();
     });
+  }
+
+  private startPointers(app: AppContext): void {
+    const { link, session } = this.options;
+    const sheets = [
+      sheetView("board", "#svg", () => app.store.view),
+      sheetView("schematic", "#schematicSvg", () => app.schematic.viewport),
+    ];
+    this.pointers = createPointers({ sheets, session });
+    this.pointers.show(this.pointersShown);
+    this.pointers.setPeople(this.people);
+    // copied, since only a plain object counts as `Json`
+    followPointer({ sheets, say: (place) => link.where(place && { ...place }) });
+  }
+
+  private showPointers(on: boolean): void {
+    this.pointersShown = on;
+    safeSet(POINTERS_KEY, on ? "on" : "off");
+    this.pointers?.show(on);
   }
 
   fileMenu(): MenuItem[] {
@@ -245,7 +290,7 @@ export class SharedProject implements OpenProject, SharedEdits {
         this.epoch = message.epoch;
         this.name = message.project.name;
         this.live.rejoin(message);
-        this.liveBar.setPeople(message.people);
+        this.setPeople(message.people);
         this.showName();
         this.pauseFor(null);
       },
@@ -257,7 +302,7 @@ export class SharedProject implements OpenProject, SharedEdits {
       },
       behind: ({ id }) => this.live.behind(id),
       refused: ({ id }) => this.live.serverRefused(id),
-      people: ({ people }) => this.liveBar.setPeople(people),
+      people: ({ people }) => this.setPeople(people),
       renamed: ({ name }) => {
         this.name = name;
         this.showName();
@@ -278,6 +323,12 @@ export class SharedProject implements OpenProject, SharedEdits {
     };
   }
 
+  private setPeople(people: readonly Presence[]): void {
+    this.people = people;
+    this.liveBar.setPeople(people);
+    this.pointers?.setPeople(people);
+  }
+
   private stopFor(reason: PauseReason): void {
     this.options.link.stop();
     this.pauseFor(reason);
@@ -285,6 +336,11 @@ export class SharedProject implements OpenProject, SharedEdits {
 
   private pauseFor(reason: PauseReason | null): void {
     this.pause = reason;
+    // paused means that nothing is heard any more: the bar goes on saying who was here, but not where
+    if (reason) {
+      this.people = [];
+      this.pointers?.clear();
+    }
     this.showState();
   }
 

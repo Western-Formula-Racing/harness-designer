@@ -1383,6 +1383,7 @@ export const en = {
   "live.people.tip.you": "This is you",
   "live.people.tip.other": "Has this project open",
   "live.people.windows": "Open in {n} windows",
+  "live.people.pointers": "Show other people's pointers",
   "live.paused.lost": "Connection lost. You can look around, and editing comes back by itself.",
   "live.paused.signedOut": "You are signed out. You can look around, but not edit.",
   "live.paused.cannotSave": "The server cannot save right now. Editing is paused until it can.",
