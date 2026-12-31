@@ -4,6 +4,7 @@ import { canTrunks, spliceCan } from "@/core/cansplice";
 import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { cavityTable } from "@/core/factories";
+import { DEFAULT_FIND_OPTIONS, replaceAll } from "@/core/find";
 import { movePin } from "@/core/movepin";
 import { connectNet } from "@/core/netconnect";
 import { normalizeDoc } from "@/core/normalize";
@@ -17,6 +18,7 @@ import {
 } from "@/core/rewire";
 import { routeWires, wireRowsWithLength } from "@/core/routing";
 import { Store } from "@/core/store";
+import { importTableRows } from "@/core/tableops";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { addLengthColumn, moveNotesToLength } from "@/core/wirelengths";
@@ -117,6 +119,33 @@ describe("the length of a wire", () => {
     writeCell(doc, "tA", 0, LENGTH, "");
     expect([lengthAt(doc, "A"), lengthAt(doc, "B")]).toEqual(["", ""]);
     expect(cutTo(doc)).toEqual([undefined]);
+  });
+
+  it("is written whole at both ends, however it gets into the table, and is one step to undo", () => {
+    const store = new Store();
+    store.load(wired());
+    const type = (value: string) => store.edit((doc) => void typeLength(doc, "A", 0, value));
+    type("970.5");
+    expect([lengthAt(store.doc, "A"), lengthAt(store.doc, "B")]).toEqual(["971", "971"]);
+    type("1,200");
+    expect([lengthAt(store.doc, "A"), lengthAt(store.doc, "B")]).toEqual(["1200", "1200"]);
+    // the same length typed another way is no change
+    type("1199.5");
+    store.undo();
+    expect([lengthAt(store.doc, "A"), lengthAt(store.doc, "B")]).toEqual(["971", "971"]);
+
+    const replaced = wired("971");
+    replaceAll(replaced, "971", "1,199.5", DEFAULT_FIND_OPTIONS);
+    expect([lengthAt(replaced, "A"), lengthAt(replaced, "B"), cutTo(replaced)]).toEqual([
+      "1200",
+      "1200",
+      [1200],
+    ]);
+
+    const imported = wired();
+    importTableRows(imported, "tA", [imported.tables[0]!.head!, ["1", "", "B", "1", "970.5", "1,200"]]);
+    expect(imported.tables[0]!.rows[0]).toEqual(["1", "", "B", "1", "971", "1,200"]);
+    expect(cutTo(imported)).toEqual([971]);
   });
 
   it("goes to both ends when it was typed before the wire was made, on either side", () => {

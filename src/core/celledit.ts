@@ -15,6 +15,7 @@ import {
   setCell,
   tableColumns,
 } from "./cavity";
+import { cutLengthText } from "./length";
 import {
   arrivals,
   changeTables,
@@ -75,11 +76,11 @@ export function writeText(
   renamed?: ReadonlyMap<string, string>,
 ): boolean {
   const cells = table.rows[row]!;
+  const cols = tableColumns(table);
   if (!saysWhere(table, col)) {
-    setCell(cells, col, value);
+    setCell(cells, col, isCavityTable(table) && col === cols.length ? cutLengthText(value) : value);
     return false;
   }
-  const cols = tableColumns(table);
   const tables = cavityTables(doc);
   const ct = tables.find((c) => c.table === table);
   const near = ct && { ct, row: cells };

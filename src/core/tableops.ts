@@ -6,6 +6,7 @@ import { adoptCables } from "./cables";
 import { findTable } from "./doc";
 import { cell, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import { fixedType, isOnlyRowOfPin, keepsPinColumns, rowsOfType } from "./fixedpins";
+import { cutLengthText } from "./length";
 import { changeTables } from "./lengthrule";
 import { adoptNets } from "./nets";
 import { clearRow } from "./rewire";
@@ -142,7 +143,11 @@ export function importTableRows(doc: HarnessDoc, tableId: string, rows: readonly
   const unmeasured = changeTables(doc, [table], () => {
     table.head = [...head];
     table.rows = body.length ? body.map((row) => [...row]) : [blankRow(head.length)];
-    for (const row of table.rows) while (row.length < head.length) row.push("");
+    const { length } = isCavityTable(table) ? tableColumns(table) : {};
+    for (const row of table.rows) {
+      while (row.length < head.length) row.push("");
+      if (length !== undefined) row[length] = cutLengthText(row[length]!);
+    }
   });
   // importing a pin-out with nets or cables in it is asking for them
   const { net, cable } = tableColumns(table);

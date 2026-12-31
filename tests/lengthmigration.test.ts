@@ -262,7 +262,7 @@ describe("what is left in Notes", () => {
   });
 
   it("is a length whose other end says another, however it is put", () => {
-    for (const other of ["790", "approx 700", "1,200", "3", "~970"]) {
+    for (const other of ["790", "approx 700", "1,200", "0,500", "3", "~970"]) {
       const doc = old({ A: [["1", "B", "1", "500"]], B: [["1", "A", "1", other]] });
       expect([other, moveNotesToLength(doc)]).toEqual([other, counts({ differ: 1 })]);
       expect([at(doc, "A"), at(doc, "B")]).toEqual([
@@ -314,10 +314,9 @@ describe("what is left in Notes", () => {
     for (const text of [
       "~990",
       "approx 830",
-      "1,200",
       "1.200",
-      "1,200 mm",
-      "12,500",
+      "0,500",
+      "1,200,000",
       "3",
       "9.5",
       "1 200",
@@ -330,7 +329,7 @@ describe("what is left in Notes", () => {
         ["", ""],
       ]);
     }
-    for (const text of ["970", "10", "1.25 m", "38.5 in"])
+    for (const text of ["970", "10", "1,200", "1,200 mm", "1.25 m", "38.5 in"])
       expect(moveNotesToLength(old({ A: [["1", "B", "1", text]] }))).toEqual(counts({ moved: 1 }));
   });
 

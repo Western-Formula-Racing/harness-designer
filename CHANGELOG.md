@@ -15,9 +15,10 @@ All notable changes to this project are documented here. The format follows
   relinked table and a column that no longer says where the wires go clear it at the other end too. Where the two ends disagree,
   typing another pin for the wire clears both lengths: only typing a length settles it. A pasted connector has none. Deleting a
   CAN splice adds up the lengths of the two pieces, or says that they were cleared.
-- **Thousands are written without a separator.** `1,200` typed in millimetres as the length of a wire counts as no length, since
-  it can be read two ways. The workbook gives every wire length in millimetres, to the tenth, the same in the picture, the pin
-  tables and the wire list.
+- **Wires are cut to whole millimetres**, rounded up. `970.5` typed as the length of a wire is written as `971`, and `38 in` is
+  966 mm in the lists. A comma before three digits is that of the thousands and a point that of the decimals: `1,200` is 1200 mm,
+  and `1.200` is 1.2, so 2. The lengths of branches are read as before. The workbook gives every wire length in millimetres, the
+  same in the picture, the pin tables and the wire list.
 - **Wires are no longer cut to the sum of their branches**, for now. A wire with no length typed has none in the lists. The
   lengths of the branches stay in the drawing, for its dimensions and scale.
 - **Lengths kept in Notes move to the new column**, once, as a drawing is first opened. Those of wires to a splice stay in Notes,

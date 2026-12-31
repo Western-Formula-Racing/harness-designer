@@ -356,9 +356,10 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
 ### Lunghezze dei fili
 
 Una tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagliato il filo, a uno dei due capi, e anche
-l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`. Scrivi
-le migliaia senza separatore: `1200`. In millimetri `1,200` e `1.200` si leggono in due modi, quindi il filo resta senza misura
-e Verifica lo segnala.
+l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`. I fili si
+tagliano a millimetri interi, arrotondati per eccesso: scrivi `970.5` e la cella dice `971`, e `38 in` nelle distinte è 966 mm.
+In millimetri la virgola prima di tre cifre è quella delle migliaia e il punto quello dei decimali, all'inglese: `1,200` è 1200,
+e `1.200` è 1.2, quindi 2.
 
 - Verso uno **splice** è la lunghezza di quel tratto, dal pin allo splice.
 - È la sola lunghezza usata in distinta fili, CSV, cartella Excel, cavi e finestra del bus CAN. Un filo che non ce l'ha, o che
@@ -386,7 +387,7 @@ messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a 
 
 - quelle dei fili verso uno splice, che erano di tutto il percorso
 - quelle su cui i due capi non concordano, nelle Note o nella Lunghezza
-- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, `1,200`, un numero sotto 10, una riga senza cavità,
+- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, un numero sotto 10, una riga senza cavità,
   un filo attraverso una coppia accoppiata o un connettore con lo stesso nome di un altro
 
 L'apertura sposta le tabelle per far posto alla colonna e dice quante stanno ancora su qualcosa. Il file viene scritto solo alla
@@ -403,8 +404,8 @@ prima modifica o al salvataggio. Un disegno senza lunghezze nelle Note riceve la
 - **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
 
 Le lunghezze sono in millimetri, al posto della sezione, che va in fondo. Sono quelle di
-[Lunghezze dei fili](#lunghezze-dei-fili). Tabelle dei pin, immagine e distinta danno a un filo la stessa lunghezza, al decimo
-di millimetro. Una vuota non è nota, o i due capi non concordano. Un testo come `TBD` resta nella tabella dei pin.
+[Lunghezze dei fili](#lunghezze-dei-fili). Tabelle dei pin, immagine e distinta danno a un filo la stessa lunghezza, in
+millimetri interi. Una vuota non è nota, o i due capi non concordano. Un testo come `TBD` resta nella tabella dei pin.
 
 La cartella è una copia: modificarla non cambia il disegno.
 

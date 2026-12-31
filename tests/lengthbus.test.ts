@@ -440,8 +440,7 @@ describe("the lengths in the CAN bus window", () => {
     expect(text("970", "")).toBe("H 970 mm, L canBus.noLength");
     expect(text("", "")).toBe("canBus.noLength");
     expect(text("970", "970")).toBe("970 mm");
-    // to the millimetre these two would read the same
-    expect(text("1199.6", "1200.4")).toBe("H 1.1996 m, L 1.2004 m");
+    expect(text("1199.6", "1200.4")).toBe("H 1.2 m, L 1.201 m");
   });
 
   it("are drawn beside the wires", () => {
@@ -588,12 +587,12 @@ describe("the check of lengths", () => {
     expect(problems(cabled(["970", "300"]))).toEqual(["validate.lengthCable"]);
   });
 
-  it("tells apart two lengths that read the same", () => {
+  it("tells apart two lengths that nearly read the same", () => {
     branches.cut = true;
     const said = (typed: string) =>
       validateDoc(bus([typed, typed], undefined, "1200.4 mm"), keys).find((i) => i.rule === "wire-lengths")
         ?.message;
-    expect(said("1199.6")).toBe("validate.lengthBranches A.1 B.3 1.1996 m 1.2004 m");
+    expect(said("1200.6")).toBe("validate.lengthBranches A.1 B.3 1.201 m 1.2004 m");
     expect(said("970")).toBe("validate.lengthBranches A.1 B.3 970 mm 1.2004 m");
   });
 

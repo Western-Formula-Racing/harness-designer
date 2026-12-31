@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { canTrunks, spliceCan } from "@/core/cansplice";
-import { tableColumns } from "@/core/cavity";
+import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
 import { normalizeDoc } from "@/core/normalize";
@@ -83,43 +83,61 @@ const listed = (doc: HarnessDoc): Value[] =>
   under(named(book(doc), t("table.title.wirelist")), t("table.head.wireLength"));
 const cutTo = (doc: HarnessDoc) => wireRowsWithLength(doc).map((w) => w.lengthMm);
 
-describe("a length that can be read two ways", () => {
-  it.each(["1,200", "1.200", "1,200 mm", "12,000", "1.200 millimetri"])("is none: %s", (length) => {
+describe("a comma and a point in a length", () => {
+  it.each([
+    ["1,200", 1200],
+    ["1,200 mm", 1200],
+    ["12,000", 12000],
+    ["1.200", 2],
+    ["970.5", 971],
+  ])("are that of the thousands and that of the decimals: %s is %i mm in every list", (length, mm) => {
     const doc = both(length);
-    expect(cutTo(doc)).toEqual([undefined]);
-    const issues = validateDoc(doc, (key, vars) => `${key} ${String(vars?.["text"])}`);
-    expect(issues.filter((i) => i.rule === "wire-lengths").map((i) => i.message)).toEqual([
-      `validate.lengthText ${length}`,
-    ]);
-    // seen on the connector, as it was typed, and nowhere that wires are cut from
-    expect(onSheet(doc, "A")).toEqual([length]);
-    expect(listed(doc)).toEqual([""]);
+    expect(cutTo(doc)).toEqual([mm]);
+    expect(validateDoc(doc, (key) => key).filter((i) => i.rule === "wire-lengths")).toEqual([]);
+    expect(onSheet(doc, "A")).toEqual([mm]);
+    expect(listed(doc)).toEqual([mm]);
   });
 
-  it("stays in Notes, and is not the same as either thing it can mean", () => {
+  it.each(["0,500", "1200,500", "1,200,000", "1.200,5"])(
+    "are no length where they are neither: %s",
+    (length) => {
+      const doc = both(length);
+      expect(cutTo(doc)).toEqual([undefined]);
+      const issues = validateDoc(doc, (key, vars) => `${key} ${String(vars?.["text"])}`);
+      expect(issues.filter((i) => i.rule === "wire-lengths").map((i) => i.message)).toEqual([
+        `validate.lengthText ${length}`,
+      ]);
+      // seen on the connector, as it was typed, and nowhere that wires are cut from
+      expect(onSheet(doc, "A")).toEqual([length]);
+      expect(listed(doc)).toEqual([""]);
+    },
+  );
+
+  it("are read the same in Notes, where a number under 10 stays", () => {
     const head = HEAD.map((h) => (h === "Length (mm)" ? "Notes" : h));
     const doc = drawing(
       [
         ["1", "1,200"],
-        ["2", "970"],
+        ["2", "970.5"],
+        ["3", "1.200"],
       ],
       [],
       head,
     );
-    expect(moveNotesToLength(doc)).toMatchObject({ moved: 1 });
-    expect(doc.tables[0]!.rows.map((row) => row[doc.tables[0]!.head!.indexOf("Notes")])).toEqual([
-      "1,200",
-      "",
-    ]);
-    expect(cutTo(doc)).toEqual([undefined, 970]);
-    expect(["1.2", "1200"].map((mm) => sameLength("1,200", mm))).toEqual([false, false]);
+    expect(moveNotesToLength(doc)).toMatchObject({ moved: 2, unclear: 1 });
+    const { rows, head: headings } = doc.tables[0]!;
+    expect(rows.map((row) => row[headings!.indexOf("Notes")])).toEqual(["", "", "1.200"]);
+    expect(rows.map((row) => cell(row, tableColumns(doc.tables[0]!).length))).toEqual(["1200", "971", ""]);
+    expect(cutTo(doc)).toEqual([1200, 971, undefined]);
+    expect(["1.2", "1200"].map((mm) => sameLength("1,200", mm))).toEqual([false, true]);
     expect(sameLength("1.200 m", "1200")).toBe(true);
   });
 
-  it("is not added to the other piece when a CAN splice is taken out", () => {
+  it("are read before the two pieces are added when a CAN splice is taken out", () => {
     for (const [near, whole] of [
-      ["1,200", undefined],
-      ["1200.25", 1700.8],
+      ["1,200", 1701],
+      ["1200.25", 1702],
+      ["0,500", undefined],
     ] as const) {
       const doc = drawing(
         [
@@ -150,12 +168,14 @@ describe("a length that can be read two ways", () => {
     }
   });
 
-  it("is still the length of a branch, which the program divides that far itself", () => {
+  it("are both that of the decimals in a branch, which the program divides that far itself", () => {
     const doc = drawing([]);
     const branch = doc.segments[0]!;
     branch.len = "195 mm";
     for (let times = 0; times < 3; times++) branch.len = halfLength(branch.len);
     expect(branch.len).toBe("24.375 mm");
+    expect(halfLength("48,75 mm")).toBe("24,375 mm");
+    expect(branchLengthMm(doc, { ...branch, len: "24,375 mm" })).toBe(24.375);
     doc.scale = { on: true, mmPerSquare: 5 };
     const opened = normalizeDoc(JSON.parse(JSON.stringify(doc)));
     expect(branchLengthMm(opened, opened.segments[0])).toBe(24.375);
@@ -179,9 +199,9 @@ describe("lengths under a heading in millimetres", () => {
   );
 
   it("are millimetres on the sheet of a connector and on the one with every pin table", () => {
-    expect(onSheet(doc, "A")).toEqual([1200, 965.2, "TBD", 500]);
-    expect(under(named(book(doc), t("book.all")), "Length (mm)").slice(0, 3)).toEqual([1200, 965.2, "TBD"]);
-    expect(listed(doc)).toEqual([1200, 965.2, ""]);
+    expect(onSheet(doc, "A")).toEqual([1200, 966, "TBD", 500]);
+    expect(under(named(book(doc), t("book.all")), "Length (mm)").slice(0, 3)).toEqual([1200, 966, "TBD"]);
+    expect(listed(doc)).toEqual([1200, 966, ""]);
   });
 
   it("are not left under a heading that says no unit", () => {
@@ -194,12 +214,12 @@ describe("lengths under a heading in millimetres", () => {
         [],
         HEAD.map((h) => (h === "Length (mm)" ? plain : h)),
       );
-      expect(under(named(book(old), "A"), unit)).toEqual([965.2]);
+      expect(under(named(book(old), "A"), unit)).toEqual([966]);
     }
   });
 });
 
-describe("tenths of a millimetre", () => {
+describe("part of a millimetre", () => {
   const doc = drawing([
     ["1", "1234.5"],
     ["2", "1234.6 mm"],
@@ -211,17 +231,17 @@ describe("tenths of a millimetre", () => {
   ]);
   const inCable = t("wirelist.inCable", { name: "C1" });
 
-  it("are kept in the workbook, as numbers", () => {
-    expect(listed(doc)).toEqual([1234.5, 1234.6, 2_000_000, 1000.5, 1200.5, 2500.4, inCable, inCable]);
-    expect(onSheet(doc, "A")).toEqual([1234.5, 1234.6, 2_000_000, 1000.5, 1200.5, 2500.4, 2500.4]);
-    expect(under(named(book(doc), t("book.splices")), t("table.head.wireLength"))).toEqual([1000.5]);
-    expect(under(named(book(doc), "G1"), t("table.head.wireLength"))).toEqual([1200.5]);
+  it("is rounded up in the workbook, whose lengths are whole numbers", () => {
+    expect(listed(doc)).toEqual([1235, 1235, 2_000_000, 1001, 1201, 2501, inCable, inCable]);
+    expect(onSheet(doc, "A")).toEqual([1235, 1235, 2_000_000, 1001, 1201, 2501, 2501]);
+    expect(under(named(book(doc), t("book.splices")), t("table.head.wireLength"))).toEqual([1001]);
+    expect(under(named(book(doc), "G1"), t("table.head.wireLength"))).toEqual([1201]);
   });
 
-  it("are kept in the CSV and in the list on the sheet, which are written as before", () => {
+  it("is rounded up in the CSV and in the list on the sheet as well", () => {
     const { wires, headings, cables } = routedWireList(t, doc);
     const lengths = (rows: string[][]): string[] => rows.map((row) => row[6]!);
-    const written = ["1.2345 m", "1.2346 m", "2000 m", "1.0005 m", "1.2005 m", "2.5004 m", inCable, inCable];
+    const written = ["1.235 m", "1.235 m", "2000 m", "1.001 m", "1.201 m", "2.501 m", inCable, inCable];
     expect(lengths(wireListRows(wires, cables))).toEqual(written);
     expect(lengths(parseCsv(wireListCsv(wires, headings, cables)))).toEqual([
       t("table.head.length"),
@@ -239,7 +259,7 @@ describe("tenths of a millimetre", () => {
     expect(wireListCsv(whole.wires, whole.headings).split("\r\n").slice(1)).toEqual([
       "1;A.1;B.1;;;22 AWG;1.235 m",
       "2;A.2;B.2;;;22 AWG;970 mm",
-      "3;A.3;B.3;;;22 AWG;965.2 mm",
+      "3;A.3;B.3;;;22 AWG;966 mm",
       "4;A.4;B.4;;;22 AWG;1.5 m",
     ]);
   });
@@ -324,15 +344,16 @@ describe("the picture, the pin sheets and the wire list", () => {
 
   const CASES: [what: string, a: Row, b: Row | undefined, says: Value, list: Value | undefined][] = [
     ["typed in metres", ["1", "1.2 m"], ["1", "1200"], 1200, 1200],
-    ["typed in inches", ["2", "38 in"], ["2", "38 in"], 965.2, 965.2],
-    ["typed with a tenth", ["3", "1234.5"], ["3", "1234.5"], 1234.5, 1234.5],
+    ["typed in inches", ["2", "38 in"], ["2", "38 in"], 966, 966],
+    ["typed with a tenth", ["3", "1234.5"], ["3", "1234.5"], 1235, 1235],
     ["typed at one end", ["4", "970"], ["4", ""], 970, 970],
     ["blank", ["5", ""], ["5", ""], "", ""],
     ["no length yet", ["6", "TBD"], ["6", "TBD"], "TBD", ""],
     ["no length yet at one end", ["7", "TBD"], ["7", "500"], 500, 500],
-    ["read two ways", ["8", "1,200"], ["8", "1,200"], "1,200", ""],
+    ["typed with a comma", ["8", "1,200"], ["8", "1,200"], 1200, 1200],
+    ["typed with a comma that means nothing", ["19", "0,500"], ["19", "0,500"], "0,500", ""],
     ["two that disagree", ["9", "970"], ["9", "790"], "", ""],
-    ["two that are the same but for rounding", ["10", "800"], ["10", "800.4"], 800, 800],
+    ["two that are the same once rounded", ["10", "38 in"], ["10", "965.2"], 966, 966],
     ["in a cable", ["11", "0.45 m", "B", "C1"], ["11", "450", "A", "C1"], 450, 450],
     ["in a cable, typed for its other wire", ["12", "", "B", "C1"], ["12", "", "A", "C1"], 450, 450],
     ["in a cable whose wires disagree", ["13", "300", "B", "C2"], ["13", "300", "A", "C2"], "", ""],
@@ -340,7 +361,7 @@ describe("the picture, the pin sheets and the wire list", () => {
     ["to a splice", ["15", "15 cm", "S1"], undefined, 150, 150],
     ["to a splice, blank", ["16", "", "S1"], undefined, "", ""],
     ["of a pin with no wire", ["17", "0.5 m", ""], undefined, 500, undefined],
-    ["of a pin with no wire, read two ways", ["18", "1.200", ""], undefined, "1.200", undefined],
+    ["of a pin with no wire, with a comma", ["18", "1,200", ""], undefined, 1200, undefined],
   ];
 
   it("agree on every length", async () => {

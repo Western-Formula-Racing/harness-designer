@@ -33,7 +33,7 @@ it("gives a cable the same length whatever order its wires are in", () => {
   const of = (...lengths: string[]) => cableStates(cable(lengths))[0]!.lengthMm;
   expect(of("970", "969.6", "970.4")).toBeNull();
   expect(of("970.4", "970", "969.6")).toBeNull();
-  expect(of("970", "970.2", "970.4")).toBe(970);
+  expect(of("970.1", "970.2", "971")).toBe(971);
 });
 
 describe("a wire across a mated pair", () => {

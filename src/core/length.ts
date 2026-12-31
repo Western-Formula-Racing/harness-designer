@@ -59,18 +59,45 @@ export function parseLengthMm(value: string | undefined): number | null {
   return factor === undefined ? null : amount * factor;
 }
 
+/** A number of millimetres with three digits after a comma, and with decimals or without: `1,200`, `1,200.5 mm`. */
+const GROUPED = /^([0-9]+),([0-9]{3})(?=(?:\.[0-9]+)?\s*(?:mm|mill[a-z]+)?\.?$)/i;
+
 /**
- * Millimetres a wire is cut to, from what is typed as its length. It is
- * `parseLengthMm`, except that `1,200` and `1.200 mm` are no length: they are
- * twelve hundred to one reader and one and a fifth to another, and a wire with
- * no length is measured where one cut to the wrong one is scrap. In metres the
- * three digits are the millimetres, and in a branch they can be half of a half.
+ * What is typed as the length of a wire, in millimetres and as exact as it was
+ * typed. A comma before three digits is that of the thousands and a point is
+ * that of the decimals: `1,200` is twelve hundred and `1.200` is one and a
+ * fifth. `0,500` is neither, and no length. In metres the three digits are the
+ * millimetres, and in a branch, which the program divides and writes with the
+ * comma it had, they can be half of a half: `parseLengthMm` reads those.
+ */
+export function typedLengthMm(value: string): number | null {
+  const text = value.trim();
+  const [, thousands, hundreds] = GROUPED.exec(text) ?? [];
+  if (thousands === undefined) return parseLengthMm(text);
+  return /^[1-9][0-9]{0,2}$/.test(thousands)
+    ? parseLengthMm(text.replace(GROUPED, `${thousands}${hundreds}`))
+    : null;
+}
+
+/**
+ * Whole millimetres a wire is cut to, from what is typed as its length. Part of
+ * one is rounded up, since a wire a little long still fits. What is left over
+ * from converting is not a part of one: 1.001 m is 1001 mm.
  */
 export function parseCutLengthMm(value: string): number | null {
-  const mm = parseLengthMm(value);
-  const thousands = /^([0-9]+)[.,]([0-9]{3})(?![0-9])/.exec(value.trim());
-  // the number as it is written, so its unit is the millimetre
-  return thousands && mm === Number(`${thousands[1]}.${thousands[2]}`) ? null : mm;
+  const mm = typedLengthMm(value);
+  return mm === null ? null : Math.max(1, Math.ceil(Number(mm.toFixed(3))));
+}
+
+/**
+ * A length as it is kept in a table: a number of millimetres is written whole,
+ * `970.5` as `971` and `1,200` as `1200`, so that what is read there is what the
+ * wire is cut to. One in another unit stays as it was measured, and so does text.
+ */
+export function cutLengthText(value: string): string {
+  const [, unit] = /^[0-9]+(?:[.,][0-9]+)+(\s*(?:mm\.?)?)$/i.exec(value.trim()) ?? [];
+  const mm = unit === undefined ? null : parseCutLengthMm(value);
+  return mm === null ? value : `${mm}${unit}`;
 }
 
 /** Millimetres as a bare number, to the tenth: under a heading that says the unit. */

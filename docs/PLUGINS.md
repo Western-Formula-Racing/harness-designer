@@ -219,6 +219,7 @@ interface RoutedWire {
 
 - `wire.typedMm` è quello che dicono le tabelle: assente se nessuno dei due capi ha una lunghezza leggibile,
   `null` se i due capi ne hanno due diverse. In entrambi i casi il filo non ha una lunghezza di taglio.
+- Una lunghezza di taglio è in millimetri interi, arrotondata per eccesso. `branchMm` non è arrotondata.
 - Le righe della lista fili (`WireRow`) hanno la stessa lunghezza di taglio in `lengthMm`, assente se non è
   nota. Nelle regole si legge da `routes[i].lengthMm`: lì `wire.lengthMm` non è compilato.
 - **Un filo ricollegato perde la sua lunghezza, e con `api.edit` tocca al plugin toglierla.** I comandi
@@ -557,6 +558,7 @@ interface RoutedWire {
 
 - `wire.typedMm` is what the tables say: absent when neither end has a readable length, `null` when the two
   ends have different ones. Either way the wire has no cut length.
+- A cut length is in whole millimetres, rounded up. `branchMm` is not rounded.
 - The rows of the wire list (`WireRow`) carry the same cut length in `lengthMm`, absent when it is not known.
   In a rule, read it from `routes[i].lengthMm`: `wire.lengthMm` is not filled in there.
 - **A wire that is re-pointed loses its length, and through `api.edit` the plugin has to clear it.** The

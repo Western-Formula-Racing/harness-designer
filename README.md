@@ -418,8 +418,9 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
 ### Wire lengths
 
 A pin table has a **Length (mm)** column. Type the length a wire is cut to, at either end, and the other end gets it too.
-A bare number is millimetres; `1.2 m`, `97 cm` and `38 in` work as well. Write thousands without a separator: `1200`. In
-millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length and Check says so.
+A bare number is millimetres; `1.2 m`, `97 cm` and `38 in` work as well. Wires are cut to whole millimetres, rounded up: type
+`970.5` and the cell says `971`, and `38 in` is 966 mm in the lists. In millimetres a comma before three digits is that of the
+thousands and a point that of the decimals: `1,200` is 1200, and `1.200` is 1.2, so 2.
 
 - To a **splice** it is the length of that piece, from the pin to the splice. Each wire at a splice has its own.
 - It is the only length used in the wire list, CSV, Excel workbook, cables and CAN bus window. A wire without one, or with
@@ -448,7 +449,7 @@ message says how many. These stay in Notes and are counted in the message, to be
 
 - those of wires to a splice, which were the whole run
 - those where the two ends disagree, in Notes or in Length
-- those that are not clearly the length of one wire, such as `~990`, `1,200`, a number under 10, a row with no cavity, a wire
+- those that are not clearly the length of one wire, such as `~990`, a number under 10, a row with no cavity, a wire
   across a mated pair or a connector with the same name as another
 
 Opening moves tables aside for the new column and says how many still lie on something. The file itself is written only at the
@@ -465,8 +466,8 @@ first edit or save. A drawing with none in Notes gets the column from **Insert â
 - **A sheet for each connector**, with its picture from the wire side and its pin table, wire colours included.
 
 The lengths are in millimetres, in the place of the wire size, with the size last. They are the ones under
-[Wire lengths](#wire-lengths). The pin tables, the picture and the wire list give a wire the same length, to a tenth of a
-millimetre. A blank one is not known, or its two ends disagree. Text such as `TBD` stays in the pin table.
+[Wire lengths](#wire-lengths). The pin tables, the picture and the wire list give a wire the same length, in whole
+millimetres. A blank one is not known, or its two ends disagree. Text such as `TBD` stays in the pin table.
 
 The workbook is a copy: changing it changes nothing in the drawing.
 
