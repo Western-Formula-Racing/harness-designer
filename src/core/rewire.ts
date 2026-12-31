@@ -1,7 +1,7 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
 import { anchorOf, canSpliceOfTable, rejoinTrunk } from "./cansplice";
-import { findNode, findSegment, isCanSplice, isSpliceNode } from "./doc";
+import { findNode, findSegment, isLineSplice, isSpliceNode } from "./doc";
 import {
   DEST_RE,
   cavityTables,
@@ -584,7 +584,7 @@ export function releaseCavity(doc: HarnessDoc, end: End): void {
  */
 export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): number {
   const wires = connectionCount(doc, name);
-  const splice = doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === name);
+  const splice = doc.nodes.find((n) => isLineSplice(n) && n.name.trim() === name);
   const place = splice && anchorOf(doc, splice);
   if (splice) rejoinTrunk(doc, name);
   const tables = cavityTables(doc);

@@ -3,7 +3,7 @@ import { cableMismatches, cableStates } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
-import { findNode, isCanSplice, nodeForTable, tableForNode, titleMatchesName } from "./doc";
+import { findNode, isLineSplice, nodeForTable, tableForNode, titleMatchesName } from "./doc";
 import {
   cavityTables,
   cell,
@@ -139,7 +139,7 @@ const duplicateCavities: ValidationRule = {
         byCavity.set(cavity, list);
       }
 
-      const canSplice = isCanSplice(nodeForTable(doc, table));
+      const canSplice = isLineSplice(nodeForTable(doc, table));
       for (const [cavity, all] of byCavity) {
         // H and L of a CAN splice have a row for each wire, and one may be waiting for its wire
         const dests = canSplice ? all.filter(Boolean) : all;

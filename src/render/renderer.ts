@@ -7,7 +7,7 @@ import {
   findNode,
   findSegment,
   findTable,
-  isCanSplice,
+  isLineSplice,
   mateOf,
   nodeDegree,
   nodeForTable,
@@ -47,6 +47,7 @@ import { tableDiagnostics } from "./tableDiagnostics";
 import { withoutScreenMarks } from "./screenonly";
 import { drawTable, drawTableNote, setSuggestions, tableSize } from "./tables";
 import { isWaiting } from "@/core/canbus";
+import { canBeOnLine } from "@/core/cansplice";
 import { drawTag, drawTagNote, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
@@ -281,10 +282,11 @@ export class Renderer implements RendererApi {
     const picked = this.store.selection;
     if (!exporting && picked?.type === "node") {
       const node = findNode(doc, picked.id);
-      if (node?.kind === "connector" && !isCanSplice(node) && !plugOf(doc, node.id))
+      if (node && canBeOnLine(doc, node)) drawJoinHandle(node, this.t, gConnectors);
+      else if (node?.kind === "connector" && !isLineSplice(node) && !plugOf(doc, node.id))
         this.drawFacingPicker(node, gConnectors);
     }
-    // what a CAN splice is joined to a connector by, on one that is selected or goes nowhere yet
+    // what a splice on a line is joined to a connector by, on one that is selected or goes nowhere yet
     if (!exporting)
       for (const table of doc.tables) {
         const splice = table.tag === undefined ? undefined : nodeForTable(doc, table);

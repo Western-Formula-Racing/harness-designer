@@ -1,85 +1,137 @@
 /**
- * A CAN splice as one thing on the bus: put on the line, told how far along it is
- * and how long its stub is, and joined to a connector by dragging or by name.
+ * A splice as one thing on a line, which is a CAN bus or any other wire: put on
+ * it, told how far along it is and how long its stubs are, and joined to
+ * connectors by dragging or by name.
  */
 import type { AppContext } from "@/app/context";
 import { segmentPath } from "@/core/branchpath";
-import { busOfSplice, canBuses, canPins, type CanBus, type CanNode, type CanPoint } from "@/core/canbus";
+import {
+  allLines,
+  busOfSplice,
+  conductorsOf,
+  eachOf,
+  freePins,
+  isPair,
+  type CanBus,
+  type CanNode,
+  type CanPoint,
+} from "@/core/canbus";
 import { pointOnBus, type CanPlan } from "@/core/canpoints";
-import { findNode, findSegment, findTable, isCanSplice, nodeForTable, segmentsOf } from "@/core/doc";
+import { canBeOnLine, putOnLine } from "@/core/cansplice";
+import {
+  cloneDoc,
+  findNode,
+  findSegment,
+  findTable,
+  isLineSplice,
+  isSpliceNode,
+  nodeForTable,
+  segmentsOf,
+} from "@/core/doc";
 import { projectPolyline } from "@/core/geometry";
 import { parseLengthMm } from "@/core/length";
 import { findModule } from "@/core/modules";
-import type { Point, Selection } from "@/core/types";
-import { joinable, nameOf, openPlan, saveBus } from "./canbus";
-import { datalist, select } from "./controls";
+import type { HarnessDoc, Point, Selection } from "@/core/types";
+import {
+  emptyNode,
+  joinable,
+  lineLabel,
+  nameOf,
+  namedNodes,
+  nodeFields,
+  nodeHeads,
+  openPlan,
+  saveBus,
+  type FieldMaker,
+} from "./canbus";
+import { datalist, iconButton, select, smallButton } from "./controls";
 import { openDialog } from "./dialogs";
 import type { MenuItem } from "./menu";
 
-/** What the card of a splice is about: one of the splices of a bus, there or to be made. */
+/** What the card of a splice is about: one of the splices of a line, there or to be made. */
 interface Card {
   bus: CanBus;
   index: number;
   point: CanPoint;
   total: string;
-  /** the buses it can be put on instead, when it is to be made and nobody pointed at one */
-  buses?: readonly CanBus[];
+  /** the lines it can be put on instead, when it is to be made */
+  choices?: readonly Card[];
+  /** makes the line of a plain splice, which is on none until it is saved */
+  first?: (doc: HarnessDoc) => void;
 }
 
-const emptyNode = (stub = ""): CanNode => ({ connector: "", pins: { H: "", L: "" }, stub });
+type Spot = NonNullable<CanPoint["spot"]>;
 
-/** One entry for each CAN bus that can be spliced where a branch was clicked. */
-export function canSpliceItems(app: AppContext, segmentId: string, world: Point): MenuItem[] {
+/** Entries for putting a splice where a branch was clicked: on its CAN bus, or on any wire in it. */
+export function spliceItems(app: AppContext, segmentId: string, world: Point): MenuItem[] {
   const segment = findSegment(app.doc, segmentId);
   const path = segment && segmentPath(app.doc, segment);
-  if (!path) return [];
-  return itemsAt(app, [{ segment: segmentId, share: projectPolyline(path, world) }]);
+  return path ? itemsAt(app, [{ segment: segmentId, share: projectPolyline(path, world) }]) : [];
 }
 
-/** The same at a junction of the bundle, which is where a bus is often spliced. */
-export const canJunctionItems = (app: AppContext, nodeId: string): MenuItem[] =>
+/** The same at a junction of the bundle, which is where a line is often spliced. */
+export const junctionSpliceItems = (app: AppContext, nodeId: string): MenuItem[] =>
   itemsAt(
     app,
     segmentsOf(app.doc, nodeId).map((s) => ({ segment: s.id, share: s.a === nodeId ? 0 : 1 })),
   );
 
-/** The branches of a junction are of the same bus, which is offered once. */
-function itemsAt(app: AppContext, spots: readonly NonNullable<CanPoint["spot"]>[]): MenuItem[] {
-  const found = canBuses(app.doc).flatMap((bus) => {
+/** The branches of a junction are of the same line, which is offered once. */
+function itemsAt(app: AppContext, spots: readonly Spot[]): MenuItem[] {
+  const lines = spots.flatMap((spot) => allLines(app.doc, spot.segment));
+  const cards = [...new Map(lines.map((bus) => [lineLabel(bus), bus])).values()].flatMap((bus): Card[] => {
     const place = spots.map((spot) => pointOnBus(app.doc, bus, spot)).find((p) => p !== null);
-    return place ? [{ bus, ...place }] : [];
+    return place ? [{ bus, ...place, total: bus.total }] : [];
   });
-  return found.map((place) => ({
-    label: found.length === 1 ? app.t("menu.canSplice") : app.t("menu.canSpliceOf", nameOf(place.bus)),
-    run: () => void cardFlow(app, { ...place, total: place.bus.total }),
-  }));
+  const buses = cards.filter(({ bus }) => isPair(bus));
+  const wires = cards.filter(({ bus }) => !isPair(bus));
+  // the net that is lit is the one somebody is working on
+  const lit = wires.find(({ bus }) => bus.net && bus.net === app.renderer.net?.name) ?? wires[0];
+  return [
+    ...buses.map((card) => ({
+      label: buses.length === 1 ? app.t("menu.canSplice") : app.t("menu.canSpliceOf", nameOf(card.bus)),
+      run: () => void cardFlow(app, card),
+    })),
+    ...(lit
+      ? [{ label: app.t("menu.wireSplice"), run: () => void cardFlow(app, { ...lit, choices: wires }) }]
+      : []),
+  ];
 }
 
-const atEnd = (bus: CanBus): Card => ({
-  bus,
-  index: bus.points.length,
-  point: { at: "", nodes: [] },
-  total: bus.total,
-});
-
-/** Puts a splice on a bus with no place pointed at: how far along it is says where it goes. */
-export function insertCanSplice(app: AppContext): void {
-  const buses = canBuses(app.doc);
-  if (buses[0]) void cardFlow(app, { ...atEnd(buses[0]), buses });
+/** Puts a splice on a line with no place pointed at: how far along it is says where it goes. */
+export function insertSplice(app: AppContext): void {
+  const choices = allLines(app.doc).map((bus): Card => ({
+    bus,
+    index: bus.points.length,
+    point: { at: "", nodes: [] },
+    total: bus.total,
+  }));
+  if (choices[0]) void cardFlow(app, { ...choices[0], choices });
   else app.toast.error(app.t("toast.canNone"));
 }
 
+/** The card of a splice that is there. A plain one is read as it would be on its line. */
 function cardOf(app: AppContext, spliceId: string): Card | null {
-  const bus = busOfSplice(app.doc, spliceId);
+  const plain = canBeOnLine(app.doc, findNode(app.doc, spliceId));
+  const first = (doc: HarnessDoc): void => void putOnLine(doc, app.t, spliceId);
+  let doc = app.doc;
+  if (plain) first((doc = cloneDoc(doc)));
+  const bus = busOfSplice(doc, spliceId);
   const index = bus?.points.findIndex((p) => p.splice === spliceId) ?? -1;
   const point = bus?.points[index];
-  if (bus && point) return { bus, index, point, total: bus.total };
+  if (bus && point) return { bus, index, point, total: bus.total, ...(plain ? { first } : {}) };
   app.toast.error(app.t("toast.can.gone"));
   return null;
 }
 
+/** Whether a node is a splice with a card to open: one on a line, or a plain one that can be. */
+export const hasSpliceCard = (doc: HarnessDoc, nodeId: string): boolean => {
+  const node = findNode(doc, nodeId);
+  return isLineSplice(node) || canBeOnLine(doc, node);
+};
+
 /** Opens the card of a splice that is there. */
-export function openCanSplice(app: AppContext, spliceId: string): void {
+export function openSplice(app: AppContext, spliceId: string): void {
   const card = cardOf(app, spliceId);
   if (card) void cardFlow(app, card);
 }
@@ -92,18 +144,19 @@ function connectorsOf(app: AppContext, over: Selection): string[] {
     over.type === "module"
       ? (findModule(doc, over.id)?.sockets.map((s) => findNode(doc, s.node ?? "")) ?? [])
       : [over.type === "node" ? findNode(doc, over.id) : table && nodeForTable(doc, table)];
-  return nodes.flatMap((n) => (n?.kind === "connector" && !isCanSplice(n) && n.name.trim()) || []);
+  return nodes.flatMap((n) => (n?.kind === "connector" && !isSpliceNode(n) && n.name.trim()) || []);
 }
 
 /**
- * Joins a splice to what its handle was let go of over, in place of what it went
- * to, with the stub as long as it was. When it cannot be told which pins that
- * takes, the card asks.
+ * Joins a splice to what its handle was let go of over. On a CAN bus that takes
+ * the place of what it went to, with the stub as long as it was, since a bus has
+ * one node at a splice; on any other wire it is one more. When it cannot be told
+ * which pins that takes, the card asks.
  */
-export function joinCanSplice(app: AppContext, spliceId: string, over: Selection): void {
+export function joinSplice(app: AppContext, spliceId: string, over: Selection): void {
   const table = over.type === "table" ? findTable(app.doc, over.id) : undefined;
   if (over.id === spliceId || (table && nodeForTable(app.doc, table)?.id === spliceId)) {
-    openCanSplice(app, spliceId);
+    openSplice(app, spliceId);
     return;
   }
   const names = connectorsOf(app, over);
@@ -115,23 +168,28 @@ export function joinCanSplice(app: AppContext, spliceId: string, over: Selection
   if (!card) return;
   const { bus, point } = card;
   const on = new Set([...bus.ends, ...bus.points.flatMap((p) => p.nodes.map((n) => n.connector))]);
-  const others = names.filter((name) => !on.has(name));
-  if (!others.length) {
+  const conductors = conductorsOf(bus.pins[0]);
+  const stub = (isPair(bus) ? point.nodes[0]?.stub : undefined) ?? point.stub ?? "";
+  const nodes = names.flatMap((connector): CanNode[] => {
+    const free = freePins(app.doc, connector, bus);
+    // a wire can go to two pins of one connector, and a bus goes to a device once
+    if (on.has(connector) && (isPair(bus) || !conductorsOf(free).length)) return [];
+    return [{ connector, pins: eachOf(conductors, (c) => free[c] ?? ""), stub }];
+  });
+  if (!nodes.length) {
     app.toast.error(app.t("toast.canJoin.on", { name: names[0]! }));
     return;
   }
-  const [was, ...rest] = point.nodes;
-  const nodes = others.map((connector): CanNode => {
-    const { H = "", L = "" } = canPins(app.doc, connector);
-    return { connector, pins: { H, L }, stub: was?.stub ?? point.stub ?? "" };
-  });
-  const ready = nodes.filter(({ pins }) => pins.H && pins.L);
-  const joined: Card = { ...card, point: { ...point, nodes: [(ready[0] ?? nodes[0])!, ...rest] } };
+  const ready = nodes.filter(({ pins }) => Object.values(pins).every(Boolean));
+  const added = (ready[0] ?? nodes[0])!;
+  const kept = isPair(bus) ? point.nodes.slice(1) : point.nodes;
+  const all = isPair(bus) ? [added, ...kept] : [...kept, added];
+  const joined: Card = { ...card, point: { ...point, nodes: all } };
   // a module with two connectors that would do is a choice, and not one to make for somebody
-  if (ready.length !== 1 || !finish(app, joined)) void cardFlow(app, joined);
+  if (ready.length !== 1 || !finish(app, joined, added.connector)) void cardFlow(app, joined);
 }
 
-/** The whole bus with what the card says, or without its splice. */
+/** The whole line with what the card says, or without its splice. */
 const planOf = ({ bus, index, point, total }: Card, keep = true): CanPlan => ({
   total,
   points: [
@@ -142,30 +200,27 @@ const planOf = ({ bus, index, point, total }: Card, keep = true): CanPlan => ({
 });
 
 /** Does what the card says, and leaves the splice selected so that its handle is there to be dragged. */
-function finish(app: AppContext, card: Card): boolean {
-  const result = saveBus(app, card.bus, planOf(card));
+function finish(app: AppContext, card: Card, joined?: string): boolean {
+  const result = saveBus(app, card.bus, planOf(card), card.first);
   if (!result.ok) return false;
   const { splice, nodes } = card.point;
   const made = result.splices[0];
-  const id = splice ?? app.doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === made)?.id;
+  const id = splice ?? app.doc.nodes.find((n) => isLineSplice(n) && n.name.trim() === made)?.id;
   if (id) app.store.select({ type: "node", id });
-  const name = nodes[0]?.connector;
+  const name = joined ?? nodes.map((n) => n.connector).join(", ");
   app.toast.show(name ? app.t("toast.canJoin.done", { name }) : app.t("toast.canJoin.next"));
   return true;
 }
 
-type Answer = { then: "save" | "remove" | "all"; card: Card } | { then: "bus"; bus: CanBus };
+type Answer = { then: "save" | "remove" | "all"; card: Card } | { then: "line"; card: Card };
 
 async function cardFlow(app: AppContext, start: Card): Promise<void> {
   let card = start;
   for (;;) {
     const answer = await form(app, card);
     if (!answer) return;
-    if (answer.then === "bus") {
-      card = { ...atEnd(answer.bus), point: card.point, buses: card.buses ?? [] };
-      continue;
-    }
     card = answer.card;
+    if (answer.then === "line") continue;
     if (answer.then === "all") {
       openPlan(app, card.bus, planOf(card), card.index);
       return;
@@ -180,89 +235,128 @@ async function cardFlow(app: AppContext, start: Card): Promise<void> {
 
 function form(app: AppContext, card: Card): Promise<Answer | null> {
   const { t } = app;
-  const { bus, point, buses = [] } = card;
-  const [first, ...rest] = point.nodes;
-  const node: CanNode = first ? { ...first, pins: { ...first.pins } } : emptyNode(point.stub);
+  const { bus, point, choices = [] } = card;
+  const nodes = point.nodes.length ? point.nodes.map((n) => ({ ...n })) : [emptyNode(bus, point.stub)];
   const draft = { at: point.at, total: card.total };
-  let other: CanBus | undefined;
+  let other: Card | undefined;
 
-  const written = (): Card => {
-    const connector = node.connector.trim();
-    const pins = { H: node.pins.H.trim(), L: node.pins.L.trim() };
-    const nodes = [...(connector ? [{ ...node, connector, pins }] : []), ...rest];
-    return { ...card, total: draft.total, point: { ...point, at: draft.at, nodes, stub: node.stub } };
-  };
   const answer = (then: "save" | "remove" | "all") => (): Answer =>
-    other ? { then: "bus", bus: other } : { then, card: written() };
+    other
+      ? { then: "line", card: other }
+      : {
+          then,
+          card: {
+            ...card,
+            total: draft.total,
+            point: { ...point, at: draft.at, nodes: namedNodes(nodes), stub: nodes[0]?.stub ?? "" },
+          },
+        };
 
+  // one that is on no line yet is put on it by saving, and until then there is nothing else to do with it
+  const more = [
+    ...(point.splice ? [{ label: t("dialog.canSplice.remove"), value: answer("remove") }] : []),
+    { label: t("dialog.canSplice.all"), value: answer("all") },
+  ];
   return openDialog<Answer | (() => Answer) | null>({
-    title: t("dialog.canSplice.title", nameOf(bus)),
+    title: t(choices.length ? "dialog.canSplice.add" : "dialog.canSplice.title", { line: lineLabel(bus) }),
     confirmLabel: t("dialog.canPoints.confirm"),
     cancelLabel: t("dialog.cancel"),
     className: "dialog--cansplice",
-    extra: [
-      ...(point.splice ? [{ label: t("dialog.canSplice.remove"), value: answer("remove") }] : []),
-      { label: t("dialog.canSplice.all"), value: answer("all") },
-    ],
+    extra: card.first ? [] : more,
     fillBody: (body, submit) => {
-      const field = (label: string, value: string, change: (value: string) => void): HTMLInputElement => {
+      const input: FieldMaker = (label, value, change) => {
+        const el = document.createElement("input");
+        el.type = "text";
+        el.autocomplete = "off";
+        el.value = value;
+        el.setAttribute("aria-label", label);
+        el.addEventListener("input", () => change(el.value));
+        return el;
+      };
+      const field = (label: string, el: HTMLElement): void => {
         const row = document.createElement("label");
         row.className = "cansplice__field nets";
-        const input = document.createElement("input");
-        input.type = "text";
-        input.autocomplete = "off";
-        input.value = value;
-        input.addEventListener("input", () => change(input.value));
-        row.append(label, input);
+        row.append(label, el);
         body.append(row);
-        return input;
       };
-      if (buses.length > 1) {
+      if (choices.length > 1) {
         const pick = select(
-          buses.map((b, i) => ({ value: String(i), label: b.ends.join(" – ") })),
-          String(buses.indexOf(bus)),
-          t("cmd.can"),
+          choices.map((c, i) => ({ value: String(i), label: lineLabel(c.bus) })),
+          String(choices.findIndex((c) => c.bus === bus)),
+          t("dialog.canSplice.line"),
           (value) => {
-            other = buses[Number(value)];
+            other = { ...choices[Number(value)]!, choices };
             submit();
           },
         );
-        const choice = document.createElement("div");
-        choice.className = "nets";
-        choice.append(pick);
-        body.append(choice);
+        field(t("dialog.canSplice.line"), pick);
       }
-      const at = field(t("dialog.canSplice.at", { name: bus.ends[0] }), draft.at, (v) => (draft.at = v));
-      field(t("dialog.canSplice.stub"), node.stub, (v) => (node.stub = v));
-      const to = field(t("dialog.canSplice.to"), node.connector, (v) => (node.connector = v));
-      to.setAttribute("list", "can-splice-connectors");
-      to.placeholder = t("dialog.canSplice.later");
-      const pins = {
-        H: field(t("dialog.canPoints.high"), node.pins.H, (v) => (node.pins.H = v)),
-        L: field(t("dialog.canPoints.low"), node.pins.L, (v) => (node.pins.L = v)),
-      };
+      const from = t("dialog.canSplice.at", { name: bus.ends[0] });
+      const at = input(from, draft.at, (v) => (draft.at = v));
+      field(from, at);
+      // how long the line is matters once: when nobody has said, or the splice would be past its end
+      const [far, whole] = [parseLengthMm(draft.at), parseLengthMm(draft.total)];
+      if (whole === null || (far !== null && far >= whole)) {
+        const label = t("dialog.canPoints.total", nameOf(bus));
+        field(
+          label,
+          input(label, draft.total, (v) => (draft.total = v)),
+        );
+      }
+
+      const table = document.createElement("table");
+      table.className = "canbus canbus--card nets";
       const making = document.createElement("p");
       making.className = "small canbus__new";
       const drawn = new Set(app.doc.nodes.map((n) => n.name.trim()));
       const tell = (): void => {
-        const name = node.connector.trim();
-        making.hidden = !name || drawn.has(name);
-        making.textContent = making.hidden ? "" : t("dialog.canPoints.new", { list: name });
+        const list = nodes.map((n) => n.connector.trim()).filter((name) => name && !drawn.has(name));
+        making.hidden = !list.length;
+        making.textContent = list.length ? t("dialog.canPoints.new", { list: list.join(", ") }) : "";
       };
-      const was = { connector: node.connector, pins: { ...node.pins } };
-      to.addEventListener("input", tell);
-      to.addEventListener("change", () => {
-        const name = to.value.trim();
-        // pins of the connector that was here say nothing about another one
-        const free = name === was.connector ? was.pins : canPins(app.doc, name);
-        for (const c of ["H", "L"] as const) pins[c].value = node.pins[c] = free[c] ?? "";
-      });
-      // how long the bus is matters once: when nobody has said, or the splice would be past its end
-      const [far, whole] = [parseLengthMm(draft.at), parseLengthMm(draft.total)];
-      if (whole === null || (far !== null && far >= whole))
-        field(t("dialog.canPoints.total", nameOf(bus)), draft.total, (v) => (draft.total = v));
-      tell();
-      body.append(making, datalist("can-splice-connectors", joinable(app)));
+      const fill = (): void => {
+        table.replaceChildren();
+        const head = table.insertRow();
+        for (const key of [...nodeHeads(bus), ""] as const) {
+          const th = document.createElement("th");
+          if (key) th.textContent = t(`dialog.canPoints.${key}`);
+          head.append(th);
+        }
+        for (const [i, node] of nodes.entries()) {
+          const row = table.insertRow();
+          const n = String(i + 1);
+          const fields = nodeFields(app, bus, node, n, input);
+          fields[0]!.placeholder = t("dialog.canSplice.later");
+          fields[0]!.addEventListener("input", tell);
+          for (const el of fields) row.insertCell().append(el);
+          row.insertCell().append(
+            iconButton("close", t("dialog.canSplice.off", { n }), () => {
+              nodes.splice(i, 1);
+              if (!nodes.length) nodes.push(emptyNode(bus));
+              fill();
+            }),
+          );
+        }
+        tell();
+      };
+      fill();
+      body.append(table);
+      // a bus has one node at a splice, and a second one is put on with a splice of its own
+      if (!isPair(bus))
+        body.append(
+          smallButton(t("dialog.canSplice.another"), () => {
+            nodes.push(emptyNode(bus));
+            fill();
+            table.querySelector<HTMLInputElement>("tr:last-child input")?.focus();
+          }),
+        );
+      if (card.first) {
+        const says = document.createElement("p");
+        says.className = "small";
+        says.textContent = t("dialog.canSplice.plain");
+        body.append(says);
+      }
+      body.append(making, datalist("can-connectors", joinable(app, bus)));
       return at;
     },
     confirmValue: answer("save"),

@@ -6,7 +6,7 @@ import { connectorType } from "@/core/connectortypes";
 import {
   findNode,
   findTable,
-  isCanSplice,
+  isLineSplice,
   isTerminalNode,
   mateOf,
   nextName,
@@ -27,7 +27,7 @@ import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
 import { canConnectorItems, openCanBus } from "../canbus";
-import { canJunctionItems, openCanSplice } from "../cansplice";
+import { hasSpliceCard, junctionSpliceItems, openSplice } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -138,17 +138,19 @@ export function nodeItems(app: AppContext, id: string): MenuItem[] {
   if (items.length) items.push({ separator: true });
 
   items.push({ label: t("menu.branchFrom"), shortcut: "B", run: () => startBranchFrom(app, id) });
-  if (findNode(app.doc, id)?.kind === "junction") items.push(...canJunctionItems(app, id));
+  if (findNode(app.doc, id)?.kind === "junction") items.push(...junctionSpliceItems(app, id));
   items.push(...canConnectorItems(app, id));
   items.push({ separator: true });
 
   const self = findNode(app.doc, id);
-  if (isCanSplice(self)) items.push(...canSpliceNodeItems(app, id));
+  if (isLineSplice(self)) items.push(...canSpliceNodeItems(app, id));
   else if (isTerminalNode(app.doc, id)) {
     const what = self?.kind !== "connector" ? "junction" : self.style === "splice" ? "splice" : "connector";
     // the one it is now says so, as the list of colours does
     const mark = (here: boolean): string => (here ? "● " : "○ ");
 
+    if (hasSpliceCard(app.doc, id))
+      items.push({ label: t("menu.canSpliceEdit"), run: () => openSplice(app, id) }, { separator: true });
     items.push({ header: t("menu.terminalHeader") });
     items.push({
       label: mark(what === "junction") + t("menu.junction"),
@@ -231,10 +233,10 @@ const noteRefsItem = (app: AppContext, id: string): MenuItem => ({
     ),
 });
 
-/** A CAN splice is not one of the things an end can be turned into: it is made by cutting a trunk. */
+/** A splice on a line is not one of the things an end can be turned into: it is made by cutting a trunk. */
 function canSpliceNodeItems(app: AppContext, id: string): MenuItem[] {
   return [
-    { label: app.t("menu.canSpliceEdit"), run: () => openCanSplice(app, id) },
+    { label: app.t("menu.canSpliceEdit"), run: () => openSplice(app, id) },
     { label: app.t("menu.canPoints"), run: () => openCanBus(app, id) },
     { label: app.t("menu.rename"), run: () => void renameFlow(app, id) },
     { separator: true },
@@ -465,7 +467,7 @@ export async function deleteConnectorFlow(
   hasTable: boolean,
 ): Promise<void> {
   const wires = connectionCount(app.doc, name);
-  const canSplice = !!nodeId && isCanSplice(findNode(app.doc, nodeId));
+  const canSplice = !!nodeId && isLineSplice(findNode(app.doc, nodeId));
   const ok = await app.dialogs.confirm({
     title: app.t(splice ? "dialog.deleteSplice.title" : "dialog.deleteConnector.title", { name }),
     body: app.t(

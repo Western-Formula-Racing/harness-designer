@@ -5,7 +5,7 @@ import { segmentPath } from "./branchpath";
 import { cavityTables, cell, resolveDest, setCell, writeDest } from "./cavity";
 import {
   findNode,
-  isCanSplice,
+  isLineSplice,
   mateOf,
   nodeDegree,
   segmentsOf,
@@ -130,7 +130,7 @@ const junctionUnder = (doc: HarnessDoc, splice: HNode): HNode | undefined =>
 export function moveNode(doc: HarnessDoc, nodeId: string, to: Point): void {
   const node = findNode(doc, nodeId);
   if (!node) return;
-  for (const other of [mateOf(doc, nodeId), isCanSplice(node) ? junctionUnder(doc, node) : undefined]) {
+  for (const other of [mateOf(doc, nodeId), isLineSplice(node) ? junctionUnder(doc, node) : undefined]) {
     if (!other) continue;
     other.x += to.x - node.x;
     other.y += to.y - node.y;

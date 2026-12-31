@@ -8,7 +8,7 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow, newCavityIndex } from "./autolink";
-import { cloneDoc, findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
+import { cloneDoc, findTable, isLineSplice, mateOf, nodeForTable, tableForNode } from "./doc";
 import { cavityTables, cell, destLabel, isBlankCell, tableColumns } from "./cavity";
 import type { CavityTable } from "./cavity";
 import { checkMateOf } from "./mates";
@@ -30,7 +30,7 @@ export function canPickUpPin(doc: HarnessDoc, table: Table, pin: string): boolea
 
 const fixedPins = (doc: HarnessDoc, table: Table): boolean => {
   const node = nodeForTable(doc, table);
-  return !!node && isCanSplice(node);
+  return !!node && isLineSplice(node);
 };
 
 /** Whether there is anything on a pin. */

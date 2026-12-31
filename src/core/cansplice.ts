@@ -1,16 +1,25 @@
 /**
- * CAN splices: where a node joins a CAN trunk.
+ * Splices on a line: where a node joins a CAN trunk, or any other wire.
  *
- * H and L are cut at the same place and each is joined to the wire of the node,
- * so the two joints are one part here. It has a cavity table like a connector,
- * with a row for each wire crimped into `H` or `L`, and that is all there is to
+ * The H and L of a bus are cut at the same place and each is joined to the wire
+ * of the node, so the two joints are one part here. A wire by itself has one. It has a cavity table like a connector,
+ * with a row for each wire crimped into a joint, and that is all there is to
  * it: a wire from one splice to the next is `S1.H → S2.H`, and lengths, cables,
  * nets and exports read it as they read any other wire.
  */
 import { autoLinkRow, insertCavityRow } from "./autolink";
 import { segmentPath } from "./branchpath";
 import { cableKey, findCable } from "./cables";
-import { canLine, CONDUCTORS, type CanConductor, type CanNode, type CanPair, type CanTrunk } from "./canbus";
+import {
+  canLine,
+  conductorsOf,
+  eachOf,
+  JOINT,
+  jointsOf,
+  type CanNode,
+  type CanPair,
+  type CanTrunk,
+} from "./canbus";
 import {
   cavityTables,
   cell,
@@ -29,9 +38,10 @@ import {
 import { collapseTable } from "./collapse";
 import {
   CAN_SPLICE,
+  LINE_SPLICE,
   findNode,
   findSegment,
-  isCanSplice,
+  isLineSplice,
   nextName,
   nodeDegree,
   segmentsOf,
@@ -70,19 +80,21 @@ export type CanOutcome =
 function refusal(doc: HarnessDoc, node: CanNode, nets: CanPair): CanRefusal | null {
   const { connector, pins } = node;
   if (!DEST_RE.test(`${connector}.1`)) return { ok: false, reason: "name" };
-  if (CONDUCTORS.some((c) => !DEST_RE.test(`X.${pins[c]}`)) || pins.H === pins.L)
+  const conductors = conductorsOf(nets);
+  const taken = new Set(conductors.map((c) => pins[c]));
+  if (conductors.some((c) => !DEST_RE.test(`X.${pins[c] ?? ""}`)) || taken.size < conductors.length)
     return { ok: false, reason: "pins" };
   const ct = cavityTables(doc).find((c) => c.owner === connector);
   const drawn = doc.nodes.find((n) => n.name.trim() === connector);
   if (!ct) return drawn ? { ok: false, reason: "table" } : null;
-  if (!drawn || isCanSplice(drawn)) return { ok: false, reason: "name" };
+  if (!drawn || isLineSplice(drawn)) return { ok: false, reason: "name" };
   if (!isAutoLinkEnabled(ct.table)) return { ok: false, reason: "table" };
   const graph = buildNetGraph(doc);
   const type = fixedType(ct.table);
-  for (const c of CONDUCTORS) {
+  for (const c of conductors) {
     const pin = `${connector}.${pins[c]}`;
     const rows = ct.table.rows.filter((r) => cell(r, ct.cols.cavity) === pins[c]);
-    if (!rows.length && type && !type.labels.includes(pins[c])) return { ok: false, reason: "no-pin", pin };
+    if (!rows.length && type && !type.labels.includes(pins[c]!)) return { ok: false, reason: "no-pin", pin };
     // a wire may be written at its other end only
     if (rows.some((r) => !isFreeRow(r, ct.cols)) || graph.wires.some((w) => w.b === pin))
       return { ok: false, reason: "occupied", pin };
@@ -165,6 +177,27 @@ function spliceTable(doc: HarnessDoc, t: Translate, node: HNode, typed: boolean)
   return table;
 }
 
+/**
+ * Whether a cable has other wires, which go past a splice of one of them: it is
+ * not cut there, and only that wire is.
+ */
+function goesOnWhole(doc: HarnessDoc, cable: Cable, splice: string): boolean {
+  const single = jointsOf(doc.nodes.find((n) => n.name.trim() === splice)).length === 1;
+  return (
+    single &&
+    cavityTables(doc).some(
+      ({ owner, table, cols }) =>
+        owner !== splice &&
+        table.rows.some(
+          (r) =>
+            cableKey(cell(r, cols.cable)) === cableKey(cable.name) &&
+            !!destLabel(r, cols) &&
+            endpointConnector(destLabel(r, cols)) !== splice,
+        ),
+    )
+  );
+}
+
 /** Both lengths of a branch cut part of the way along, in the unit it was written in. */
 export function cutLength(len: string, share: number): [string, string] {
   const m = parseLengthMm(len) === null ? null : /^([0-9]+(?:[.,][0-9]+)?)(.*)$/.exec(len.trim());
@@ -180,14 +213,11 @@ export function cutLength(len: string, share: number): [string, string] {
 
 /** What a trunk is called at each of its wires now, or null when a wire is no longer in the tables. */
 function readTrunk(tables: readonly CavityTable[], trunk: CanTrunk) {
-  const read = (c: CanConductor) => {
-    const [a, b] = trunk.wires[c];
-    const near = rowBetween(tables, a, b);
-    const far = rowBetween(tables, b, a);
-    return near || far ? { a, b, near, far } : null;
-  };
-  const [H, L] = [read("H"), read("L")];
-  return H && L ? { H, L } : null;
+  const wires = Object.entries(trunk.wires).map(([c, [a, b]]) => {
+    const [near, far] = [rowBetween(tables, a, b), rowBetween(tables, b, a)];
+    return { c, a, b, near, far };
+  });
+  return wires.every(({ near, far }) => near ?? far) ? wires : null;
 }
 
 const said = (at: { ct: CavityTable; row: string[] } | null, prop: "net" | "cable" | "type"): string => {
@@ -222,10 +252,7 @@ export function spliceCan(
 ): CanOutcome {
   const cut = readTrunk(cavityTables(doc), trunk);
   if (!cut) return { ok: false, reason: "gone" };
-  const nets = {
-    H: said(cut.H.near, "net") || said(cut.H.far, "net"),
-    L: said(cut.L.near, "net") || said(cut.L.far, "net"),
-  };
+  const nets = Object.fromEntries(cut.map(({ c, near, far }) => [c, said(near, "net") || said(far, "net")]));
   const no = node ? refusal(doc, node, nets) : null;
   if (no) return no;
 
@@ -236,18 +263,17 @@ export function spliceCan(
     kind: "connector",
     // a node about to be made may be called what the splice would have been
     name: as?.name ?? freeSpliceName(doc, node?.connector),
-    style: CAN_SPLICE,
+    style: cut.length > 1 ? CAN_SPLICE : LINE_SPLICE,
     refs: "",
   };
   if (!showSplice(doc, splice, at)) return { ok: false, reason: "gone" };
-  const typed = CONDUCTORS.some((c) => said(cut[c].near, "type") || said(cut[c].far, "type"));
+  const typed = cut.some(({ near, far }) => said(near, "type") || said(far, "type"));
   const table = spliceTable(doc, t, splice, typed);
   doc.tables.push(table);
 
   const own = cavityTables(doc).find((c) => c.table === table)!;
   const pieces = new Map<string, Cable>();
-  for (const c of CONDUCTORS) {
-    const { a, b, near, far } = cut[c];
+  for (const { c, a, b, near, far } of cut) {
     const here = { connector: splice.name, cavity: c };
     for (const end of [near, far]) {
       if (!end) continue;
@@ -262,13 +288,17 @@ export function spliceCan(
     });
     // each half is described by its own end, and by the other where that says nothing
     for (const end of [near, far]) if (end) link(doc, end);
-    if (own.cols.net !== undefined) for (const row of rows) setCell(row, own.cols.net, nets[c]);
+    if (own.cols.net !== undefined) for (const row of rows) setCell(row, own.cols.net, nets[c]!);
     describe(own, rows[0]!, rows[1]!);
     describe(own, rows[1]!, rows[0]!);
 
     const name = said(near, "cable") || said(far, "cable");
     const cable = name ? findCable(doc, name) : undefined;
     if (!cable || own.cols.cable === undefined) continue;
+    if (goesOnWhole(doc, cable, splice.name)) {
+      for (const row of rows) setCell(row, own.cols.cable, cable.name);
+      continue;
+    }
     const key = cableKey(cable.name);
     const piece = pieces.get(key) ?? addPiece(doc, cable);
     pieces.set(key, piece);
@@ -279,7 +309,7 @@ export function spliceCan(
   for (const [key, piece] of pieces) {
     const cable = findCable(doc, key)!;
     if (!cable.grounds?.length) continue;
-    const far = CONDUCTORS.map((c) => endpointConnector(trunk.wires[c][1]));
+    const far = cut.map(({ b }) => endpointConnector(b));
     const beyond = cable.grounds.filter((g) => far.includes(g.end));
     cable.grounds = cable.grounds.filter((g) => !far.includes(g.end));
     if (beyond.length) piece.grounds = beyond;
@@ -368,13 +398,13 @@ function freeSpliceName(doc: HarnessDoc, besides = ""): string {
 export function addCanNode(doc: HarnessDoc, t: Translate, spliceId: string, node: CanNode): CanOutcome {
   const splice = findNode(doc, spliceId);
   const own = splice && cavityTables(doc).find((c) => c.owner === splice.name);
-  if (!splice || !isCanSplice(splice) || !own) return { ok: false, reason: "gone" };
-  const netOf = (c: CanConductor): string =>
+  if (!splice || !isLineSplice(splice) || !own) return { ok: false, reason: "gone" };
+  const netOf = (c: string): string =>
     own.table.rows
       .filter((r) => cell(r, own.cols.cavity) === c)
       .map((r) => rowNet(r, own.cols.net))
       .find(Boolean) ?? "";
-  const no = refusal(doc, node, { H: netOf("H"), L: netOf("L") });
+  const no = refusal(doc, node, eachOf(jointsOf(splice), netOf));
   if (no) return no;
   const made = attach(doc, t, splice, node);
   return { ok: true, splice: splice.id, name: splice.name, ...(made ? { made } : {}) };
@@ -402,7 +432,7 @@ function attach(
     doc.nodes.push(device);
     const table = cavityTableFor(t, device, doc.wireUnit);
     const { cavity } = tableColumns(table);
-    CONDUCTORS.forEach((c, i) => setCell(table.rows[i]!, cavity!, node.pins[c]));
+    Object.values(node.pins).forEach((pin, i) => setCell(table.rows[i]!, cavity!, pin));
     if (usesLengths(doc)) insertColumn(table, table.head!.length - 1, t("table.head.length"));
     if (doc.cables) insertColumn(table, table.head!.length - 1, t("table.head.cable"));
     doc.tables.push(table);
@@ -417,7 +447,7 @@ function attach(
   const own = tables.find((c) => c.owner === splice.name)!;
   const theirs = tables.find((c) => c.owner === node.connector)!;
   const pieces = new Map<string, Cable>();
-  for (const c of CONDUCTORS) {
+  for (const c of jointsOf(splice)) {
     const rows = own.table.rows.filter((r) => cell(r, own.cols.cavity) === c);
     const trunk = rows.find((r) => !isFreeRow(r, own.cols));
     const row = rows.find((r) => isUnwrittenRow(r, own.cols)) ?? insertCavityRow(own, c);
@@ -433,7 +463,9 @@ function attach(
 
     const name = trunk && own.cols.cable !== undefined ? cell(trunk, own.cols.cable) : "";
     const cable = isBlankCell(name) ? undefined : findCable(doc, name);
-    if (!cable) continue;
+    // a stub of one wire of a cable that goes on is a loose wire
+    if (cable && goesOnWhole(doc, cable, splice.name)) setCell(row, own.cols.cable!, "");
+    if (!cable || goesOnWhole(doc, cable, splice.name)) continue;
     const key = cableKey(cable.name);
     const piece = pieces.get(key) ?? addPiece(doc, cable);
     pieces.set(key, piece);
@@ -468,8 +500,8 @@ function besideBundle(doc: HarnessDoc, anchor: HNode): { x: number; y: number } 
 }
 
 /**
- * Joins the trunk again where a CAN splice is about to be taken away, so that
- * the bus does not end there. The first two wires of H and of L are the trunk;
+ * Joins the trunk again where a splice is about to be taken away, so that
+ * the line does not end there. The first two wires of each joint are the trunk;
  * the others are left to be disconnected. Where the two do not run between the
  * same places, or there are more nodes than one on it, nobody can tell which wires
  * were the trunk, and nothing is joined.
@@ -477,7 +509,8 @@ function besideBundle(doc: HarnessDoc, anchor: HNode): { x: number; y: number } 
 export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
   const own = cavityTables(doc).find((c) => c.owner === splice);
   if (!own) return false;
-  const legs = CONDUCTORS.map((c) =>
+  const joints = jointsOf(doc.nodes.find((n) => isLineSplice(n) && n.name.trim() === splice));
+  const legs = joints.map((c) =>
     own.table.rows.filter((r) => cell(r, own.cols.cavity) === c && !isFreeRow(r, own.cols)),
   );
   const endOf = (row: string[]): string => destLabel(row, own.cols);
@@ -485,15 +518,14 @@ export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
     const name = endpointConnector(endOf(row));
     return canLine(name)?.bus ?? name;
   };
-  const [high, low] = legs as [string[][], string[][]];
   if (legs.some((rows) => rows.length < 2 || rows.length > 3)) return false;
-  if ([0, 1].some((i) => placeOf(high[i]!) !== placeOf(low[i]!))) return false;
+  if ([0, 1].some((i) => legs.some((rows) => placeOf(rows[i]!) !== placeOf(legs[0]![i]!)))) return false;
 
   const tables = cavityTables(doc);
   // all of it is checked before any of it is written
   const cuts = legs.map((rows, i) => {
     const [a, b] = [endOf(rows[0]!), endOf(rows[1]!)];
-    const here = `${splice}.${CONDUCTORS[i]}`;
+    const here = `${splice}.${joints[i]}`;
     return { a, b, near: rowBetween(tables, a, here), far: rowBetween(tables, b, here) };
   });
   if (cuts.some(({ near, far }) => !near && !far)) return false;
@@ -534,6 +566,87 @@ function joinPieces(doc: HarnessDoc, splice: string, name: string, pieceName: st
   else delete cable.grounds;
 }
 
-/** Whether a table is the one of a CAN splice, which is not there without it. */
+/** The wires of a plain splice as the tables of the connectors write them. */
+function spliceWires(doc: HarnessDoc, name: string): { ct: CavityTable; row: string[]; pin: string }[] {
+  return cavityTables(doc).flatMap((ct) =>
+    ct.table.rows
+      .filter((row) => destLabel(row, ct.cols) === name && cell(row, ct.cols.cavity))
+      .map((row) => ({ ct, row, pin: `${ct.owner}.${cell(row, ct.cols.cavity)}` })),
+  );
+}
+
+/** Whether a node is a plain splice with the wires of a line on it, which can be told where on it it is. */
+export function canBeOnLine(doc: HarnessDoc, node: HNode | undefined): boolean {
+  const name = node?.name.trim();
+  if (!name || node?.style !== "splice") return false;
+  const all = cavityTables(doc).flatMap(({ table, cols }) =>
+    table.rows.filter((row) => endpointConnector(destLabel(row, cols)) === name),
+  );
+  // a wire said to go on past the splice, as in `S1 → W1`, is one that nothing here can keep
+  return all.length > 1 && all.length === spliceWires(doc, name).length;
+}
+
+/**
+ * Makes a plain splice one on a line, with the wires it has and where it is. The
+ * line runs from where its net starts, or else from a device, to the first pin of
+ * another connector, and the other wires are its stubs. Nothing else changes.
+ */
+export function putOnLine(doc: HarnessDoc, t: Translate, spliceId: string): boolean {
+  const splice = findNode(doc, spliceId);
+  if (!splice || !canBeOnLine(doc, splice)) return false;
+  const name = splice.name.trim();
+  const starts = new Set((doc.nets ?? []).map((net) => net.from));
+  const devices = new Set((doc.modules ?? []).flatMap((m) => m.sockets.map((s) => s.node)));
+  const inDevice = ({ ct }: { ct: CavityTable }): boolean =>
+    devices.has(doc.nodes.find((n) => n.name.trim() === ct.owner)?.id);
+  const wires = spliceWires(doc, name);
+  const first = wires.find((w) => starts.has(w.pin)) ?? wires.find(inDevice) ?? wires[0]!;
+  const rest = wires.filter((w) => w !== first);
+  const last = rest.find((w) => w.ct.owner !== first.ct.owner) ?? rest[0]!;
+
+  // one the bundle runs through is put on a branch of its own, at the junction it was
+  const on = segmentsOf(doc, splice.id);
+  if (on.length > 1) {
+    const under: HNode = {
+      id: uid("n"),
+      x: splice.x,
+      y: splice.y,
+      kind: "junction",
+      name: "",
+      style: "plug",
+      refs: "",
+    };
+    for (const s of on) {
+      if (s.a === splice.id) s.a = under.id;
+      else s.b = under.id;
+    }
+    doc.nodes.push(under);
+    const show = connectNodes(doc, under.id, splice.id);
+    if (show) show.len = "0 mm";
+  }
+  splice.kind = "connector";
+  splice.style = LINE_SPLICE;
+  delete splice.facing;
+  const table = spliceTable(
+    doc,
+    t,
+    splice,
+    wires.some((w) => said(w, "type")),
+  );
+  doc.tables.push(table);
+  const own = cavityTables(doc).find((c) => c.table === table)!;
+  for (const wire of [first, last, ...rest.filter((w) => w !== last)]) {
+    const row = insertCavityRow(own, JOINT);
+    send(own, row, wire.pin);
+    for (const prop of [...PROPS, "cable", "length"] as const) {
+      const col = own.cols[prop];
+      if (col !== undefined) setCell(row, col, cell(wire.row, wire.ct.cols[prop]));
+    }
+    writeDest(wire.row, wire.ct.cols, { connector: name, cavity: JOINT });
+  }
+  return true;
+}
+
+/** Whether a table is the one of a splice on a line, which is not there without it. */
 export const canSpliceOfTable = (doc: HarnessDoc, tableId: string): HNode | undefined =>
-  doc.nodes.find((n) => isCanSplice(n) && tableForNode(doc, n.id)?.id === tableId);
+  doc.nodes.find((n) => isLineSplice(n) && tableForNode(doc, n.id)?.id === tableId);

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Splices on any wire.** What a CAN splice can do, every splice can: put it on the wire where you right-click, write its distance and its
+  stubs, drag from it to more connectors, move it and see it in the list. Several can follow each other on one wire. Splices already
+  on a drawing have the same card, and go on their line when it is saved. **CAN** in the top bar is now **Splices**.
 - **A CAN splice is put on the line and connected from there.** Right-click the bus → **Add CAN splice here…**, or **Insert → + CAN
   splice**, write its distance and its stub length, and drag its round handle to the connector. A click on the block opens the same card
   again. It is drawn as one block instead of two bars, and dragging it takes the bundle along.

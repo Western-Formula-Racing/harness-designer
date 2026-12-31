@@ -1,4 +1,4 @@
-import { CAN_SPLICE } from "@/core/doc";
+import { CAN_SPLICE, LINE_SPLICE } from "@/core/doc";
 import { LayeredRegistry } from "@/core/registry";
 import { el, text } from "./svg";
 
@@ -190,31 +190,41 @@ registerConnectorSymbol({
   },
 });
 
-registerConnectorSymbol({
-  id: CAN_SPLICE,
-  labelKey: "style.cansplice",
-  tip: 15,
-  // made by cutting a trunk, not by choosing how an end is drawn
-  hidden: true,
-  draw(g) {
-    // one block for the joint of H and the joint of L, right on the bundle where it is
-    el(
-      "rect",
-      {
-        x: -15,
-        y: -9,
-        width: 30,
-        height: 18,
-        rx: 4,
-        fill: "#f2c46a",
-        stroke: "#a5761f",
-        "stroke-width": 1.3,
-      },
-      g,
-    );
-    text(0, 3.6, "CAN", { "font-size": 10, "font-weight": 700, "text-anchor": "middle", fill: "#4a3305" }, g);
-  },
-});
+for (const [id, labelKey, says] of [
+  [CAN_SPLICE, "style.cansplice", "CAN"],
+  [LINE_SPLICE, "style.linesplice", "SPL"],
+] as const)
+  registerConnectorSymbol({
+    id,
+    labelKey,
+    tip: 15,
+    // made by cutting a line, not by choosing how an end is drawn
+    hidden: true,
+    draw(g) {
+      // one block, for the joint of H and that of L too, right on the bundle where it is
+      el(
+        "rect",
+        {
+          x: -15,
+          y: -9,
+          width: 30,
+          height: 18,
+          rx: 4,
+          fill: "#f2c46a",
+          stroke: "#a5761f",
+          "stroke-width": 1.3,
+        },
+        g,
+      );
+      text(
+        0,
+        3.6,
+        says,
+        { "font-size": 10, "font-weight": 700, "text-anchor": "middle", fill: "#4a3305" },
+        g,
+      );
+    },
+  });
 
 registerConnectorSymbol({
   id: "none",

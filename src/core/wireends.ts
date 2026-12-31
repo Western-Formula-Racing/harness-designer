@@ -1,6 +1,6 @@
 import { cell, isAutoLinkEnabled, ownerName, tableColumns } from "./cavity";
 import { isGroundColor, wireColorKey } from "./colors";
-import { isCanSplice } from "./doc";
+import { isLineSplice } from "./doc";
 import { exemptColorKeys } from "./exempt";
 import { rowNet } from "./netgraph";
 import { endpointConnector } from "./routing";
@@ -106,7 +106,7 @@ export function checkWireEnds(doc: HarnessDoc): WireEndsReport {
   const byColor = new Map<string, Occurrence[]>();
   const exempt = exemptColorKeys(doc);
   const splices = spliceNames(doc);
-  const canSplices = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
+  const canSplices = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
 
   for (const { table, owner, colorCol, destCol, netCol } of colorTables(doc)) {
     table.rows.forEach((row, rowIndex) => {

@@ -41,7 +41,7 @@ import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCables } from "@/ui/cables";
 import { openCanBus } from "@/ui/canbus";
-import { insertCanSplice } from "./cansplice";
+import { insertSplice } from "./cansplice";
 import { openLengths } from "@/ui/lengths";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
@@ -709,7 +709,7 @@ export function registerBuiltinCommands(app: AppContext): void {
     {
       id: "insert.canSplice",
       titleKey: "cmd.insertCanSplice",
-      run: (a) => insertCanSplice(a),
+      run: (a) => insertSplice(a),
     },
     {
       id: "insert.housings",

@@ -8,7 +8,7 @@
  * renderer: never a synchronous draw per event.
  */
 import type { RendererApi } from "@/app/context";
-import { findInline, findNode, findSegment, FACINGS, findTable, isCanSplice, nodeDegree } from "@/core/doc";
+import { findInline, findNode, findSegment, FACINGS, findTable, isLineSplice, nodeDegree } from "@/core/doc";
 import { connectNodes, createJunction, deleteEntity, moveNode } from "@/core/graphedit";
 import { faceNode, segmentPath } from "@/core/branchpath";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
@@ -487,7 +487,7 @@ export function attachInteraction(opts: {
   /** The socket a connector being dragged is over. Judged by its middle, which is what the hand is on. */
   const plugUnder = (id: string): ReturnType<typeof socketNear> => {
     const node = findNode(store.doc, id);
-    return node && !isCanSplice(node) ? socketNear(store.doc, id, node) : undefined;
+    return node && !isLineSplice(node) ? socketNear(store.doc, id, node) : undefined;
   };
 
   /**
@@ -586,7 +586,7 @@ export function attachInteraction(opts: {
           if (
             !pluggedIn &&
             // a CAN splice is on the bundle, and stays on it
-            !(drag.kind === "node" && isCanSplice(findNode(store.doc, drag.id))) &&
+            !(drag.kind === "node" && isLineSplice(findNode(store.doc, drag.id))) &&
             (drag.kind === "node" || drag.kind === "table" || drag.kind === "module") &&
             settleSheetDrop({ store, renderer }, drag.kind, drag.id, ev.shiftKey) === "far"
           )

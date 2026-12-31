@@ -1446,11 +1446,11 @@ body {
 /* ---------------- modules ---------------- */
 
 .dialog--cansplice {
-  width: min(460px, 100%);
+  width: min(560px, 100%);
 }
 .cansplice__field {
   display: grid;
-  grid-template-columns: 1fr 200px;
+  grid-template-columns: 1fr 260px;
   align-items: center;
   gap: 10px;
   margin: 8px 0;
@@ -1494,6 +1494,16 @@ body {
 }
 .canbus .is-wrong input {
   border-color: var(--red);
+}
+/* the same fields without the distance before them */
+.canbus--card td:first-child {
+  width: 44%;
+}
+.canbus--card td:nth-child(2) {
+  width: auto;
+}
+.canbus--card td:nth-child(3):not(:last-child) {
+  width: 56px;
 }
 .canbus__line {
   display: flex;

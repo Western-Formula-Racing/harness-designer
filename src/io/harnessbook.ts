@@ -16,7 +16,8 @@ import {
   ownerName,
   tableColumns,
 } from "@/core/cavity";
-import { isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
+import { jointsOf } from "@/core/canbus";
+import { isLineSplice, isSpliceNode, nodeForTable } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
@@ -63,7 +64,7 @@ const isPinTable = (table: Table): boolean =>
 /** The connectors, by name: every pin table, and what is drawn with none. Splices are not among them. */
 export function bookConnectors(doc: HarnessDoc): BookConnector[] {
   const out: BookConnector[] = doc.tables
-    .filter((table) => isPinTable(table) && !isCanSplice(nodeForTable(doc, table)))
+    .filter((table) => isPinTable(table) && !isLineSplice(nodeForTable(doc, table)))
     .map((table) => ({ name: ownerName(doc, table).trim() || table.title?.trim() || "?", table }));
   const named = new Set(out.map((c) => c.name));
   for (const node of doc.nodes) {
@@ -340,15 +341,18 @@ function splicesSheet(
   name: string,
   at: ReturnType<typeof wiresAt>,
 ): Sheet | undefined {
-  // the two joints of a CAN splice are crimped one by one, and its name alone is where a drain goes
+  // the joints of a splice on a line are crimped one by one, and its name alone is where a drain goes
   const splices = doc.nodes
     .filter((n) => isSpliceNode(n) && n.name.trim())
     .flatMap((n) => {
       const name = n.name.trim();
-      if (!isCanSplice(n)) return [name];
-      return [`${name}.H`, `${name}.L`, ...(at.rows(name, true).length ? [name] : [])];
+      if (!isLineSplice(n)) return [name];
+      return [
+        ...jointsOf(n).map((joint) => `${name}.${joint}`),
+        ...(at.rows(name, true).length ? [name] : []),
+      ];
     });
-  const joints = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
+  const joints = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
   if (!splices.length) return undefined;
   const rows: Cell[][] = [[heading(t("book.splice")), ...at.heads]];
   for (const splice of [...new Set(splices)].sort((a, b) =>

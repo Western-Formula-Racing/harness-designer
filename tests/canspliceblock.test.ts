@@ -7,7 +7,7 @@ import { normalizeDoc } from "@/core/normalize";
 import { Store } from "@/core/store";
 import type { HarnessDoc, Selection } from "@/core/types";
 import { t } from "@/i18n";
-import { canJunctionItems, canSpliceItems, joinCanSplice } from "@/ui/cansplice";
+import { junctionSpliceItems, spliceItems, joinSplice } from "@/ui/cansplice";
 import { table } from "./nethelpers";
 
 const can = (to = "") => [
@@ -111,7 +111,7 @@ describe("letting go of the handle of a splice", () => {
   let said: string[];
   let app: AppContext;
   const tag = (): string => store.doc.tables.find((x) => x.tag !== undefined)!.tag!;
-  const drop = (over: Selection): void => joinCanSplice(app, spliceOf(store.doc).id, over);
+  const drop = (over: Selection): void => joinSplice(app, spliceOf(store.doc).id, over);
 
   beforeEach(() => {
     const doc = harness();
@@ -154,9 +154,9 @@ describe("letting go of the handle of a splice", () => {
   });
 
   it("is offered on the branches of the bus, and not on another", () => {
-    expect(canSpliceItems(app, "s2", { x: 700, y: 0 })).toHaveLength(1);
-    expect(canSpliceItems(app, "sl", { x: 400, y: 100 })).toHaveLength(0);
-    expect(canJunctionItems(app, "nJ")).toHaveLength(1);
-    expect(canJunctionItems(app, "nLAMP")).toHaveLength(0);
+    expect(spliceItems(app, "s2", { x: 700, y: 0 })).toHaveLength(1);
+    expect(spliceItems(app, "sl", { x: 400, y: 100 })).toHaveLength(0);
+    expect(junctionSpliceItems(app, "nJ")).toHaveLength(1);
+    expect(junctionSpliceItems(app, "nLAMP")).toHaveLength(0);
   });
 });

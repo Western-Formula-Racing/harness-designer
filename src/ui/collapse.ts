@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context";
 import { collapseTable, expandTable, isCollapsed } from "@/core/collapse";
 import { findTable, nodeForTable } from "@/core/doc";
 import { isCavityTable } from "@/core/cavity";
-import { openCanSplice } from "./cansplice";
+import { openSplice } from "./cansplice";
 import { tellPlacedFar } from "./insert";
 import { openTables, settleNewTable } from "./separate";
 
@@ -25,7 +25,7 @@ export function expand(app: AppContext, tableId: string): void {
   const tagged = findTable(app.doc, tableId);
   const splice = tagged?.tag === undefined ? undefined : nodeForTable(app.doc, tagged);
   if (splice) {
-    openCanSplice(app, splice.id);
+    openSplice(app, splice.id);
     return;
   }
   let far = false;

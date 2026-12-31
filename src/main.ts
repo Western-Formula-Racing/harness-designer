@@ -3,7 +3,7 @@ import "./styles/app.css";
 import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
 import { Store } from "./core/store";
-import { findTable, isCanSplice, findNode } from "./core/doc";
+import { findTable } from "./core/doc";
 import { tableColumns } from "./core/cavity";
 import { findNet, rowNet } from "./core/nets";
 import { sampleDoc } from "./core/sample";
@@ -46,7 +46,7 @@ import { createFileSession } from "./io/filesession";
 import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } from "./ui/panel";
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
-import { joinCanSplice, openCanSplice } from "./ui/cansplice";
+import { hasSpliceCard, joinSplice, openSplice } from "./ui/cansplice";
 import { collapse, expand } from "./ui/collapse";
 import { pickFrom } from "./ui/catalog";
 import { askWireDetails } from "./ui/wireto";
@@ -464,7 +464,7 @@ attachInteraction({
   hint,
   t,
   notify: (message: string) => toast.show(message),
-  onJoin: (spliceId, over) => joinCanSplice(app, spliceId, over),
+  onJoin: (spliceId, over) => joinSplice(app, spliceId, over),
   // clicking the name of a net in a pin-out lights that net, and so does a pin in
   // the picture of a connector; anywhere else puts it out
   onPick: (target, ev) => {
@@ -481,10 +481,10 @@ attachInteraction({
       expand(app, tag);
       return;
     }
-    // so does the block of a CAN splice, which has nothing else to be clicked for
-    if (target?.type === "node" && isCanSplice(findNode(store.doc, target.id))) {
+    // so does a splice, which has nothing else to be clicked for
+    if (target?.type === "node" && hasSpliceCard(store.doc, target.id)) {
       toggledAt = ev.timeStamp;
-      openCanSplice(app, target.id);
+      openSplice(app, target.id);
       return;
     }
     const warned = (ev.target as Element | null)?.closest<SVGElement>("[data-plugwarn]");

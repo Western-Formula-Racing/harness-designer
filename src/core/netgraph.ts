@@ -15,7 +15,7 @@ import {
   resolveDest,
   type CavityTable,
 } from "./cavity";
-import { isCanSplice } from "./doc";
+import { isLineSplice } from "./doc";
 import { endpointConnector, namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
 import { wireKey } from "./wirekey";
@@ -163,7 +163,7 @@ export function buildNetGraph(doc: HarnessDoc, mated = true): NetGraph {
       if (pins.has(other)) groups.join(pin.id, other);
     }
   }
-  const canSplices = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
+  const canSplices = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
   return { pins, hubs, canSplices, wires, rootOf: (point) => groups.find(point) };
 }
 

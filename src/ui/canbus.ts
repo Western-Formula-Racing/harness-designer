@@ -1,13 +1,16 @@
-/** The CAN bus window: the splices of a bus as one list, with how far along each is, what it goes to and its stub. */
+/** The window of a line: its splices as one list, with how far along each is, what it goes to and its stub. */
 import type { AppContext } from "@/app/context";
 import {
   busOfSplice,
-  canBuses,
-  canPins,
+  conductorsOf,
+  eachOf,
+  freePins,
+  isPair,
+  leadOf,
   readCanBus,
+  splicedLines,
   turnBus,
   type CanBus,
-  type CanConductor,
   type CanNode,
   type CanPoint,
 } from "@/core/canbus";
@@ -19,7 +22,7 @@ import {
   type CanPointsOutcome,
 } from "@/core/canpoints";
 import { cavityTables } from "@/core/cavity";
-import { findNode, findTable, isCanSplice } from "@/core/doc";
+import { cloneDoc, findNode, findTable, isLineSplice } from "@/core/doc";
 import { parseLengthMm } from "@/core/length";
 import type { HarnessDoc } from "@/core/types";
 import { usesLengths } from "@/core/wirelengths";
@@ -30,23 +33,27 @@ import { settleNewNode, settleNewTable, widenTables } from "./separate";
 
 export const nameOf = ({ ends }: CanBus): { a: string; b: string } => ({ a: ends[0], b: ends[1] });
 
+/** What a line is called where there are others: a CAN bus by its ends, and any other wire by its net and pins. */
+export const lineLabel = (line: CanBus): string =>
+  isPair(line) ? `CAN, ${line.ends.join(" – ")}` : `${line.net || "?"}, ${line.pins.map(leadOf).join(" – ")}`;
+
 const itemsFor = (app: AppContext, buses: readonly CanBus[]): MenuItem[] =>
   buses.map((bus) => ({
-    label: buses.length === 1 ? app.t("menu.canPoints") : app.t("menu.canPointsOf", nameOf(bus)),
+    label: buses.length === 1 ? app.t("menu.canPoints") : app.t("menu.canPointsOf", { line: lineLabel(bus) }),
     run: () => void busFlow(app, bus),
   }));
 
-/** One entry for each CAN bus a branch carries. */
+/** One entry for each line with something to see that a branch carries. */
 export const canBranchItems = (app: AppContext, segmentId: string): MenuItem[] =>
-  itemsFor(app, canBuses(app.doc, segmentId));
+  itemsFor(app, splicedLines(app.doc, segmentId));
 
-/** One entry for each CAN bus a connector is at an end of, or joined to by a stub. */
+/** One entry for each such line a connector is at an end of, or joined to by a stub. */
 export const canConnectorItems = (app: AppContext, nodeId: string): MenuItem[] => {
   const name = findNode(app.doc, nodeId)?.name.trim();
   return itemsFor(
     app,
     name
-      ? canBuses(app.doc).filter(
+      ? splicedLines(app.doc).filter(
           ({ ends, points }) =>
             ends.includes(name) || points.some((p) => p.nodes.some((n) => n.connector === name)),
         )
@@ -56,14 +63,14 @@ export const canConnectorItems = (app: AppContext, nodeId: string): MenuItem[] =
 
 /** Opens the bus a splice is on, or the one with the most splices; the others are a choice in the window. */
 export function openCanBus(app: AppContext, spliceId?: string): void {
-  const bus = spliceId === undefined ? canBuses(app.doc)[0] : busOfSplice(app.doc, spliceId);
+  const bus = spliceId === undefined ? splicedLines(app.doc)[0] : busOfSplice(app.doc, spliceId);
   if (bus) void busFlow(app, bus);
   else app.toast.error(app.t("toast.canNone"));
 }
 
 /** Opens a bus with what somebody has started to write about it, at one of its splices. */
 export const openPlan = (app: AppContext, bus: CanBus, plan: CanPlan, row: number): void =>
-  void busFlow(app, bus, toEdit(plan), row);
+  void busFlow(app, bus, toEdit(bus, plan), row);
 
 interface Draft {
   points: CanPoint[];
@@ -72,16 +79,28 @@ interface Draft {
   next?: "turn" | CanBus;
 }
 
-const emptyNode = (): CanNode => ({ connector: "", pins: { H: "", L: "" }, stub: "" });
-const emptyPoint = (): CanPoint => ({ at: "", nodes: [emptyNode()] });
+export const emptyNode = (line: CanBus, stub = ""): CanNode => ({
+  connector: "",
+  pins: eachOf(conductorsOf(line.pins[0]), () => ""),
+  stub,
+});
+const emptyPoint = (line: CanBus): CanPoint => ({ at: "", nodes: [emptyNode(line)] });
+
+/** The nodes of a splice as they are written, without the lines that name no connector. */
+export const namedNodes = (nodes: readonly CanNode[]): CanNode[] =>
+  nodes
+    .filter((node) => node.connector.trim())
+    .map(({ connector, pins, stub }) => ({
+      connector: connector.trim(),
+      pins: eachOf(conductorsOf(pins), (c) => pins[c]!.trim()),
+      stub,
+    }));
 
 /** A bus as it is edited: a splice with nothing on it has a line to say what goes there. */
-const toEdit = ({ points, total }: CanPlan): Draft => ({
+const toEdit = (line: CanBus, { points, total }: CanPlan): Draft => ({
   points: points.length
-    ? points.map((point) =>
-        point.nodes.length ? point : { ...point, nodes: [{ ...emptyNode(), stub: point.stub ?? "" }] },
-      )
-    : [emptyPoint()],
+    ? points.map((point) => (point.nodes.length ? point : { ...point, nodes: [emptyNode(line, point.stub)] }))
+    : [emptyPoint(line)],
   total,
 });
 
@@ -93,18 +112,17 @@ const toPlan = ({ points, total }: Draft): CanPlan => ({
     .map((point) => ({
       ...point,
       stub: point.nodes[0]?.stub ?? "",
-      nodes: point.nodes
-        .filter((node) => node.connector.trim())
-        .map(({ connector, pins, stub }) => ({
-          connector: connector.trim(),
-          pins: { H: pins.H.trim(), L: pins.L.trim() },
-          stub,
-        })),
+      nodes: namedNodes(point.nodes),
     })),
 });
 
 /** Asks until what was written can be done or the window is closed, and does it as one undo step. */
-async function busFlow(app: AppContext, start: CanBus, draft = toEdit(start), focus = 0): Promise<void> {
+async function busFlow(
+  app: AppContext,
+  start: CanBus,
+  draft = toEdit(start, start),
+  focus = 0,
+): Promise<void> {
   let bus = start;
   let wrong: number | undefined;
   for (;;) {
@@ -117,12 +135,12 @@ async function busFlow(app: AppContext, start: CanBus, draft = toEdit(start), fo
     if (next === "turn") {
       const plan = turnPlan(draft);
       const other = plan && turnBus(app.doc, bus);
-      if (plan && other) [bus, draft] = [other, toEdit(plan)];
+      if (plan && other) [bus, draft] = [other, toEdit(other, plan)];
       else app.toast.error(app.t("toast.canPointsTurn"));
       continue;
     }
     if (next) {
-      [bus, draft, focus] = [next, toEdit(next), 0];
+      [bus, draft, focus] = [next, toEdit(next, next), 0];
       continue;
     }
     const plan = toPlan(draft);
@@ -132,24 +150,36 @@ async function busFlow(app: AppContext, start: CanBus, draft = toEdit(start), fo
       return;
     }
     if (result.reason === "gone") return;
-    draft = toEdit(plan);
+    draft = toEdit(bus, plan);
     focus = wrong = result.row;
   }
 }
 
-/** Makes a bus as the plan says, in one undo step, or says why it cannot be. */
-export function saveBus(app: AppContext, bus: CanBus, plan: CanPlan): CanPointsOutcome {
-  let result: CanPointsOutcome = { ok: false, reason: "gone", row: 0 };
-  app.store.edit((doc) => {
-    const had = usesLengths(doc);
-    widenTables(doc, app.renderer, app.store.snapEnabled, () => {
-      result = applyCanPoints(doc, app.t, bus, plan);
-      return !had && usesLengths(doc) ? doc.tables.map((table) => table.id) : [];
-    });
-    if (result.ok) for (const made of result.made) settleMade(app, doc, made);
-  }, "can-splice");
+/**
+ * Makes a bus as the plan says, in one undo step, or says why it cannot be. What
+ * has to be so `first`, for the bus to be there, is done only if the rest can be.
+ */
+export function saveBus(
+  app: AppContext,
+  bus: CanBus,
+  plan: CanPlan,
+  first?: (doc: HarnessDoc) => void,
+): CanPointsOutcome {
+  const trial = cloneDoc(app.doc);
+  first?.(trial);
+  let result = applyCanPoints(trial, app.t, bus, plan);
+  if (result.ok)
+    app.store.edit((doc) => {
+      first?.(doc);
+      const had = usesLengths(doc);
+      widenTables(doc, app.renderer, app.store.snapEnabled, () => {
+        result = applyCanPoints(doc, app.t, bus, plan);
+        return !had && usesLengths(doc) ? doc.tables.map((table) => table.id) : [];
+      });
+      if (result.ok) for (const made of result.made) settleMade(app, doc, made);
+    }, "can-splice");
   // what it was changed to in the edit is not seen from here
-  const outcome = result as CanPointsOutcome;
+  const outcome = result;
   if (outcome.ok) app.refreshProps();
   else {
     const name = plan.points[outcome.row]?.nodes[0]?.connector ?? "";
@@ -169,12 +199,12 @@ function settleMade(app: AppContext, doc: HarnessDoc, made: { node: string; tabl
   settleNewTable(doc, app.renderer, snap, made.table);
 }
 
-/** The connectors a bus can be joined to: those drawn, with a pin table, and first the ones with CAN pins free. */
-export function joinable(app: AppContext): string[] {
+/** The connectors a bus can be joined to: those drawn, with a pin table, and first the ones with pins free for it. */
+export function joinable(app: AppContext, line: CanBus): string[] {
   const names = [...new Set(cavityTables(app.doc).map((ct) => ct.owner))].filter((name) =>
-    app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n)),
+    app.doc.nodes.some((n) => n.name.trim() === name && !isLineSplice(n)),
   );
-  const waiting = new Set(names.filter((name) => Object.keys(canPins(app.doc, name)).length));
+  const waiting = new Set(names.filter((name) => conductorsOf(freePins(app.doc, name, line)).length));
   return [...waiting, ...names.filter((name) => !waiting.has(name))];
 }
 
@@ -227,6 +257,36 @@ function drawStops(app: AppContext, picture: HTMLElement, stops: readonly BusSto
   picture.setAttribute("aria-label", app.t("dialog.canPoints.picture", { list }));
 }
 
+export type FieldMaker = (label: string, value: string, change: (value: string) => void) => HTMLInputElement;
+
+/** The fields of what a splice goes to, in the order of the headings: connector, stub and pins. */
+export function nodeFields(app: AppContext, line: CanBus, node: CanNode, n: string, input: FieldMaker) {
+  const { t } = app;
+  const connector = input(t("dialog.canPoints.to", { n }), node.connector, (v) => (node.connector = v));
+  connector.setAttribute("list", "can-connectors");
+  const was = { connector: node.connector, pins: node.pins };
+  const pins = conductorsOf(node.pins).map((c) => {
+    const label = t(isPair(line) ? "dialog.canPoints.pin" : "dialog.canPoints.onePin", { c, n });
+    return { c, field: input(label, node.pins[c]!, (v) => (node.pins = { ...node.pins, [c]: v })) };
+  });
+  connector.addEventListener("change", () => {
+    const name = connector.value.trim();
+    // pins of the connector that was here say nothing about another one
+    const free = name === was.connector ? was.pins : freePins(app.doc, name, line);
+    node.pins = eachOf(conductorsOf(node.pins), (c) => free[c] ?? "");
+    for (const { c, field } of pins) field.value = node.pins[c]!;
+  });
+  const stub = input(t("dialog.canPoints.stub", { n }), node.stub, (v) => (node.stub = v));
+  return [connector, stub, ...pins.map((p) => p.field)];
+}
+
+/** The headings of those fields. */
+export const nodeHeads = (line: CanBus): ("goesTo" | "stubHead" | "high" | "low" | "one")[] => [
+  "goesTo",
+  "stubHead",
+  ...(isPair(line) ? (["high", "low"] as const) : (["one"] as const)),
+];
+
 function form(
   app: AppContext,
   bus: CanBus,
@@ -236,7 +296,7 @@ function form(
 ): Promise<Draft | null> {
   const { t } = app;
   return openDialog<Draft | null>({
-    title: t("dialog.canPoints.title", nameOf(bus)),
+    title: t("dialog.canPoints.title", { line: lineLabel(bus) }),
     confirmLabel: t("dialog.canPoints.confirm"),
     cancelLabel: t("dialog.cancel"),
     className: "dialog--canbus",
@@ -279,22 +339,7 @@ function form(
         const place = (el?: HTMLElement): void => row.insertCell().append(...(el ? [el] : []));
         const at = input(t("dialog.canPoints.at", { n }), point.at, (v) => (point.at = v));
         place(first ? at : undefined);
-        const pins = {} as Record<CanConductor, HTMLInputElement>;
-        const connector = input(t("dialog.canPoints.to", { n }), node.connector, (v) => (node.connector = v));
-        connector.setAttribute("list", "can-connectors");
-        const was = { connector: node.connector, pins: { ...node.pins } };
-        connector.addEventListener("change", () => {
-          const name = connector.value.trim();
-          // pins of the connector that was here say nothing about another one
-          const free = name === was.connector ? was.pins : canPins(app.doc, name);
-          for (const c of ["H", "L"] as const) pins[c].value = node.pins[c] = free[c] ?? "";
-        });
-        place(connector);
-        place(input(t("dialog.canPoints.stub", { n }), node.stub, (v) => (node.stub = v)));
-        for (const c of ["H", "L"] as const) {
-          pins[c] = input(t("dialog.canPoints.pin", { c, n }), node.pins[c], (v) => (node.pins[c] = v));
-          place(pins[c]);
-        }
+        nodeFields(app, bus, node, n, input).forEach(place);
         place(
           iconButton("close", t("dialog.canPoints.remove", { n }), () => {
             point.nodes = point.nodes.filter((other) => other !== node);
@@ -309,7 +354,7 @@ function form(
       const fill = (): HTMLInputElement[] => {
         table.replaceChildren();
         const head = table.insertRow();
-        for (const key of ["from", "goesTo", "stubHead", "high", "low", ""]) {
+        for (const key of ["from", ...nodeHeads(bus), ""] as const) {
           const th = document.createElement("th");
           if (key) th.textContent = t(`dialog.canPoints.${key}`, { name: bus.ends[0] });
           head.append(th);
@@ -325,7 +370,7 @@ function form(
       const fields = fill();
 
       const add = smallButton(t("dialog.canPoints.add"), () => {
-        draft.points.push(emptyPoint());
+        draft.points.push(emptyPoint(bus));
         wrong = undefined;
         fill().at(-1)?.focus();
       });
@@ -351,7 +396,7 @@ function form(
       if (others.length) {
         const all = [bus, ...others];
         const pick = select(
-          all.map((b, i) => ({ value: String(i), label: b.ends.join(" – ") })),
+          all.map((b, i) => ({ value: String(i), label: lineLabel(b) })),
           "0",
           t("cmd.can"),
           (value) => again(all[Number(value)]),
@@ -361,7 +406,7 @@ function form(
         choice.append(pick);
         body.append(choice);
       }
-      body.append(picture, table, datalist("can-connectors", joinable(app)), line, making);
+      body.append(picture, table, datalist("can-connectors", joinable(app, bus)), line, making);
       return fields[focus] ?? add;
     },
     confirmValue: () => draft,
@@ -369,8 +414,8 @@ function form(
   });
 }
 
-/** The buses of the drawing besides one, whichever end that is measured from. */
+/** The lines to look at besides one, whichever end that is measured from. */
 function otherBuses(app: AppContext, bus: CanBus): CanBus[] {
-  const own = readCanBus(app.doc, bus)?.pins.map((pins) => pins.H) ?? [];
-  return canBuses(app.doc).filter(({ pins }) => !own.includes(pins[0].H) || !own.includes(pins[1].H));
+  const own = readCanBus(app.doc, bus)?.pins.map(leadOf) ?? [];
+  return splicedLines(app.doc).filter(({ pins }) => !pins.every((end) => own.includes(leadOf(end))));
 }

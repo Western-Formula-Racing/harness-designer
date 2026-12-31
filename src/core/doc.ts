@@ -81,10 +81,15 @@ export function nextName(doc: HarnessDoc, prefix: string): string {
 /** Style of a CAN splice: the joints of H and L as one part, with a cavity table of its own. */
 export const CAN_SPLICE = "cansplice";
 
-export const isCanSplice = (node: HNode | undefined): boolean => node?.style === CAN_SPLICE;
+/** Style of the same on any other wire, which is one joint. */
+export const LINE_SPLICE = "linesplice";
+
+/** Whether a node is a splice on a line, with a table for the wires on both sides of it and its stubs. */
+export const isLineSplice = (node: HNode | undefined): boolean =>
+  node?.style === CAN_SPLICE || node?.style === LINE_SPLICE;
 
 /** Whether a node is wires joined in the bundle, of either kind, and not something that plugs in. */
-export const isSpliceNode = (node: HNode): boolean => node.style === "splice" || isCanSplice(node);
+export const isSpliceNode = (node: HNode): boolean => node.style === "splice" || isLineSplice(node);
 
 /* ============================ Table ↔ connector link ============================ */
 
