@@ -1,0 +1,23 @@
+[Unit]
+Description=Harness Designer for the team
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/harness/current
+EnvironmentFile=%h/harness/settings.env
+Environment=NODE_ENV=production
+Environment=HARNESS_DATA=%h/harness/data
+Environment=HARNESS_APP=%h/harness/current/dist-hosted
+ExecStart=/usr/bin/env node server/main.ts
+# a file, because on many small systems an ordinary user cannot read the journal
+StandardOutput=append:%h/harness/server.log
+StandardError=inherit
+Restart=always
+RestartSec=2
+# finishes what is being written and tells the open windows
+TimeoutStopSec=20
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

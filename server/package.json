@@ -1,0 +1,19 @@
+{
+  "name": "harness-designer-server",
+  "version": "0.1.0",
+  "description": "The server behind live editing: keeps the list of edits of every project and hands it out.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node main.ts",
+    "test": "node --test --test-force-exit --test-concurrency=4 \"tests/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

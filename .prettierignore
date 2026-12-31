@@ -1,5 +1,6 @@
 dist/
 dist-standalone/
+dist-hosted/
 node_modules/
 coverage/
 package-lock.json
