@@ -118,6 +118,12 @@ anche dopo aver ricaricato la pagina o chiuso il browser.
 Git ignora tutto quello che contiene, quindi scaricare una nuova versione non li tocca.
 Sono solo sul tuo computer: tienine una copia altrove.
 
+### Modificare insieme
+
+Con un piccolo server proprio, come un Raspberry Pi, una squadra apre lo stesso disegno a un indirizzo web e lo modifica nello
+stesso momento, senza installare nulla. Come si comporta: **[docs/LIVE.md](docs/LIVE.md)**. Come si prepara:
+**[deploy/README.md](deploy/README.md)** (in inglese).
+
 ### La destinazione di un filo
 
 Doppio clic sulla cella **Verso**, scegli il connettore e poi il pin.
@@ -476,8 +482,12 @@ harness-designer/
 │   ├── ui/               # interfaccia: barra, menù, pannelli, modifica sul posto
 │   ├── io/               # archiviazione, file, esportazioni
 │   ├── plugins/          # API pubblica e host
+│   ├── collab/           # modifica insieme: modifiche e regole
+│   ├── hosted/           # modifica insieme: connessione e schermate
 │   └── i18n/             # dizionari
 ├── public/plugins/       # plugin di esempio, caricati a runtime
+├── server/               # modifica insieme: il server, facoltativo
+├── deploy/               # modifica insieme: installare il server
 ├── tests/                # Vitest sul core
 └── docs/                 # architettura, pubblicazione, API dei plugin
 ```

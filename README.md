@@ -138,6 +138,12 @@ file by itself, also after the page is reloaded or the browser closed.
 Git ignores everything in it, so pulling a new version never touches them. They are
 only on your computer, so keep a copy somewhere else.
 
+### Editing together
+
+With a small server of your own, such as a Raspberry Pi, a team can open the same drawing at a web address and edit it at the
+same time, with nothing to install. How it behaves: **[docs/LIVE.md](docs/LIVE.md)**. How to set it up:
+**[deploy/README.md](deploy/README.md)**.
+
 ### The destination of a wire
 
 When a pin has a net and no wire, **To** and **PIN** show in grey where it probably goes: the free pin on the same net, or
@@ -537,8 +543,12 @@ harness-designer/
 │   ├── ui/               # interface: bar, menus, panels, in-place editing
 │   ├── io/               # storage, files, exporters
 │   ├── plugins/          # public API and host
+│   ├── collab/           # live editing: the edits and the rules
+│   ├── hosted/           # live editing: connection and screens
 │   └── i18n/             # dictionaries
 ├── public/plugins/       # example plugins, loaded at runtime
+├── server/               # live editing: the server, optional
+├── deploy/               # live editing: installing the server
 ├── tests/                # Vitest over the core
 └── docs/                 # architecture, deploy, plugin API
 ```

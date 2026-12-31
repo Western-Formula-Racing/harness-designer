@@ -26,6 +26,13 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "tests", "vite.config.ts", "saves.plugin.ts", "vite.standalone.config.ts"],
+  "include": [
+    "src",
+    "tests",
+    "vite.config.ts",
+    "saves.plugin.ts",
+    "vite.standalone.config.ts",
+    "vite.hosted.config.ts"
+  ],
   "exclude": ["legacy", "dist", "dist-standalone", "node_modules"]
 }

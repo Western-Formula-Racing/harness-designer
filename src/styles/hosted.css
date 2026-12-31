@@ -1,0 +1,706 @@
+/**
+ * The screens around the editor when it is opened from a server: the Projects
+ * page, the bar of an open project, notices, earlier versions and the pause.
+ *
+ * Loaded after `app.css` and built on its variables and its controls. What is
+ * new here are the colours of the people, 0 to 7 as the server gives them out:
+ * one set for both themes, each dark enough for white letters.
+ *
+ * Class inventory:
+ *   page     .projects .projects__* .project .project__* .livepage .livepage__*
+ *   bar      .livebar .livebar__* .avatar (--0 to --7, --more) .people .people__*
+ *   notices  .notices .notices__* .notice .notice__*
+ *   others   .versions .versions__* .pausedline .live-note .live-problem
+ */
+
+:root {
+  --person-0: #5a45ff;
+  --person-1: #b4381d;
+  --person-2: #0d7a4f;
+  --person-3: #a8328f;
+  --person-4: #1a6fb5;
+  --person-5: #8a5a00;
+  --person-6: #0b7480;
+  --person-7: #5a6273;
+}
+
+/* the editor, while the list of projects or a message is on the screen */
+.shell[hidden] {
+  display: none;
+}
+
+/* for what is only to be read out */
+.livebar .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.live-note {
+  margin: 0;
+  color: var(--txt-dim);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.live-problem {
+  margin: 0 0 10px;
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+:root[data-theme="light"] :is(.live-problem, .projects__status.is-bad, .livebar__state) {
+  /* the red of the theme is too pale for small letters on white */
+  --red: #c62f41;
+}
+
+/* ---------------- people ---------------- */
+
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--txt);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.2px;
+  overflow: hidden;
+  user-select: none;
+}
+.avatar--more {
+  color: var(--txt-dim);
+}
+.avatar--0 {
+  background: var(--person-0);
+}
+.avatar--1 {
+  background: var(--person-1);
+}
+.avatar--2 {
+  background: var(--person-2);
+}
+.avatar--3 {
+  background: var(--person-3);
+}
+.avatar--4 {
+  background: var(--person-4);
+}
+.avatar--5 {
+  background: var(--person-5);
+}
+.avatar--6 {
+  background: var(--person-6);
+}
+.avatar--7 {
+  background: var(--person-7);
+}
+.avatar:is(.avatar--0, .avatar--1, .avatar--2, .avatar--3, .avatar--4, .avatar--5, .avatar--6, .avatar--7) {
+  color: #fff;
+}
+
+.people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.people__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.people__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------- Projects page ---------------- */
+
+.projects {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 10px;
+}
+.projects > .topbar {
+  flex-wrap: nowrap;
+}
+.projects__me {
+  min-width: 0;
+  padding: 3px 11px 3px 4px;
+}
+.projects__myname {
+  max-width: 18em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.projects__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.projects__inner {
+  width: min(880px, 100%);
+  margin: 0 auto;
+  padding: 22px 6px 40px;
+}
+.projects__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+}
+.projects__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.projects__intro {
+  margin: 4px 0 0;
+  color: var(--txt-dim);
+  line-height: 1.5;
+}
+.projects__buttons {
+  display: flex;
+  gap: 8px;
+}
+.projects__buttons[hidden] {
+  display: none;
+}
+/* as tall as its line when it is empty, so that the list does not move when something is said */
+.projects__status {
+  min-height: 1.5em;
+  margin: 10px 0;
+  color: var(--txt-dim);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.projects__status.is-bad {
+  color: var(--red);
+}
+.projects__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-bd);
+  border-radius: var(--radius);
+  line-height: 1.5;
+}
+.projects__stale[hidden] {
+  display: none;
+}
+.projects__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.projects[aria-busy="true"] .projects__content {
+  opacity: 0.6;
+}
+
+.project {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 12px 16px;
+}
+.project + .project {
+  border-top: 1px solid var(--border-soft);
+}
+.project:first-child {
+  border-radius: 13px 13px 0 0;
+}
+.project:last-child {
+  border-radius: 0 0 13px 13px;
+}
+.project:only-child {
+  border-radius: 13px;
+}
+.project:not(.is-damaged, .project--deleted):hover {
+  background: var(--surface-2);
+}
+.project__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.project__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.project__line .chip[hidden] {
+  display: none;
+}
+.project__name {
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+/* the whole row opens the project, with one link to tab to */
+a.project__name[href]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+a.project__name:focus-visible {
+  outline: none;
+}
+.project:has(a.project__name:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.project__about {
+  margin: 3px 0 0;
+  color: var(--txt-dim);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.project__people {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 45%;
+}
+.project__people[hidden] {
+  display: none;
+}
+.project__open {
+  min-width: 0;
+  margin-right: 8px;
+  color: var(--txt-dim);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.project__people .avatar + .avatar {
+  margin-left: -6px;
+}
+.project__people .avatar {
+  border: 2px solid var(--surface);
+  width: 28px;
+  height: 28px;
+}
+/* over the link that covers the row */
+.project__more {
+  position: relative;
+  z-index: 1;
+}
+.projects__deleted {
+  margin-top: 26px;
+}
+.projects__deletedtitle {
+  width: fit-content;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  color: var(--txt-dim);
+  font-weight: 600;
+  cursor: pointer;
+}
+.projects__deletedtitle:hover {
+  color: var(--txt);
+}
+.projects__deletedtitle:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.project--deleted .project__name {
+  color: var(--txt-dim);
+}
+
+/* one thing said on a whole page */
+.livepage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: min(420px, 70vh);
+  padding: 24px;
+  text-align: center;
+}
+/* in place of the whole app, and not of a list */
+.livepage--whole {
+  min-height: 100%;
+}
+.livepage__mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.livepage__title {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.livepage__body {
+  max-width: 46ch;
+  margin: 0 0 6px;
+  color: var(--txt-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.livepage__loading {
+  color: var(--txt-dim);
+}
+
+/* ---------------- the bar of an open project ---------------- */
+
+.livebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* two lines in the height of a button, as the name and the tagline of the app are */
+.livebar__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 8em;
+  max-width: 24em;
+}
+.livebar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.livebar__state {
+  color: var(--txt-dim);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.livebar__state--lost,
+.livebar__state--signed-out,
+.livebar__state--cannot-save {
+  color: var(--red);
+  font-weight: 600;
+}
+.livebar__people {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.livebar__people[hidden] {
+  display: none;
+}
+.livebar__people:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.livebar__people .avatar {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--surface);
+}
+.livebar__people .avatar + .avatar {
+  margin-left: -2px;
+}
+/* how many are left out on a phone, where fewer are shown */
+.livebar__people .avatar.livebar__rest {
+  display: none;
+}
+
+/* ---------------- editing is paused ---------------- */
+
+.pausedline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex: none;
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-bd);
+  border-radius: var(--radius);
+  line-height: 1.5;
+}
+.pausedline[hidden] {
+  display: none;
+}
+.pausedline__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pausedline__buttons:empty {
+  display: none;
+}
+.pausedline.is-reminding {
+  animation: paused-remind 0.7s ease-out;
+}
+@keyframes paused-remind {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--amber);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pausedline.is-reminding {
+    animation-timing-function: step-end;
+  }
+}
+
+/* ---------------- notices ---------------- */
+
+/* clear of the zoom reading under it. Over the panels but under a dialog, whose
+   buttons it could cover on a phone: a notice is still there when that is closed */
+.notices {
+  position: fixed;
+  right: 22px;
+  bottom: 62px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 160px);
+  pointer-events: none;
+}
+.notices > *,
+.notice {
+  pointer-events: auto;
+}
+.notices__all[hidden] {
+  display: none;
+}
+.notices__all {
+  flex: none;
+  box-shadow: var(--shadow);
+}
+.notices__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-lg);
+}
+.notice {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px 12px 14px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-bd);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+.notice__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.notice__text {
+  margin: 4px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notice__main > .btn {
+  margin-top: 8px;
+}
+.notice__typed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+.notice__label {
+  width: 100%;
+  color: var(--txt-dim);
+  font-size: 11.5px;
+}
+.notice__field {
+  flex: 1 1 10em;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--txt);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.4;
+  resize: none;
+}
+.notice__field:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* ---------------- earlier versions ---------------- */
+
+.dialog--versions .dialog__body {
+  white-space: normal;
+}
+.versions__box {
+  margin-top: 12px;
+}
+.versions__date {
+  margin: 14px 0 4px;
+  color: var(--txt-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.versions__day {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.versions__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  line-height: 1.45;
+}
+.versions__row + .versions__row {
+  border-top: 1px solid var(--border-soft);
+}
+.versions__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.versions__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+.versions__time {
+  font-variant-numeric: tabular-nums;
+}
+.versions__edits {
+  color: var(--txt-dim);
+  font-size: 12px;
+}
+
+/* ---------------- narrow screens ---------------- */
+
+@media (max-width: 860px) {
+  .projects {
+    padding: 6px;
+    gap: 6px;
+  }
+  /* the name of the project matters more here than the one of the app */
+  .topbar:has(> .livebar) > .brand {
+    display: none;
+  }
+  .topbar > .livebar {
+    flex: 1 1 auto;
+  }
+  .livebar__text {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+  }
+  /* over the toasts, which come up in the middle and here there is no beside */
+  .notices {
+    right: 12px;
+    bottom: 72px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* the initials stay, and what the button says */
+  .projects__myname {
+    display: none;
+  }
+  .projects__me {
+    padding: 3px;
+  }
+  .projects__inner {
+    padding-top: 14px;
+  }
+  .projects__top > *,
+  .projects__buttons {
+    width: 100%;
+  }
+  .projects__buttons .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 40px;
+  }
+  /* who has it open goes under the name, which needs the width */
+  .project {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding-left: 12px;
+  }
+  .project__text {
+    flex: 1 1 0;
+  }
+  .project__people {
+    order: 1;
+    flex: 1 0 100%;
+    max-width: none;
+    justify-content: flex-start;
+  }
+  .project__more {
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+  }
+  .livebar__people .avatar:nth-child(n + 3) {
+    display: none;
+  }
+  .livebar__people .avatar.livebar__rest {
+    display: inline-grid;
+  }
+  .versions__row {
+    flex-wrap: wrap;
+  }
+}
+
+@media print {
+  .projects,
+  .livebar,
+  .notices,
+  .pausedline {
+    display: none !important;
+  }
+}
