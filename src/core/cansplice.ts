@@ -601,8 +601,10 @@ function wholeLength(pieces: readonly CutLength[]): string {
 /**
  * Two cables that are one again, the one it goes on as first. That is the one
  * there was before the other was cut from it, which is put after it in the list.
+ * Where only one of the pieces is in a cable, the whole wire is in that one.
  */
 function firstMade(doc: HarnessDoc, a: string, b: string): [string, string] {
+  if (!a) return [b, a];
   const at = (name: string): number =>
     doc.cables?.findIndex((c) => cableKey(c.name) === cableKey(name)) ?? -1;
   return at(b) >= 0 && at(b) < at(a) ? [b, a] : [a, b];

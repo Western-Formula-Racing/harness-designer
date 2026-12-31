@@ -284,6 +284,51 @@ describe("the cable of a bus", () => {
   });
 });
 
+describe("a cable on one side of a splice only", () => {
+  it("is that of the whole trunk when the splice goes, whichever side it is on", () => {
+    for (const [end, pins] of [
+      ["A", ["1", "2"]],
+      ["B", ["3", "4"]],
+    ] as const)
+      for (const ground of ["", end, "S1"]) {
+        const doc = trunk();
+        const id = spliceOf(cut(doc));
+        addCableColumn(doc, "Cable");
+        pins.forEach((pin, i) =>
+          setWireCable(doc, [`${end}.${pin}`, i ? "S1.L" : "S1.H"], "TW", "twistedShielded"),
+        );
+        if (ground) setGround(doc, "TW", ground, "shell");
+        const before = structuredClone(doc.cables);
+        deleteFromSheet(doc, "node", id);
+        expect(wireRowsWithLength(doc).map((w) => w.cable)).toEqual(["TW", "TW"]);
+        expect(doc.cables).toEqual(before);
+      }
+  });
+
+  it("is the one made first when the sides are in two cables", () => {
+    for (const [first, second] of [
+      ["A", "B"],
+      ["B", "A"],
+    ] as const) {
+      const doc = trunk();
+      const id = spliceOf(cut(doc));
+      addCableColumn(doc, "Cable");
+      const pinsOf = { A: ["1", "2"], B: ["3", "4"] };
+      for (const end of [first, second]) {
+        pinsOf[end].forEach((pin, i) =>
+          setWireCable(doc, [`${end}.${pin}`, i ? "S1.L" : "S1.H"], `TW${end}`, "twistedShielded"),
+        );
+        setGround(doc, `TW${end}`, end, "shell");
+      }
+      deleteFromSheet(doc, "node", id);
+      expect(wireRowsWithLength(doc).map((w) => w.cable)).toEqual([`TW${first}`, `TW${first}`]);
+      expect(doc.cables?.map((c) => [c.name, c.grounds?.map((g) => g.end).sort()])).toEqual([
+        [`TW${first}`, ["A", "B"]],
+      ]);
+    }
+  });
+});
+
 describe("taking a splice out", () => {
   it("joins the trunk again and lets go of the node, from the node or from its table", () => {
     for (const from of ["node", "table"] as const) {
