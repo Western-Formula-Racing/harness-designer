@@ -532,7 +532,7 @@ function lanes(
   far: Map<string, string>,
   sides: Map<string, number>,
 ): Map<string, Map<number, number>> {
-  const reach = (r: RoutedWire): number => r.lengthMm ?? r.path.length;
+  const reach = (r: RoutedWire): number => r.branchMm ?? r.path.length;
 
   const onBranch = new Map<string, RoutedWire[]>();
   for (const route of shown) {

@@ -82,9 +82,10 @@ describe("the length of a wire", () => {
     expect(tableColumns(cavityTable(t, 0, 0))).toMatchObject({ dest: 5, destPin: 6 });
   });
 
-  it("is what was typed, over what the branches come to", () => {
+  it("is what was typed, and never what the branches come to", () => {
     expect(cutTo(wired("970", "970", "1000 mm"))).toEqual([970]);
-    expect(cutTo(wired("", "", "1000 mm"))).toEqual([1000]);
+    expect(cutTo(wired("", "", "1000 mm"))).toEqual([undefined]);
+    expect(routeWires(wired("", "", "1000 mm"))[0]!.branchMm).toBe(1000);
     expect(cutTo(wired("1.2 m"))).toEqual([1200]);
     expect(cutTo(wired())).toEqual([undefined]);
   });
@@ -137,15 +138,14 @@ describe("the length of a wire", () => {
 });
 
 describe("the check of lengths", () => {
-  it("warns when the branches come to something else, and not when they come to nothing", () => {
-    expect(problems(wired("970", "970", "1000 mm"))).toEqual(["validate.lengthBranches"]);
-    expect(problems(wired("1000", "1000", "1000 mm"))).toEqual([]);
-    for (const len of ["", "0", "0 mm", "tbd"]) expect(problems(wired("970", "970", len))).toEqual([]);
+  it("says nothing of the branches, which are not what a wire is cut to", () => {
+    for (const len of ["1000 mm", "970 mm", "", "tbd"])
+      expect(problems(wired("970", "970", len))).toEqual([]);
   });
 
-  it("warns about text that is no length, and leaves the wire to its branches", () => {
-    const doc = wired("about 1m", "about 1m", "1000 mm");
-    expect(cutTo(doc)).toEqual([1000]);
+  it("warns about text that is no length, and leaves the wire without one", () => {
+    const doc = wired("TBD", "TBD", "1000 mm");
+    expect(cutTo(doc)).toEqual([undefined]);
     expect(problems(doc)).toEqual(["validate.lengthText", "validate.lengthText"]);
     expect(problems(wired("-", "-"))).toEqual([]);
   });
@@ -255,10 +255,11 @@ describe("a CAN pair with a length", () => {
   const cut = (doc: HarnessDoc) =>
     spliceCan(doc, t, { segment: "ab", share: 0.4, lengths: ["400 mm", "600 mm"] }, canTrunks(doc, "ab")[0]!);
 
-  it("loses it where it is spliced, and each piece is as long as its branches", () => {
+  it("loses it where it is spliced, and each piece waits for its own", () => {
     const doc = pair();
     expect(cut(doc)).toMatchObject({ ok: true, unmeasured: true });
-    expect(cutTo(doc).sort()).toEqual([400, 400, 600, 600]);
+    expect(cutTo(doc)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(doc.segments.map((s) => s.len)).toEqual(expect.arrayContaining(["400 mm", "600 mm"]));
     expect(problems(doc)).toEqual([]);
   });
 

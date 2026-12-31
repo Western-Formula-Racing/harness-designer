@@ -16,7 +16,7 @@ import {
   type TableColumns,
 } from "./cavity";
 import { isSpliceNode } from "./doc";
-import { parseLengthMm, SAME_MM } from "./length";
+import { parseLengthMm, sameMm } from "./length";
 import { endpointConnector } from "./routing";
 import type { HarnessDoc, Table } from "./types";
 import { wireKey } from "./wirekey";
@@ -24,9 +24,7 @@ import { wireKey } from "./wirekey";
 /** Whether two cells give one length: `1.2 m` is `1200`. Text that is no length is compared as it is. */
 export function sameLength(a: string, b: string): boolean {
   const [x, y] = [parseLengthMm(a), parseLengthMm(b)];
-  return x !== null && y !== null
-    ? Math.abs(x - y) <= SAME_MM
-    : a.trim().toLowerCase() === b.trim().toLowerCase();
+  return x !== null && y !== null ? sameMm(x, y) : a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** Forgets the length in a row whose wire is no longer the one that was measured. True when there was one. */

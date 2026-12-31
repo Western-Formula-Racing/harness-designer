@@ -118,9 +118,9 @@ describe("the harness as a workbook", () => {
     // the length where the size was, and the size last
     expect(wires[0]!.slice(-3)).toEqual([t("table.head.wireLength"), t("table.head.net"), "AWG"]);
     expect(wires[1]!.slice(-3)).toEqual(["970", "", "22"]);
-    // a wire to a splice is as long as the splice
-    expect(wires.find((r) => r.includes("APPS.2"))).toContain("970");
-    expect(wires.find((r) => r.includes("ECU.2"))).toContain("500");
+    // a wire to a splice is as long as the way to the splice, and blank when nobody typed it
+    expect(wires.find((r) => r.includes("APPS.2"))!.at(-3)).toBe("970");
+    expect(wires.find((r) => r.includes("ECU.2"))!.at(-3)).toBe("");
     expect(
       text(sheet(t("book.splices")))
         .slice(1)
@@ -275,13 +275,13 @@ describe("lengths in the workbook", () => {
   });
 
   it("says the same length of a wire on the splice sheet as on the wire list", () => {
-    expect(column(of(t("book.splices")), t("table.head.wireLength"))).toEqual(["200", "150"]);
-    expect(column(of("G1"), t("table.head.wireLength"))).toEqual(["300"]);
+    expect(column(of(t("book.splices")), t("table.head.wireLength"))).toEqual(["", "150"]);
+    expect(column(of("G1"), t("table.head.wireLength"))).toEqual([""]);
     expect(column(of(t("table.title.wirelist")), t("table.head.wireLength"))).toEqual([
       "450",
       inCable,
-      "200",
-      "300",
+      "",
+      "",
       "150",
     ]);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findNode, nodeForTable } from "@/core/doc";
 import { cavityTables, cell, resolveDest } from "@/core/cavity";
 import { routeWires } from "@/core/routing";
@@ -9,6 +9,9 @@ import { checkWireEnds } from "@/core/wireends";
 import { buildWireList } from "@/core/wirelist";
 import { t } from "@/i18n";
 import { tableSize } from "@/render/tables";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 /**
  * The sample is the first drawing anybody sees, and it is read as a worked

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/normalize";
 import { HEAD_H, PIN_H, buildSchematic, targetAt, targetLabel } from "@/core/schematic";
 import {
@@ -14,6 +14,9 @@ import {
 } from "@/core/rewire";
 import { routeWires } from "@/core/routing";
 import type { HarnessDoc } from "@/core/types";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const HEAD = ["Cavity", "To", "Function", "Colour", "Section", "Wire type"];
 const SPLIT = ["Cavity", "Dest", "PIN", "Function", "Colour", "Section", "Wire type"];

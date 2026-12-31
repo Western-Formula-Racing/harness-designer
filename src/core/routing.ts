@@ -1,4 +1,5 @@
 /** Routes are derived from the current branches and cavity tables, never persisted. */
+import { CUT_FROM_BRANCHES } from "./cutsource";
 import { isSpliceNode } from "./doc";
 import { parseLengthMm } from "./length";
 import { buildWireList } from "./wirelist";
@@ -9,7 +10,7 @@ export interface RoutedWire {
   wire: WireRow;
   /** segment ids in order, from the `from` end to the `to` end */
   path: string[];
-  /** what it is cut to in millimetres: the length typed for it, or else that of its branches; `null` if unknown */
+  /** what it is cut to in millimetres: the length typed for it, or else what `CUT_FROM_BRANCHES` says; `null` if unknown */
   lengthMm: number | null;
   /** sum of the branches on the way; `null` if any of them lacks a readable length */
   branchMm: number | null;
@@ -166,6 +167,19 @@ function jumpsJoint({ nodes, segments }: DocIndex, from: string, path: readonly 
   return false;
 }
 
+/**
+ * Whether the way from one connector to another steps across a mated pair. What
+ * the tables call one wire is then two, one each side of the joint, and what is
+ * true of one end says nothing of the other.
+ */
+export function crossesJoint(doc: HarnessDoc, from: string, to: string): boolean {
+  if (!doc.nodes.some((n) => n.mate)) return false;
+  const byName = namedNodes(doc);
+  const [a, b] = [byName.get(from), byName.get(to)];
+  const path = a && b && findPath(doc, a.id, b.id);
+  return !!path && jumpsJoint(indexDoc(doc), a.id, path);
+}
+
 /** Missing endpoints are checked separately. Unattached nodes are normal while drafting pin-outs. */
 export function routeWires(doc: HarnessDoc): RoutedWire[] {
   const byName = namedNodes(doc);
@@ -178,10 +192,11 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
   let graph: Map<string, Link[]> | undefined;
   let index: DocIndex | undefined;
   /** With two lengths typed for one wire neither is to be trusted, and it has none. */
-  const measured = (route: Omit<RoutedWire, "lengthMm">): RoutedWire => ({
-    ...route,
-    lengthMm: route.wire.typedMm === undefined ? route.branchMm : route.wire.typedMm,
-  });
+  const measured = (route: Omit<RoutedWire, "lengthMm">): RoutedWire => {
+    const { typedMm } = route.wire;
+    const untyped = CUT_FROM_BRANCHES ? route.branchMm : null;
+    return { ...route, lengthMm: typedMm === undefined ? untyped : typedMm };
+  };
   return buildWireList(doc).map((wire) => {
     const a = byName.get(endpointConnector(wire.from));
     const b = byName.get(endpointConnector(wire.to));
@@ -213,7 +228,7 @@ export function segmentLoad(routes: readonly RoutedWire[]): Map<string, number> 
   return load;
 }
 
-/** Wire list rows carrying their computed cut length. */
+/** Wire list rows carrying their cut length. */
 export function wireRowsWithLength(doc: HarnessDoc, routes = routeWires(doc)): WireRow[] {
   return routes.map(({ wire, lengthMm }) => (lengthMm === null ? wire : { ...wire, lengthMm }));
 }

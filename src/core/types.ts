@@ -390,11 +390,10 @@ export interface WireRow {
   /** the length typed for it in millimetres, or null when its two ends say different ones */
   typedMm?: number | null;
   /**
-   * Cut length in millimetres: the one typed for it, or the sum of the branches
-   * the wire runs through.
-   * Absent when the route is unknown or any branch on the way carries no
-   * readable length: an unknown length has to stay visibly unknown, because a
-   * wire cut to a guessed figure is scrap.
+   * Cut length in millimetres: the one typed for it. Only with `CUT_FROM_BRANCHES`
+   * on is it otherwise the sum of the branches the wire runs through.
+   * Absent when it is not known: an unknown length has to stay visibly unknown,
+   * because a wire cut to a guessed figure is scrap.
    */
   lengthMm?: number;
 }

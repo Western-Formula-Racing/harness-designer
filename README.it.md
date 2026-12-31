@@ -38,7 +38,7 @@ dalla scatola fusibili al passaparete, con tutti i rami che percorre accesi lung
 | **Giunti**                  | Due connettori accoppiati: lì il filo finisce e ne comincia un altro, quindi il colore può cambiare e la verifica lo sa                                                                                                                      |
 | **Verifica di coerenza**    | Incroci che non tornano, cavità mancanti, riferimenti a senso unico e caratteristiche discordanti, ognuno cliccabile                                                                                                                         |
 | **Regola dei due capi**     | Lo stesso colore in tre o più connettori è segnalato per l'errore di cablaggio che è. Fanno eccezione i fili di un colore che arrivano allo stesso splice, il nero perché è la massa e i colori che il disegno esclude nel pannello Verifica |
-| **Distinta fili**           | Generata dalle tabelle, coppie speculari deduplicate, metraggi sommati, esportabile in CSV                                                                                                                                                   |
+| **Distinta fili**           | Generata dalle tabelle, coppie speculari deduplicate, con le misure di taglio, esportabile in CSV                                                                                                                                            |
 | **Bilingue**                | Italiano e inglese, si cambia al volo, nomi dei colori compresi                                                                                                                                                                              |
 | **Plugin**                  | Comandi, regole di verifica, esportazioni, simboli connettore e nomi colore, senza ricompilare                                                                                                                                               |
 | **Palette dei comandi**     | `Ctrl+K` per ogni azione con la sua scorciatoia                                                                                                                                                                                              |
@@ -351,7 +351,7 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   o a entrambi.
 - **Ricollegare una rete** toglie i suoi fili dai cavi, perché possono non andare più fra gli stessi connettori.
   Rimettili dopo.
-- La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
+- La misura di taglio è quella scritta per uno dei suoi fili. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
 ### Lunghezze dei fili
 
@@ -359,8 +359,10 @@ Ogni tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagli
 l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`.
 
 - Verso uno **splice** è la lunghezza di quel tratto, dal pin allo splice.
-- La lunghezza scritta vale per elenco fili, CSV, cartella Excel, cavi e finestra del bus CAN. Senza, è la somma dei rami.
-- **Verifica** avvisa se non corrisponde alla somma dei rami, a meno che questa sia zero, e se i due capi non concordano.
+- È la sola lunghezza usata in distinta fili, CSV, cartella Excel, cavi e finestra del bus CAN. Un filo che non ce l'ha, o che
+  ha un testo come `TBD`, lì non ha misura.
+- Le **lunghezze dei rami** servono al disegno e alla sua scala. Per ora nessun filo è tagliato a quelle.
+- **Verifica** avvisa se i due capi non concordano, se non concordano i fili di un cavo, e se il testo non è una lunghezza.
 - Viene **tolta** quando il filo va a un altro connettore, è scollegato o è tagliato da uno splice.
 
 **Lunghezze nelle Note.** Passano da sole alla nuova colonna quando si apre il disegno. Restano nelle Note quelle dei fili

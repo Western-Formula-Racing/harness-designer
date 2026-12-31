@@ -9,7 +9,7 @@
  * A cable runs between two places and is cut once. On a bus that goes from
  * device to device, every leg is therefore a cable of its own.
  */
-import { SAME_MM } from "./length";
+import { sameMm } from "./length";
 import {
   cavityTables,
   cell,
@@ -238,9 +238,6 @@ export interface CableState {
   lengthMm: number | null;
 }
 
-const nearly = (a: number | null, b: number | null): boolean =>
-  a !== null && b !== null && Math.abs(a - b) <= SAME_MM;
-
 /** Every cable of the drawing with the wires in it, the ones with none included. */
 export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): CableState[] {
   if (!doc.cables?.length) return [];
@@ -258,13 +255,13 @@ export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): Ca
     // it is cut as one piece, so a length typed for one of its wires is that of them all
     const typed = wires.filter((r) => r.wire.typedMm !== undefined);
     const measured = typed.length ? typed : wires;
-    const length = measured[0]?.lengthMm ?? null;
-    const agree = measured.every((r) => r.lengthMm === length || nearly(r.lengthMm, length));
+    const lengths = measured.flatMap((r) => r.lengthMm ?? []);
+    const agree = lengths.length === measured.length && sameMm(...lengths);
     return {
       cable,
       wires,
       ends: same ? ends : null,
-      lengthMm: same && agree ? length : null,
+      lengthMm: same && agree ? (lengths[0] ?? null) : null,
     };
   });
 }

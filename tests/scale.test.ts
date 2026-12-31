@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cloneDoc, findNode, findSegment } from "@/core/doc";
 import { normalizeDoc } from "@/core/normalize";
 import { segmentPath } from "@/core/branchpath";
@@ -21,6 +21,9 @@ import { Store } from "@/core/store";
 import type { HarnessDoc } from "@/core/types";
 import { validateDoc } from "@/core/validate";
 import { star } from "./nethelpers";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const t = (key: string): string => key;
 const node = (id: string, x: number, y: number, more: object = {}) => ({

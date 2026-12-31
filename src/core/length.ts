@@ -71,6 +71,10 @@ export function formatLengthMm(mm: number): string {
 }
 
 /** Lengths closer than this are the same one, written or rounded another way. */
-export const SAME_MM = 0.5;
+const SAME_MM = 0.5;
+
+/** Whether lengths are all the same one. The widest gap counts, so their order does not. */
+export const sameMm = (...lengths: readonly number[]): boolean =>
+  Math.max(...lengths) - Math.min(...lengths) <= SAME_MM;
 
 const round = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));

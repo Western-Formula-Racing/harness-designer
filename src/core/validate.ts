@@ -21,7 +21,8 @@ import { checkModules, hasText, typeOf } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, netsWithoutType, rowsWithoutCavity } from "./nets";
-import { formatLengthMm, parseLengthMm, SAME_MM } from "./length";
+import { CUT_FROM_BRANCHES } from "./cutsource";
+import { formatLengthMm, parseLengthMm, sameMm } from "./length";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
@@ -592,14 +593,14 @@ const wireLengths: ValidationRule = {
       const at = endpointConnector(from);
       if (typedMm === null) add(t("validate.lengthEnds", { from, to }), at);
       // branches that come to nothing have not been measured, and contradict nobody
-      else if (branchMm && Math.abs(branchMm - typedMm) > SAME_MM) {
+      else if (CUT_FROM_BRANCHES && branchMm && !sameMm(branchMm, typedMm)) {
         const [typed, branches] = [formatLengthMm(typedMm), formatLengthMm(branchMm)];
         add(t("validate.lengthBranches", { from, to, typed, branches }), at);
       }
     }
     for (const { cable, wires } of cableStates(doc, routes)) {
       const typed = wires.flatMap((r) => r.wire.typedMm ?? []);
-      if (typed.length && Math.max(...typed) - Math.min(...typed) > SAME_MM)
+      if (typed.length && !sameMm(...typed))
         add(t("validate.lengthCable", { name: cable.name }), endpointConnector(wires[0]!.wire.from));
     }
     return issues;

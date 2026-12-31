@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addCanNode,
   canLine,
@@ -27,6 +27,9 @@ import type { AppContext } from "@/app/context";
 import { picksUpPin } from "@/ui/pindrag";
 import { harnessBook } from "@/io/harnessbook";
 import { table, type PinRow } from "./nethelpers";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 /** The check is read by its keys; the tables that are made need headings that say what their columns are. */
 const keys = (key: string): string => key;

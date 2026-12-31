@@ -1,5 +1,5 @@
 import { cavityTables, cell, isBlankCell, resolveDest } from "./cavity";
-import { formatLengthMm, parseLengthMm, SAME_MM } from "./length";
+import { formatLengthMm, parseLengthMm, sameMm } from "./length";
 import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, WireRow } from "./types";
@@ -58,7 +58,7 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
         if (typed !== null) {
           const before = first.typedMm;
           if (before === undefined) first.typedMm = typed;
-          else if (before !== null && Math.abs(before - typed) > SAME_MM) first.typedMm = null;
+          else if (before !== null && !sameMm(before, typed)) first.typedMm = null;
         }
         continue;
       }

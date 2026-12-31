@@ -39,7 +39,7 @@ every branch it runs through lit along the harness._
 | **Joints**                  | Two connectors mated: the wire ends there and another begins, so the colour may change and the checks allow it                                                                                                                            |
 | **Consistency check**       | Mismatched cross-references, missing cavities, one-way links and disagreeing wire properties, each clickable                                                                                                                              |
 | **Two-ends rule**           | The same colour across three or more connectors is flagged as the wiring mistake it is. Exempt: wires on a net, the wires of a colour that meet at one splice, black as ground, and the colours the drawing leaves out in the Check panel |
-| **Wire list**               | Generated from the tables, mirrored pairs collapsed, cut lengths summed, exportable as CSV                                                                                                                                                |
+| **Wire list**               | Generated from the tables, mirrored pairs collapsed, with cut lengths, exportable as CSV                                                                                                                                                  |
 | **Bilingual**               | Italian and English, switchable at runtime, colour names included                                                                                                                                                                         |
 | **Plugins**                 | Commands, validation rules, exporters, connector symbols and colour names, without recompiling                                                                                                                                            |
 | **Command palette**         | `Ctrl+K` for every action and its shortcut                                                                                                                                                                                                |
@@ -409,8 +409,7 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   or at both.
 - **Rewiring a net** takes its wires out of their cables, since they may no longer run between the same connectors. Put
   them back afterwards.
-- The cut length is the one typed for any of its wires, or else that of the branches. It adds nothing for the twist or for
-  stripping back the shield.
+- The cut length is the one typed for any of its wires. It adds nothing for the twist or for stripping back the shield.
 
 ### Wire lengths
 
@@ -418,11 +417,11 @@ Every pin table has a **Length (mm)** column. Type the length a wire is cut to, 
 A bare number is millimetres; `1.2 m`, `97 cm` and `38 in` work as well.
 
 - To a **splice** it is the length of that piece, from the pin to the splice. Each wire at a splice has its own.
-- A typed length is used in the wire list, CSV, Excel workbook, cables and CAN bus window. Without one, the length is the sum
-  of the branches, as before. Typing one moves nothing on the drawing.
-- **Check** warns when the typed length is not what the branches add up to, unless they add up to nothing. It also warns when
-  the two ends disagree, when the wires of one cable do, and about text that is no length. A wire whose ends disagree has no
-  length in the lists.
+- It is the only length used in the wire list, CSV, Excel workbook, cables and CAN bus window. A wire without one, or with
+  text such as `TBD`, has no length there. Typing one moves nothing on the drawing.
+- The **lengths of the branches** are for the drawing and its scale. For now no wire is cut to them.
+- **Check** warns when the two ends disagree, when the wires of one cable do, and about text that is no length. A wire whose
+  ends disagree has no length in the lists.
 - The length is **cleared** when the wire goes to another connector, is disconnected or is cut by a splice. Moving it to
   another pin of the same connector keeps it.
 

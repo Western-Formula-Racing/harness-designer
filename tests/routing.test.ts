@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/normalize";
 import { formatLengthMm, parseLengthMm } from "@/core/length";
 import {
@@ -10,6 +10,9 @@ import {
   wireRowsWithLength,
 } from "@/core/routing";
 import type { HarnessDoc } from "@/core/types";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const HEAD = ["Cavità", "Verso", "Funzione", "Colore", "Sezione"];
 

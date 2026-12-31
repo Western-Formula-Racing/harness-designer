@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { busesAt, busLegs, busStops, canBuses, measureBus, type BusPart, type BusStop } from "@/core/canbus";
 import { addCableColumn, setWireCable } from "@/core/cables";
 import { addCanNode, canTrunks, spliceCan } from "@/core/cansplice";
@@ -8,6 +8,9 @@ import { normalizeDoc } from "@/core/normalize";
 import type { HarnessDoc } from "@/core/types";
 import { t } from "@/i18n";
 import { star, table, type PinRow } from "./nethelpers";
+
+// the sums of the branches are what is looked at here, and they are off for now
+vi.mock("@/core/cutsource", () => ({ CUT_FROM_BRANCHES: true }));
 
 const pair = (to = "", h = "", l = ""): PinRow[] => [
   { cav: "1", net: "CAN_H", color: "white", ...(to ? { to, pin: h } : {}) },
