@@ -7,13 +7,13 @@
  */
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
-import { cell, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/cavity";
+import { cell, destLabel, isCavityTable, isFreeRow, ownerName, setCell, tableColumns } from "@/core/cavity";
 import { isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
 import type { HarnessDoc, Table, WireRow } from "@/core/types";
-import { parseLengthMm } from "@/core/length";
+import { mmText, parseCutLengthMm } from "@/core/length";
 import { namesCables, namesNets, wireColumns, wireLength, wireListRows } from "@/core/wirelist";
 import type { WireColumn } from "@/core/wirelist";
 import type { Translate } from "@/i18n";
@@ -68,6 +68,11 @@ export function bookConnectors(doc: HarnessDoc): BookConnector[] {
 const valueOf = (text: string): string | number => (/^(0|[1-9]\d{0,8})$/.test(text) ? Number(text) : text);
 
 const body = (text: string): Cell => ({ value: valueOf(text), style: BODY });
+/** One in millimetres is a number, tenths and all; the cable a wire is in, and text that is no length, stay text. */
+const lengthCell = (text: string): Cell => ({
+  value: /^\d+(\.\d)?$/.test(text) ? Number(text) : text,
+  style: BODY,
+});
 const heading = (text: string): Cell => ({ value: text, style: HEADING });
 
 /** A colour in its colour. Two bands show the first; the name says both. */
@@ -107,10 +112,41 @@ export function sizeLast(source: HarnessDoc): HarnessDoc {
   return doc;
 }
 
-/** A length under a heading that says millimetres: `1.2 m` is 1200. Anything else is left as it is. */
-function inMm(text: string): string {
-  const mm = parseLengthMm(text);
-  return mm === null ? text : String(Number(mm.toFixed(1)));
+/**
+ * Writes the lengths of a copy of the drawing as its wire list has them, in
+ * millimetres, so that a pin table, the picture of it and the list never give
+ * one wire two lengths. A wire in a cable has the length of the cable.
+ *
+ * Where the list has none, text that is no length stays, since it says why. A
+ * number does not: the other end says another, and somebody would cut to it.
+ */
+export function lengthsAsListed(
+  copy: HarnessDoc,
+  { wires, cables }: ReturnType<typeof routedWireList>,
+): void {
+  const listed = new Map<string, number | null>();
+  for (const wire of wires) {
+    const { lengthMm = null } = cables.find((c) => c.wires.has(wire.index)) ?? wire;
+    listed.set(`${wire.from}|${wire.to}`, lengthMm);
+  }
+  for (const table of copy.tables) {
+    const cols = tableColumns(table);
+    const { length } = cols;
+    if (length === undefined || !isPinTable(table)) continue;
+    const heading = table.head![length]!;
+    if (!/mm/i.test(heading)) table.head![length] = `${heading.trim()} (mm)`;
+    const owner = ownerName(copy, table);
+    for (const row of table.rows) {
+      const typed = cell(row, length);
+      const from = `${owner}.${cell(row, cols.cavity)}`;
+      const to = destLabel(row, cols);
+      // a wire is in the list once, from the end that was read first
+      const wire = [`${from}|${to}`, `${to}|${from}`].find((key) => listed.has(key));
+      const own = parseCutLengthMm(typed);
+      const mm = wire === undefined ? own : listed.get(wire);
+      setCell(row, length, mm ? mmText(mm) : own === null ? typed : "");
+    }
+  }
 }
 
 /* ---------------- the workbook ---------------- */
@@ -149,8 +185,10 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   };
 
   const list = routedWireList(t, doc);
-  const at = wiresAt(doc, t, linked, list, (w) => inMm(wireLength(w, list.cables)));
-  const shown = new Map(sizeLast(doc).tables.map((table) => [table.id, table]));
+  const at = wiresAt(doc, t, linked, list);
+  const copy = sizeLast(doc);
+  lengthsAsListed(copy, list);
+  const shown = new Map(copy.tables.map((table) => [table.id, table]));
   const exported = (c: BookConnector): BookConnector =>
     c.table ? { ...c, table: shown.get(c.table.id)! } : c;
   const faceOf = (c: BookConnector): DrawnPicture | undefined => pictures.faces.get(c.table?.id ?? "");
@@ -262,14 +300,18 @@ function wiresSheet(
   const order: WireColumn[] = columns.filter((c) => c !== "section" && c !== "length");
   order.splice(order.indexOf("color") + 1, 0, "length");
   order.push("section");
-  const list = wireListRows(wires, cables).map((row) =>
-    order.map((c) => (c === "length" ? inMm(at(row, "length")) : at(row, c))),
-  );
+  const list = wireListRows(wires, cables, mmText).map((row) => order.map((c) => at(row, c)));
   const titles = order.map((c) => (c === "length" ? t("table.head.wireLength") : at(headings, c)));
   // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
   const keep = order.map((column, c) => column === "length" || list.some((row) => row[c]));
   const cellOf = (text: string, column: WireColumn): Cell =>
-    column === "from" || column === "to" ? linked(text) : column === "color" ? colorCell(text) : body(text);
+    column === "from" || column === "to"
+      ? linked(text)
+      : column === "color"
+        ? colorCell(text)
+        : column === "length"
+          ? lengthCell(text)
+          : body(text);
   const rows = [titles.map(heading), ...list.map((row) => row.map((text, c) => cellOf(text, order[c]!)))].map(
     (row) => row.filter((_, c) => keep[c]),
   );
@@ -308,8 +350,7 @@ function wiresAt(
   doc: HarnessDoc,
   t: Translate,
   linked: (text: string) => Cell,
-  { wires, headings }: ReturnType<typeof routedWireList>,
-  lengthOf: (wire: WireRow) => string,
+  { wires, headings, cables }: ReturnType<typeof routedWireList>,
 ): { heads: Cell[]; rows: (name: string, exact?: boolean) => Cell[][] } {
   const heads = [
     t("book.wireTo"),
@@ -327,7 +368,7 @@ function wiresAt(
           linked(here(w.from) ? w.to : w.from),
           body(w.net ?? w.func),
           colorCell(w.color),
-          body(lengthOf(w)),
+          lengthCell(wireLength(w, cables, mmText)),
           body(w.section),
         ]),
       // the drain of a shield is no wire of the list, and is crimped in with the rest
@@ -404,6 +445,7 @@ function pinRows(table: Table, byName: ReadonlyMap<string, string>): Cell[][] {
       Array.from({ length: width }, (_, c): Cell => {
         const text = cell(row, c) + beyondText(table, r, c, cols);
         if (c === cols.color) return colorCell(text);
+        if (c === cols.length) return lengthCell(text);
         const link =
           c === cols.dest ? byName.get(table.beyond?.[r]?.to ?? cell(row, c).replace(/\..*$/, "")) : "";
         return link ? { value: text, style: LINK, link } : body(text);

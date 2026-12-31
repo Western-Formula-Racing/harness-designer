@@ -16,14 +16,14 @@ import {
   type TableColumns,
 } from "./cavity";
 import { isSpliceNode } from "./doc";
-import { parseLengthMm, sameMm } from "./length";
+import { parseCutLengthMm, sameMm } from "./length";
 import { endpointConnector } from "./routing";
 import type { HarnessDoc, Table } from "./types";
 import { wireKey } from "./wirekey";
 
 /** Whether two cells give one length: `1.2 m` is `1200`. Text that is no length is compared as it is. */
 export function sameLength(a: string, b: string): boolean {
-  const [x, y] = [parseLengthMm(a), parseLengthMm(b)];
+  const [x, y] = [parseCutLengthMm(a), parseCutLengthMm(b)];
   return x !== null && y !== null ? sameMm(x, y) : a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
@@ -93,7 +93,7 @@ export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
     for (const row of table.rows) {
       const text = cell(row, col);
       const dest = destLabel(row, cols);
-      if (!dest || parseLengthMm(text) === null) continue;
+      if (!dest || parseCutLengthMm(text) === null) continue;
       if (splices.has(endpointConnector(dest)) || splices.has(owner)) {
         out.spliced++;
         continue;

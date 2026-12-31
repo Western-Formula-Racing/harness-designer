@@ -1,5 +1,5 @@
 import { cavityTables, cell, isBlankCell, resolveDest } from "./cavity";
-import { formatLengthMm, parseLengthMm, sameMm } from "./length";
+import { formatLengthMm, parseCutLengthMm, sameMm } from "./length";
 import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, WireRow } from "./types";
@@ -48,7 +48,7 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
       };
       const net = doc.nets ? cell(row, cols.net) : "";
       const cable = doc.cables ? cell(row, cols.cable) : "";
-      const typed = parseLengthMm(cell(row, cols.length));
+      const typed = parseCutLengthMm(cell(row, cols.length));
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
@@ -110,11 +110,13 @@ export const wireColumns = (nets: boolean, cables: boolean): WireColumn[] => [
   ...(cables ? (["cable"] as const) : []),
 ];
 
-const cut = (mm: number | null | undefined): string => (mm ? formatLengthMm(mm) : "");
+type WriteMm = (mm: number) => string;
+
+const cut = (mm: number | null | undefined, write: WriteMm): string => (mm ? write(mm) : "");
 
 /** What stands in the length column of a wire: its own cut length, or the cable it is cut with. */
-export const wireLength = (wire: WireRow, cables: readonly CableLine[]): string =>
-  cables.find((c) => c.wires.has(wire.index))?.within ?? cut(wire.lengthMm);
+export const wireLength = (wire: WireRow, cables: readonly CableLine[], write: WriteMm): string =>
+  cables.find((c) => c.wires.has(wire.index))?.within ?? cut(wire.lengthMm, write);
 
 /**
  * The wire list as cells. The cut length is left blank rather than guessed when
@@ -123,8 +125,14 @@ export const wireLength = (wire: WireRow, cables: readonly CableLine[]): string 
  * What is cut as one piece is one numbered line. The wires of a cable come under
  * it, lettered, with no length of their own: read as loose wires they would be
  * cut twice, once in the cable and once on the reel.
+ *
+ * `write` puts a length into words, for a list that is headed with its unit.
  */
-export function wireListRows(rows: readonly WireRow[], cables: readonly CableLine[] = []): string[][] {
+export function wireListRows(
+  rows: readonly WireRow[],
+  cables: readonly CableLine[] = [],
+  write: WriteMm = formatLengthMm,
+): string[][] {
   const columns = wireColumns(namesNets(rows), namesCables(rows));
   const cells = (r: WireRow, number: string, length: string): string[] => {
     const named: Record<WireColumn, string> = {
@@ -149,7 +157,7 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
     if (!cable) {
       // with no cable in the list the numbers are the ones the wires came with
       number++;
-      out.push(cells(row, String(cables.length ? number : row.index), wireLength(row, cables)));
+      out.push(cells(row, String(cables.length ? number : row.index), wireLength(row, cables, write)));
       continue;
     }
     if (done.has(cable)) continue;
@@ -164,10 +172,10 @@ export function wireListRows(rows: readonly WireRow[], cables: readonly CableLin
       section: "",
       cable: cable.name,
     };
-    out.push(cells(whole, String(number), cut(cable.lengthMm)));
+    out.push(cells(whole, String(number), cut(cable.lengthMm, write)));
     rows
       .filter((r) => cable.wires.has(r.index))
-      .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, wireLength(r, cables))));
+      .forEach((r, i) => out.push(cells(r, `${number}${letter(i)}`, wireLength(r, cables, write))));
   }
   return out;
 }

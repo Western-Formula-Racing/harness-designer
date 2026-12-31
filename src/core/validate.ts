@@ -22,7 +22,7 @@ import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, netsWithoutType, rowsWithoutCavity } from "./nets";
 import { CUT_FROM_BRANCHES } from "./cutsource";
-import { formatLengthMm, parseLengthMm, sameMm } from "./length";
+import { formatLengthMm, parseCutLengthMm, sameMm } from "./length";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
@@ -583,7 +583,7 @@ const wireLengths: ValidationRule = {
     for (const { table, cols, owner } of tables) {
       for (const row of cols.length === undefined ? [] : table.rows) {
         const text = cell(row, cols.length);
-        if (isBlankCell(text) || parseLengthMm(text) !== null) continue;
+        if (isBlankCell(text) || parseCutLengthMm(text) !== null) continue;
         add(t("validate.lengthText", { pin: `${owner}.${cell(row, cols.cavity)}`, text }), owner);
       }
     }

@@ -32,7 +32,7 @@ import { fixedType } from "./fixedpins";
 import { alongPolyline, dist } from "./geometry";
 import { connectNodes, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
-import { parseLengthMm } from "./length";
+import { parseCutLengthMm, parseLengthMm } from "./length";
 import { clearSpot } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { endpointConnector, pathNodes, routeWires } from "./routing";
@@ -524,7 +524,7 @@ export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
 
   for (const [i, { a, b, near, far }] of cuts.entries()) {
     // whole again, it is as long as its two pieces, when both were measured
-    const [first, second] = legs[i]!.map((row) => parseLengthMm(cell(row, own.cols.length)));
+    const [first, second] = legs[i]!.map((row) => parseCutLengthMm(cell(row, own.cols.length)));
     const whole = first && second ? String(Number((first + second).toFixed(1))) : "";
     for (const end of [near, far])
       if (end?.ct.cols.length !== undefined) setCell(end.row, end.ct.cols.length, whole);
