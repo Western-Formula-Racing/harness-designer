@@ -1,9 +1,10 @@
 /** The lengths typed for the wires of a CAN bus, of a cable and across a joint, and what is said about them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
+import { autoLinkAll } from "@/core/autolink";
 import { addCableColumn, cableStates, cutLengths, setWireCable } from "@/core/cables";
 import { busLegs, canBuses, measureBus, type BusPart } from "@/core/canbus";
-import { addCanNode, awaitsLength, canTrunks, spliceCan, type CanNode } from "@/core/cansplice";
+import { addCanNode, awaitsLength, canTrunks, rejoinTrunk, spliceCan, type CanNode } from "@/core/cansplice";
 import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
@@ -98,6 +99,13 @@ function dropColumn(doc: HarnessDoc, name: string): void {
   const table = tableOf(doc, name);
   const at = tableColumns(table).length!;
   for (const cells of [table.head!, ...table.rows]) cells.splice(at, 1);
+}
+/** Empties where the wires of a connector go, which its other end still says, and types a length on its pins. */
+function loosen(doc: HarnessDoc, name: string, value: string): void {
+  const table = tableOf(doc, name);
+  const { dest, destPin } = tableColumns(table);
+  for (const row of [0, 1]) for (const col of [dest!, destPin!]) writeCell(doc, table.id, row, col, "");
+  typeBoth(doc, name, value);
 }
 const written = (doc: HarnessDoc, name: string): string[] => {
   const table = tableOf(doc, name);
@@ -194,6 +202,89 @@ describe("a trunk joined again", () => {
     expect(cutTo(doc)).toEqual([undefined, undefined]);
   });
 
+  it("does not take a length waiting on a pin for that of the whole wire", () => {
+    for (const [held, loose] of [
+      ["A", "B"],
+      ["B", "A"],
+    ] as const)
+      for (const tracked of [true, false]) {
+        const doc = bus();
+        const { splice: id, name } = splice(doc);
+        typeBoth(doc, held, "410");
+        loosen(doc, loose, "590");
+        if (!tracked) tableOf(doc, loose).autoLink = false;
+        const alone = structuredClone(doc);
+        expect(rejoinTrunk(alone, name)).toEqual({ ok: true, unmeasured: true });
+        expect([...written(alone, "A"), ...written(alone, "B")]).toEqual(["", "", "", ""]);
+
+        const store = new Store();
+        store.load(doc);
+        const before = JSON.stringify(store.doc);
+        let removed = {};
+        store.edit((d) => void (removed = deleteFromSheet(d, "node", id)));
+        expect(removed).toEqual({ wires: 4, unmeasured: true });
+        expect(cutTo(store.doc)).toEqual([undefined, undefined]);
+        store.undo();
+        expect(JSON.stringify(store.doc)).toBe(before);
+        store.redo();
+        // nor when it is tracked again and everything is brought in step
+        delete tableOf(store.doc, loose).autoLink;
+        store.edit(autoLinkAll);
+        expect(cutTo(store.doc)).toEqual([undefined, undefined]);
+        expect([...written(store.doc, "A"), ...written(store.doc, "B")]).toEqual(["", "", "", ""]);
+      }
+  });
+
+  it("adds up what the splice says of a pin that does not say it, unless that says something else", () => {
+    for (const [held, loose] of [
+      ["A", "B"],
+      ["B", "A"],
+    ] as const)
+      for (const [waiting, whole] of [
+        ["", "1000"],
+        ["590", "1000"],
+        ["600", ""],
+      ] as const) {
+        const doc = bus();
+        const { splice: id, name } = splice(doc);
+        typeBoth(doc, held, "410");
+        loosen(doc, loose, waiting);
+        const joints = tableOf(doc, name);
+        joints.autoLink = false;
+        joints.rows.forEach((_, row) => {
+          if (!written(doc, name)[row]) type(doc, name, row, "590");
+        });
+        expect(!!deleteFromSheet(doc, "node", id).unmeasured).toBe(!whole);
+        autoLinkAll(doc);
+        expect([...written(doc, "A"), ...written(doc, "B")]).toEqual([whole, whole, whole, whole]);
+        const mm = whole ? 1000 : undefined;
+        expect(cutTo(doc)).toEqual([mm, mm]);
+      }
+  });
+
+  it("has no length when one end of a piece has text where the other has a length", () => {
+    const doc = bus();
+    const { splice: id } = splice(doc);
+    typeBoth(doc, "A", "410");
+    typeBoth(doc, "B", "590");
+    tableOf(doc, "A").autoLink = false;
+    typeBoth(doc, "A", "TBD");
+    expect(deleteFromSheet(doc, "node", id).unmeasured).toBe(true);
+    expect(cutTo(doc)).toEqual([undefined, undefined]);
+  });
+
+  it("is not made of one piece written twice", () => {
+    const doc = bus();
+    const { splice: id, name } = splice(doc);
+    typeBoth(doc, "A", "410");
+    const { rows } = tableOf(doc, name);
+    rows[1] = [...rows[0]!];
+    rows[3] = [...rows[2]!];
+    expect(deleteFromSheet(doc, "node", id).severed).toBe(true);
+    expect(routeWires(doc)).toEqual([]);
+    expect(written(doc, "A")).toEqual(["", ""]);
+  });
+
   it("says nothing when no length was typed", () => {
     const doc = bus();
     expect(deleteFromSheet(doc, "node", splice(doc).splice)).toEqual({ wires: 4 });
@@ -276,6 +367,22 @@ describe("a trunk joined again", () => {
     expect(JSON.stringify(store.doc)).toBe(joined);
     for (let i = 0; i < 3; i++) store.undo();
     expect(JSON.stringify(store.doc)).toBe(whole);
+  });
+});
+
+describe("a trunk that is cut", () => {
+  it("leaves its length on no pin, not even one that does not say where its wire goes", () => {
+    for (const [held, loose] of [
+      ["A", "B"],
+      ["B", "A"],
+    ] as const) {
+      const doc = bus();
+      loosen(doc, loose, "970");
+      expect(splice(doc).unmeasured).toBe(true);
+      expect([...written(doc, held), ...written(doc, loose)]).toEqual(["", "", "", ""]);
+      autoLinkAll(doc);
+      expect(cutTo(doc)).toEqual([undefined, undefined, undefined, undefined]);
+    }
   });
 });
 
