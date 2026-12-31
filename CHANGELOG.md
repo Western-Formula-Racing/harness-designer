@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Wire lengths.** Every pin table has a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
+  CSV, Excel workbook, cables and CAN bus window use, before the sum of the branches. Check warns where the two differ. The length
+  of a wire to a splice is that of the piece as far as the splice, and it is cleared when the wire is re-pointed or cut by a splice.
+- **Lengths kept in Notes move to the new column** as a drawing is opened. Those of wires to a splice stay in Notes, since they were
+  the whole run and not the piece. The Excel workbook no longer takes Notes as the length.
 - **View a whole CAN bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through, or press _View bus_ in
   Nets, to see the trunk with all its splices and nodes in one window, with lengths, cables and every wire pin by pin. What is
   missing or not joined is in red, and a click on a splice or connector goes to it on the sheet.

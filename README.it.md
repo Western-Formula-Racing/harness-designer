@@ -353,6 +353,20 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   Rimettili dopo.
 - La misura di taglio è quella dei rami. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
+### Lunghezze dei fili
+
+Ogni tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagliato il filo, a uno dei due capi, e anche
+l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`.
+
+- Verso uno **splice** è la lunghezza di quel tratto, dal pin allo splice.
+- La lunghezza scritta vale per elenco fili, CSV, cartella Excel, cavi e finestra del bus CAN. Senza, è la somma dei rami.
+- **Verifica** avvisa se non corrisponde alla somma dei rami, a meno che questa sia zero, e se i due capi non concordano.
+- Viene **tolta** quando il filo va a un altro connettore, è scollegato o è tagliato da uno splice.
+
+**Lunghezze nelle Note.** Passano da sole alla nuova colonna quando si apre il disegno. Restano nelle Note quelle dei fili
+verso uno splice, che erano di tutto il percorso, e quelle su cui i due capi non concordano. Un disegno senza lunghezze nelle
+Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavità**.
+
 ### Cartella Excel
 
 **File → Cartella Excel** esporta tutto il cablaggio in un solo file `.xlsx`:
@@ -363,9 +377,8 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
 - **Distinta fili** e **Giunzioni**, con i fili che si incontrano in ciascuna.
 - **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
 
-Per ora la colonna **Note** vale come lunghezza del filo in millimetri: la cartella la chiama _Lunghezza (mm)_ e la mette al
-posto della sezione, che va in fondo. Per un filo verso una giunzione è la lunghezza di tutto il percorso, quindi le liste
-dicono fino a dove: `970 → F_ECU_LEFT`. Cambierà quando il programma avrà lunghezze dei fili sue.
+Le lunghezze sono in millimetri, al posto della sezione, che va in fondo. Sono quelle di
+[Lunghezze dei fili](#lunghezze-dei-fili). Una vuota non è nota.
 
 La cartella è una copia: modificarla non cambia il disegno.
 

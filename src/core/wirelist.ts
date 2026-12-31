@@ -1,5 +1,5 @@
 import { cavityTables, cell, isBlankCell, resolveDest } from "./cavity";
-import { formatLengthMm } from "./length";
+import { formatLengthMm, parseLengthMm, SAME_MM } from "./length";
 import { wireKey } from "./wirekey";
 import { columnUnit, sizeForCell, unitLabel, wireUnitOf } from "./wiresize";
 import type { HarnessDoc, WireRow } from "./types";
@@ -48,17 +48,24 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
       };
       const net = doc.nets ? cell(row, cols.net) : "";
       const cable = doc.cables ? cell(row, cols.cable) : "";
+      const typed = parseLengthMm(cell(row, cols.length));
       const first = seen.get(key);
       if (first) {
         for (const prop of WIRE_PROPS)
           if (isBlankCell(first[prop]) && !isBlankCell(props[prop])) first[prop] = props[prop];
         if (!first.net && !isBlankCell(net)) first.net = net;
         if (!first.cable && !isBlankCell(cable)) first.cable = cable;
+        if (typed !== null) {
+          const before = first.typedMm;
+          if (before === undefined) first.typedMm = typed;
+          else if (before !== null && Math.abs(before - typed) > SAME_MM) first.typedMm = null;
+        }
         continue;
       }
       const wire: WireRow = { index: rows.length + 1, from, to: dest, ...props };
       if (!isBlankCell(net)) wire.net = net;
       if (!isBlankCell(cable)) wire.cable = cable;
+      if (typed !== null) wire.typedMm = typed;
       seen.set(key, wire);
       rows.push(wire);
     }

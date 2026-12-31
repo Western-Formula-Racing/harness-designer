@@ -24,6 +24,7 @@ import { namedNodes } from "./routing";
 import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
 import type { SplicePlacement, SpliceSite } from "./spliceplace";
 import type { HarnessDoc, HNode, Net, Point } from "./types";
+import { dropLength } from "./wirelengths";
 import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, wireUnitOf } from "./wiresize";
 
@@ -85,6 +86,7 @@ function secondRow(pin: NetPin): string[] {
   if (cols.destPin !== undefined) row[cols.destPin] = "";
   // the second wire goes somewhere else, so it is in no cable of the first's
   if (cols.cable !== undefined) row[cols.cable] = "";
+  dropLength(pin.ct, row);
   // a colour of its own belongs to the first wire; this one gets the net's
   if (cols.color !== undefined) row[cols.color] = "";
   table.rows.splice(table.rows.indexOf(last) + 1, 0, row);
@@ -285,6 +287,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
       if (cols.cable !== undefined) row[cols.cable] = "";
+      dropLength(pin.ct, row);
       emptied.add(row);
     }
     // A second row was there for a second wire, and with that gone it goes too,

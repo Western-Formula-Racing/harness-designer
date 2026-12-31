@@ -72,6 +72,7 @@ const widthOf = (col: number, cols: TableColumns): number => {
   if (col === cols.net) return 18;
   if (col === cols.color) return 8;
   if (col === cols.section) return 7;
+  if (col === cols.length) return 8;
   if (col === cols.dest) return 26;
   if (col === cols.destPin) return 8;
   return 10;

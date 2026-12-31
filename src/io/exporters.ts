@@ -9,7 +9,7 @@ import type { AppContext, Exporter } from "@/app/context";
 import { routedWireList } from "@/core/factories";
 import { wireListCsv } from "@/core/wirelist";
 import { documentFileName, downloadBlob } from "@/io/file";
-import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
+import { bookConnectors, harnessBook, sizeLast } from "@/io/harnessbook";
 import type { DrawnPicture } from "@/io/harnessbook";
 import { writeXlsx } from "@/io/xlsx";
 import { drawFace, faceHeight, pictureWidth } from "@/render/connectorface";
@@ -158,7 +158,7 @@ async function facePicture(app: AppContext, table: Table): Promise<DrawnPicture 
  */
 function openDiagram(app: AppContext): Promise<DrawnPicture> {
   const store = new Store();
-  store.load(notesAsLength(app.doc, app.t));
+  store.load(sizeLast(app.doc));
   const svg = el("svg");
   const renderer = new Renderer({ store, t: app.t, svg, world: el("g", {}, svg) });
   for (const table of store.doc.tables) delete table.connector?.only;

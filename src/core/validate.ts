@@ -21,6 +21,7 @@ import { checkModules, hasText, typeOf } from "./modules";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import type { NetPin } from "./netgraph";
 import { findNet, groupPins, isOverride, netState, netsOf, netsWithoutType, rowsWithoutCavity } from "./nets";
+import { formatLengthMm, parseLengthMm, SAME_MM } from "./length";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
 import { checkWireEnds } from "./wireends";
@@ -564,6 +565,47 @@ const cables: ValidationRule = {
   },
 };
 
+/** Lengths typed for the wires: ones that cannot be read, and ones that something else contradicts. */
+const wireLengths: ValidationRule = {
+  id: "wire-lengths",
+  run({ doc, t, tables, routes = routeWires(doc) }) {
+    const issues: Issue[] = [];
+    const add = (message: string, connector: string): void => {
+      const table = tables.find((ct) => ct.owner === connector)?.table;
+      issues.push({
+        rule: "wire-lengths",
+        severity: "warning",
+        message,
+        ...(table ? { target: { type: "table" as const, id: table.id } } : {}),
+      });
+    };
+    for (const { table, cols, owner } of tables) {
+      for (const row of cols.length === undefined ? [] : table.rows) {
+        const text = cell(row, cols.length);
+        if (isBlankCell(text) || parseLengthMm(text) !== null) continue;
+        add(t("validate.lengthText", { pin: `${owner}.${cell(row, cols.cavity)}`, text }), owner);
+      }
+    }
+    for (const { wire, branchMm } of routes) {
+      const { from, to, typedMm } = wire;
+      if (typedMm === undefined) continue;
+      const at = endpointConnector(from);
+      if (typedMm === null) add(t("validate.lengthEnds", { from, to }), at);
+      // branches that come to nothing have not been measured, and contradict nobody
+      else if (branchMm && Math.abs(branchMm - typedMm) > SAME_MM) {
+        const [typed, branches] = [formatLengthMm(typedMm), formatLengthMm(branchMm)];
+        add(t("validate.lengthBranches", { from, to, typed, branches }), at);
+      }
+    }
+    for (const { cable, wires } of cableStates(doc, routes)) {
+      const typed = wires.flatMap((r) => r.wire.typedMm ?? []);
+      if (typed.length && Math.max(...typed) - Math.min(...typed) > SAME_MM)
+        add(t("validate.lengthCable", { name: cable.name }), endpointConnector(wires[0]!.wire.from));
+    }
+    return issues;
+  },
+};
+
 /** A wire between attached connectors with no branch path between them. */
 const wireRouting: ValidationRule = {
   id: "wire-routing",
@@ -864,6 +906,7 @@ export const builtinRules: ValidationRule[] = [
   netTypes,
   cables,
   wireRouting,
+  wireLengths,
   scaleLoops,
   jointCavities,
   housings,

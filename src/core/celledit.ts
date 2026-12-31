@@ -3,9 +3,22 @@ import type { AutoLinkResult } from "./autolink";
 import { isCatalog, nameIsFree, renameEntry } from "./catalog";
 import { findTable } from "./doc";
 import { canNameCavity, keepsPinColumns } from "./fixedpins";
-import { isAutoLinkEnabled, rowDest, setCell, tableColumns } from "./cavity";
+import {
+  cavityTables,
+  cell,
+  destLabel,
+  isAutoLinkEnabled,
+  isCavityTable,
+  ownerName,
+  resolveDest,
+  rowDest,
+  setCell,
+  tableColumns,
+} from "./cavity";
+import { endpointConnector } from "./routing";
+import { dropLength } from "./wirelengths";
 import { syncDerived } from "./settle";
-import type { HarnessDoc } from "./types";
+import type { HarnessDoc, Table } from "./types";
 
 export interface CellWrite {
   /**
@@ -15,6 +28,8 @@ export interface CellWrite {
   refused?: "required" | "taken" | "pins" | "columns";
   /** what mutual linking made of the row, when it holds a wire */
   link?: AutoLinkResult;
+  /** the wire goes to another connector now, so the length it had is gone */
+  unmeasured?: boolean;
 }
 
 /** Writes the heading of a column, which is what says what the column holds. */
@@ -59,20 +74,39 @@ export function writeCell(
 
   // a destination written into a row that had none makes a new wire
   const hadWire = rowHasDestination(doc, table, row);
+  const cols = tableColumns(table);
+  const goesTo = (): string => endpointConnector(destLabel(cells, cols));
+  const went = goesTo();
+  if (col === cols.length && !value.trim()) clearFarLength(doc, table, cells);
   setCell(cells, col, value);
-  if (table.kind !== "table" || !isAutoLinkEnabled(table) || !rowHasDestination(doc, table, row)) return {};
+  const unmeasured = isCavityTable(table) && !!went && goesTo() !== went && dropLength({ cols }, cells);
+  const said = unmeasured ? { unmeasured } : {};
+  if (table.kind !== "table" || !isAutoLinkEnabled(table) || !rowHasDestination(doc, table, row)) return said;
 
   // empty cells take what the far end and the net say before the two ends are
   // compared, or this end would be given a default the wire already contradicts
   syncDerived(doc);
-  if ((table.rows[row]?.[col] ?? "") === before) return {};
+  if ((table.rows[row]?.[col] ?? "") === before) return said;
 
   const link = autoLinkRow(doc, tableId, row);
   const made =
     link.status === "linked" ||
     link.status === "no-target-table" ||
-    rowDest(table.rows[row], tableColumns(table)).kind === "name";
+    rowDest(table.rows[row], cols).kind === "name";
   // only a wire made by this edit starts from the defaults
   if (!hadWire && made) applyBirthDefaults(doc, tableId, row);
-  return { link };
+  return { link, ...said };
+}
+
+/** A length taken out at one end is taken out at the other, or the wire would still have it. */
+function clearFarLength(doc: HarnessDoc, table: Table, row: string[]): void {
+  if (!isAutoLinkEnabled(table)) return;
+  const cols = tableColumns(table);
+  const dest = resolveDest(row, cols);
+  const far = dest && cavityTables(doc).find((ct) => ct.owner === dest.connector);
+  if (!far || !isAutoLinkEnabled(far.table)) return;
+  const own = `${ownerName(doc, table)}.${cell(row, cols.cavity)}`;
+  for (const other of far.table.rows)
+    if (cell(other, far.cols.cavity) === dest.cavity && destLabel(other, far.cols) === own)
+      dropLength(far, other);
 }

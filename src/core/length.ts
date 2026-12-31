@@ -70,4 +70,7 @@ export function formatLengthMm(mm: number): string {
   return `${round(mm / 1000, 3)} m`;
 }
 
+/** Lengths closer than this are the same one, written or rounded another way. */
+export const SAME_MM = 0.5;
+
 const round = (v: number, decimals: number): string => String(Number(v.toFixed(decimals)));

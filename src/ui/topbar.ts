@@ -394,6 +394,7 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
       { label: t("insert.module"), run: run(app, "insert.module") },
       { label: t("insert.housings"), run: run(app, "insert.housings") },
       { label: t("insert.netColumn"), run: run(app, "insert.netColumn") },
+      { label: t("insert.lengthColumn"), run: run(app, "insert.lengthColumn") },
       { label: t("insert.notes"), run: run(app, "insert.notes") },
       { label: t("insert.revisions"), run: run(app, "insert.revisions") },
       { label: t("insert.wirelist"), run: run(app, "insert.wirelist") },

@@ -387,8 +387,11 @@ export interface WireRow {
   net?: string;
   /** the cable the wire is in, when either end names one */
   cable?: string;
+  /** the length typed for it in millimetres, or null when its two ends say different ones */
+  typedMm?: number | null;
   /**
-   * Cut length in millimetres, summed over the branches the wire runs through.
+   * Cut length in millimetres: the one typed for it, or the sum of the branches
+   * the wire runs through.
    * Absent when the route is unknown or any branch on the way carries no
    * readable length: an unknown length has to stay visibly unknown, because a
    * wire cut to a guessed figure is scrap.

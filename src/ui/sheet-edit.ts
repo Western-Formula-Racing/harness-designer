@@ -319,6 +319,7 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
     return;
   }
   if (!changed) return;
+  if (written.unmeasured) app.toast.show(app.t("toast.lengthDropped"));
   if (written.link) tellLinked(app, written.link);
   warnIfNetsJoined(app, id, row);
 }
@@ -378,9 +379,7 @@ function tellLinked(app: AppContext, link: AutoLinkResult): void {
   const target = link.to ?? "";
   if (link.status === "linked") app.toast.show(t("toast.autoLinked", { target }));
   else if (link.status === "updated") {
-    const fields = (link.updatedFields ?? []).map((f) =>
-      t(f === "color" ? "table.head.color" : f === "type" ? "table.head.type" : "table.head.section"),
-    );
+    const fields = (link.updatedFields ?? []).map((f) => t(`table.head.${f}`));
     app.toast.show(t("toast.autoLinkUpdated", { target, fields: fields.join(", ") }));
   } else if (link.status === "conflict") {
     app.toast.error(t("toast.autoLinkConflict", { target, other: link.conflictWith ?? "" }));

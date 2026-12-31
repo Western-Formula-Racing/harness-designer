@@ -124,11 +124,11 @@ async function ask(
     app.refreshProps();
     app.store.select({ type: "node", id: done.splice });
     const node = given.connector.trim();
-    app.toast.show(
-      node
-        ? app.t("toast.can.joined", { node, name: done.name })
-        : app.t("toast.can.spliced", { name: done.name }),
-    );
+    const said = node
+      ? app.t("toast.can.joined", { node, name: done.name })
+      : app.t("toast.can.spliced", { name: done.name });
+    if (done.unmeasured) app.toast.show(`${said}. ${app.t("toast.can.unmeasured")}`, { duration: 9000 });
+    else app.toast.show(said);
     return;
   }
 }

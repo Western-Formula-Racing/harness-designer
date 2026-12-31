@@ -39,7 +39,7 @@ export type AutoLinkStatus =
   | "linked"
   /** the link already existed: wire properties were brought in step */
   | "already"
-  /** the link already existed and colour, section or type were updated at the other end */
+  /** the link already existed and colour, section, type or length were updated at the other end */
   | "updated"
   /** the target cavity points at another connector or a splice: left untouched */
   | "conflict"
@@ -69,8 +69,10 @@ export interface AutoLinkResult {
   /** true if the target cavity had no row and one was added */
   rowCreated?: boolean;
   /** properties brought in step at the other end, to report back to the user */
-  updatedFields?: ("color" | "section" | "type")[];
+  updatedFields?: LinkedField[];
 }
+
+export type LinkedField = "color" | "section" | "type" | "length";
 
 const label = (connector: string, cavity: string): string => `${connector}.${cavity}`;
 
@@ -196,7 +198,7 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
   const already = existing.kind === "cavity";
   if (!already) writeDest(targetRow, target.cols, { connector: source.owner, cavity });
 
-  const updatedFields: ("color" | "section" | "type")[] = [];
+  const updatedFields: LinkedField[] = [];
   if (alignField(row, targetRow, source.cols.color, target.cols.color, already)) updatedFields.push("color");
   const sizes = {
     from: headingOf(source, source.cols.section),
@@ -207,6 +209,10 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
     updatedFields.push("section");
   }
   if (alignField(row, targetRow, source.cols.type, target.cols.type, already)) updatedFields.push("type");
+  if (alignField(row, targetRow, source.cols.length, target.cols.length, already))
+    updatedFields.push("length");
+  // measured before the wire was joined up, it may have been written at the far end
+  if (!already) alignField(targetRow, row, target.cols.length, source.cols.length, false);
   // function is a description, not a physical property: never overwritten
   alignField(row, targetRow, source.cols.func, target.cols.func, false);
 

@@ -409,7 +409,26 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
   or at both.
 - **Rewiring a net** takes its wires out of their cables, since they may no longer run between the same connectors. Put
   them back afterwards.
-- The cut length is that of the branches. It adds nothing for the twist or for stripping back the shield.
+- The cut length is the one typed for any of its wires, or else that of the branches. It adds nothing for the twist or for
+  stripping back the shield.
+
+### Wire lengths
+
+Every pin table has a **Length (mm)** column. Type the length a wire is cut to, at either end, and the other end gets it too.
+A bare number is millimetres; `1.2 m`, `97 cm` and `38 in` work as well.
+
+- To a **splice** it is the length of that piece, from the pin to the splice. Each wire at a splice has its own.
+- A typed length is used in the wire list, CSV, Excel workbook, cables and CAN bus window. Without one, the length is the sum
+  of the branches, as before. Typing one moves nothing on the drawing.
+- **Check** warns when the typed length is not what the branches add up to, unless they add up to nothing. It also warns when
+  the two ends disagree, when the wires of one cable do, and about text that is no length. A wire whose ends disagree has no
+  length in the lists.
+- The length is **cleared** when the wire goes to another connector, is disconnected or is cut by a splice. Moving it to
+  another pin of the same connector keeps it.
+
+**Drawings with lengths in Notes.** They move to Length by themselves the first time the drawing is opened, and a message says
+how many. Two kinds stay in Notes, to be entered by hand: those of wires to a splice, which were the whole run, and those where
+the two ends disagree. A drawing with none in Notes gets the column from **Insert → Length column in every cavity table**.
 
 ### Excel workbook
 
@@ -421,9 +440,8 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
 - **Wire list**, and **Splices**, with the wires that meet at each.
 - **A sheet for each connector**, with its picture from the wire side and its pin table, wire colours included.
 
-For now the **Notes** column is taken as the wire length in millimetres: the workbook calls it _Length (mm)_ and shows it
-where the wire size was, with the size last. For a wire to a splice it is the length of the whole run, so the lists say
-where to: `970 → F_ECU_LEFT`. This will change when the tool has wire lengths of its own.
+The lengths are in millimetres, in the place of the wire size, with the size last. They are the ones under
+[Wire lengths](#wire-lengths). A blank one is not known.
 
 The workbook is a copy: changing it changes nothing in the drawing.
 

@@ -42,6 +42,7 @@ import { openFind } from "@/ui/find";
 import { openCanBus } from "@/ui/canbus";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
+import { addLengthColumns } from "@/ui/lengths";
 import { addNetColumns, openNets } from "@/ui/nets";
 import { openScale, toggleScale } from "@/ui/scale";
 import { openCommandPalette } from "@/ui/palette";
@@ -672,6 +673,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "insert.netColumn",
       titleKey: "cmd.insertNetColumn",
       run: (a) => addNetColumns(a),
+    },
+    {
+      id: "insert.lengthColumn",
+      titleKey: "cmd.insertLengthColumn",
+      run: (a) => addLengthColumns(a),
     },
     {
       id: "doc.unitMm2",

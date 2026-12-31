@@ -37,6 +37,7 @@ import { clearSpot } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { endpointConnector, pathNodes, routeWires } from "./routing";
 import type { Cable, HarnessDoc, HNode, Table, WireRow } from "./types";
+import { dropLength } from "./wirelengths";
 import type { Translate } from "@/i18n";
 
 export type CanConductor = "H" | "L";
@@ -152,6 +153,8 @@ export type CanOutcome =
       name: string;
       /** the connector made for the node, with its table, when it was not on the drawing */
       made?: { node: string; table: string };
+      /** the trunk had a length typed for it, which was that of neither piece */
+      unmeasured?: boolean;
     }
   | CanRefusal;
 
@@ -333,8 +336,10 @@ export function spliceCan(
 
   const own = cavityTables(doc).find((c) => c.table === table)!;
   const pieces = new Map<string, Cable>();
+  let unmeasured = false;
   for (const c of CONDUCTORS) {
     const { a, b, near, far } = cut[c];
+    for (const end of [near, far]) if (end && dropLength(end.ct, end.row)) unmeasured = true;
     const here = { connector: splice.name, cavity: c };
     for (const end of [near, far]) if (end) writeDest(end.row, end.ct.cols, here);
     const rows = [a, b].map((end) => {
@@ -370,7 +375,13 @@ export function spliceCan(
   }
 
   const made = node ? attach(doc, t, splice, node) : undefined;
-  return { ok: true, splice: splice.id, name: splice.name, ...(made ? { made } : {}) };
+  return {
+    ok: true,
+    splice: splice.id,
+    name: splice.name,
+    ...(made ? { made } : {}),
+    ...(unmeasured ? { unmeasured } : {}),
+  };
 }
 
 function freeSpliceName(doc: HarnessDoc, besides = ""): string {
@@ -512,6 +523,11 @@ export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
   if (cuts.some(({ near, far }) => !near && !far)) return false;
 
   for (const [i, { a, b, near, far }] of cuts.entries()) {
+    // whole again, it is as long as its two pieces, when both were measured
+    const [first, second] = legs[i]!.map((row) => parseLengthMm(cell(row, own.cols.length)));
+    const whole = first && second ? String(Number((first + second).toFixed(1))) : "";
+    for (const end of [near, far])
+      if (end?.ct.cols.length !== undefined) setCell(end.row, end.ct.cols.length, whole);
     if (near) send(near.ct, near.row, b);
     if (far) send(far.ct, far.row, a);
     const cable = own.cols.cable === undefined ? "" : cell(legs[i]![0], own.cols.cable);

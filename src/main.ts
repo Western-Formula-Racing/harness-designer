@@ -376,7 +376,14 @@ store.on("doc", ({ reason }) => {
   // the check report goes stale the moment the drawing changes
   if (isPanelOpen(PANEL.report)) lastIssues = undefined;
 });
-store.on("load", ({ reason }) => {
+store.on("load", ({ reason, lengths }) => {
+  if (lengths) {
+    const { moved, spliced, differ } = lengths;
+    const said = [t("toast.lengthsMoved", { n: moved })];
+    if (spliced) said.push(t("toast.lengthsSpliced", { n: spliced }));
+    if (differ) said.push(t("toast.lengthsDiffer", { n: differ }));
+    toast.show(said.join(" "), { duration: 15000 });
+  }
   closeInlineEditor();
   schematic.invalidate();
   schematic.focusedWire = null;

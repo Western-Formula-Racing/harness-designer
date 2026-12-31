@@ -19,6 +19,7 @@ import { syncNets } from "./nets";
 import { findPath, namedNodes, pathNodes } from "./routing";
 import { drawStub, junctionSite, splitForSplice } from "./spliceplace";
 import type { SplicePlacement, SpliceSite } from "./spliceplace";
+import { dropLength, sameLength } from "./wirelengths";
 import type { HarnessDoc, HNode, WireUnit } from "./types";
 import { wireKey } from "./wirekey";
 import { columnUnit, sameSize, sizeAcross, sizeForCell, wireUnitOf } from "./wiresize";
@@ -67,7 +68,7 @@ export type RewireOutcome =
   | { ok: false; reason: "no-table" }
   | { ok: false; reason: "no-end" };
 
-const PROPS = ["color", "section", "type", "cable"] as const;
+const PROPS = ["color", "section", "type", "cable", "length"] as const;
 type Prop = (typeof PROPS)[number];
 
 interface Found {
@@ -150,6 +151,8 @@ function clearEnd(f: Found, keepDetails = false): void {
   // a cable is where the wire runs and not what the cavity is like: the next
   // wire put here may go somewhere the cable does not
   if (cols.cable !== undefined) f.row[cols.cable] = "";
+  // nor is it as long
+  dropLength(f.ct, f.row);
   if (keepDetails) return;
   for (const prop of PROPS) {
     const col = cols[prop];
@@ -214,6 +217,7 @@ function sameDetail(prop: Prop, a: string, b: string): boolean {
     const kb = wireColorKey(b);
     if (ka && kb) return ka === kb;
   }
+  if (prop === "length") return sameLength(a, b);
   return plain(a) === plain(b);
 }
 
@@ -267,6 +271,7 @@ export function detailsConflict(doc: HarnessDoc, op: WireOp, to: string, at?: Ro
   if (!ft) return null;
   const own = at ? rowAt(tables, kept, at) : rowOf(tables, kept, old);
   const mine = wireDetails(tables, kept, old, own);
+  if (old && old.connector !== target.connector) mine.length = { value: "", from: null };
   const fk = own ?? (old ? rowOf(tables, old, kept) : null);
   const unit = wireUnitOf(doc);
   const differences: DetailDifference[] = [];
@@ -457,7 +462,7 @@ function settle(doc: HarnessDoc, start: End, target: End, prefer: Prefer): void 
  * Takes a wire out: both cavities let go of it. Each end is cleared only if it
  * really points at the other, so a table that disagrees about the wire is not
  * made to lose a different one. What the cavity says about the wire (colour,
- * size, type, function, notes) stays, so that putting the wire back, or another one
+ * size, type, function, notes) stays, but not its length, so that putting the wire back, or another one
  * in its place, does not start from an empty row.
  *
  * Returns how many rows were cleared, zero when the tables hold no such wire.
@@ -642,6 +647,11 @@ export function moveWireEnd(
   const props = wireDetails(tables, kept, old);
   const unit = wireUnitOf(doc);
 
+  // to another pin of the same connector it is as long as it was, and to another connector it is not
+  if (old.connector !== target.connector) {
+    props.length = { value: "", from: null };
+    if (fk) dropLength(fk.ct, fk.row);
+  }
   if (fo) clearEnd(fo);
 
   if (fk) {
@@ -700,6 +710,7 @@ export function connectViaSplice(
   const fo = old ? rowOf(tables, old, kept) : null;
   const splice = addSpliceBetween(doc, kept.connector, target.connector);
   if (fo) clearEnd(fo);
+  if (op.kind === "move") dropLength(fk.ct, fk.row);
   writeEnd(fk, { connector: splice.name });
   writeEnd(ft, { connector: splice.name });
   syncNets(doc);

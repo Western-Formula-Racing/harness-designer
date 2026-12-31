@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { normalizeDoc } from "@/core/normalize";
 import { tableColumns } from "@/core/cavity";
-import { bookConnectors, harnessBook, notesAsLength } from "@/io/harnessbook";
+import { bookConnectors, harnessBook, sizeLast } from "@/io/harnessbook";
 import { columnName, sheetNames, writeXlsx } from "@/io/xlsx";
 import type { Sheet } from "@/io/xlsx";
 import { t } from "@/i18n";
@@ -30,7 +30,7 @@ function unzip(bytes: Uint8Array): Map<string, string> {
 const text = (sheet: Sheet | undefined): string[][] =>
   (sheet?.rows ?? []).map((row) => row.map((c) => String(c?.value ?? "")));
 
-const HEAD = ["Cavity", "Net", "Colour", "AWG", "To", "PIN", "Notes"];
+const HEAD = ["Cavity", "Net", "Colour", "AWG", "To", "PIN", "Length (mm)"];
 const doc = normalizeDoc({
   meta: { title: "Front harness", revision: "B" },
   nets: [{ name: "5V", color: "blue", join: "splice" }],
@@ -116,11 +116,11 @@ describe("the harness as a workbook", () => {
     const wires = text(sheet(t("table.title.wirelist")));
     expect(wires).toHaveLength(5);
     // the length where the size was, and the size last
-    expect(wires[0]!.slice(-3)).toEqual([t("book.length"), t("table.head.net"), "AWG"]);
+    expect(wires[0]!.slice(-3)).toEqual([t("table.head.wireLength"), t("table.head.net"), "AWG"]);
     expect(wires[1]!.slice(-3)).toEqual(["970", "", "22"]);
-    // a wire to a splice has the length of the whole run, and says so
-    expect(wires.find((r) => r.includes("APPS.2"))).toContain("970 → ECU");
-    expect(wires.find((r) => r.includes("ECU.2"))).toContain("500 mm");
+    // a wire to a splice is as long as the splice
+    expect(wires.find((r) => r.includes("APPS.2"))).toContain("970");
+    expect(wires.find((r) => r.includes("ECU.2"))).toContain("500");
     expect(
       text(sheet(t("book.splices")))
         .slice(1)
@@ -185,7 +185,9 @@ describe("the harness as a workbook", () => {
     const of = (name: string): string[][] => text(sheets.find((s) => s.name === name));
     expect(of("A")).toContainEqual([t("book.housing"), "Grey one"]);
     expect(of("B").at(-1)).toEqual(["7", "kept"]);
-    expect(of("G1").at(-1)).toEqual(["A.1", "", "black", "short", ""]);
+    // what is no length is left on its pin, and never put where somebody cuts by it
+    expect(of("A").at(-1)).toContain("short");
+    expect(of("G1").at(-1)).toEqual(["A.1", "", "black", "", ""]);
     expect(of(t("book.splices"))[1]!.slice(0, 3)).toEqual(["S1", "A", t("book.drain", { name: "CAN1" })]);
     const list = of(t("book.connectors"));
     expect(list.find((r) => r[0] === "G1")!.at(-1)).toBe("A");
@@ -207,15 +209,15 @@ describe("the harness as a workbook", () => {
     }
   });
 
-  it("exports Notes as the length, and leaves the drawing as it is", () => {
+  it("puts the size last and the length in its place, and leaves the drawing as it is", () => {
     const before = JSON.stringify(doc);
-    const [ecu, apps] = notesAsLength(doc, t).tables;
-    expect(apps!.head).toEqual(["Cavity", "Net", "Colour", t("book.length"), "To", "PIN", "AWG"]);
+    const [ecu, apps] = sizeLast(doc).tables;
+    expect(apps!.head).toEqual(["Cavity", "Net", "Colour", "Length (mm)", "To", "PIN", "AWG"]);
     expect(apps!.rows[0]).toEqual(["1", "", "purple", "970", "ECU", "1", "22"]);
     expect(ecu!.rows[2]).toEqual(["3", "", "", "", "", "", ""]);
     expect(JSON.stringify(doc)).toBe(before);
     // read again, the columns are still what they were
-    expect(tableColumns(normalizeDoc(notesAsLength(doc, t)).tables[1]!)).toMatchObject({
+    expect(tableColumns(normalizeDoc(sizeLast(doc)).tables[1]!)).toMatchObject({
       section: 6,
       dest: 4,
     });
@@ -229,7 +231,7 @@ describe("the harness as a workbook", () => {
 });
 
 describe("lengths in the workbook", () => {
-  const head = ["Cavity", "Cable", "Colour", "To", "Notes"];
+  const head = ["Cavity", "Cable", "Colour", "To", "Length"];
   const harness = normalizeDoc({
     cables: [{ name: "C1", cores: 2 }],
     nodes: [
@@ -266,21 +268,21 @@ describe("lengths in the workbook", () => {
   };
   const inCable = t("wirelist.inCable", { name: "C1" });
 
-  it("never lets a note take the cable marker from a wire of a cable", () => {
+  it("never lets a length take the cable marker from a wire of a cable", () => {
     const list = of(t("table.title.wirelist"));
     expect(list.find((r) => r[1] === "A.1")).toContain(inCable);
     expect(list.find((r) => r[1] === "A.1")).not.toContain("450");
   });
 
   it("says the same length of a wire on the splice sheet as on the wire list", () => {
-    expect(column(of(t("book.splices")), t("book.length"))).toEqual(["200 mm", "150 → A.2"]);
-    expect(column(of("G1"), t("book.length"))).toEqual(["300 mm"]);
-    expect(column(of(t("table.title.wirelist")), t("book.length"))).toEqual([
-      "500 mm",
+    expect(column(of(t("book.splices")), t("table.head.wireLength"))).toEqual(["200", "150"]);
+    expect(column(of("G1"), t("table.head.wireLength"))).toEqual(["300"]);
+    expect(column(of(t("table.title.wirelist")), t("table.head.wireLength"))).toEqual([
+      "450",
       inCable,
-      "200 mm",
-      "300 mm",
-      "150 → A.2",
+      "200",
+      "300",
+      "150",
     ]);
   });
 
@@ -288,7 +290,7 @@ describe("lengths in the workbook", () => {
     const tied = structuredClone(harness);
     tied.tables[0]!.rows = [["1", "C1", "red", "G1", "450"]];
     const book = harnessBook(tied, t, { diagram: undefined, faces: new Map() });
-    expect(column(text(book.find((s) => s.name === "G1")), t("book.length"))).toEqual([inCable]);
+    expect(column(text(book.find((s) => s.name === "G1")), t("table.head.wireLength"))).toEqual([inCable]);
   });
 
   it("puts the length after the colour and the size last, with nets and cables between", () => {
@@ -299,7 +301,7 @@ describe("lengths in the workbook", () => {
       t("table.head.to"),
       t("table.head.function"),
       t("table.head.color"),
-      t("book.length"),
+      t("table.head.wireLength"),
       t("table.head.cable"),
     ]);
   });

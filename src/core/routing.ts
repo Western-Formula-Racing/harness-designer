@@ -9,8 +9,10 @@ export interface RoutedWire {
   wire: WireRow;
   /** segment ids in order, from the `from` end to the `to` end */
   path: string[];
-  /** total cut length in millimetres; `null` if any branch on the way lacks a readable length */
+  /** what it is cut to in millimetres: the length typed for it, or else that of its branches; `null` if unknown */
   lengthMm: number | null;
+  /** sum of the branches on the way; `null` if any of them lacks a readable length */
+  branchMm: number | null;
   /** Both endpoints have branches, but no route connects them. */
   unreachable: boolean;
   /** A mated pair separates wires that may have different colours and sizes. */
@@ -175,25 +177,30 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
 
   let graph: Map<string, Link[]> | undefined;
   let index: DocIndex | undefined;
+  /** With two lengths typed for one wire neither is to be trusted, and it has none. */
+  const measured = (route: Omit<RoutedWire, "lengthMm">): RoutedWire => ({
+    ...route,
+    lengthMm: route.wire.typedMm === undefined ? route.branchMm : route.wire.typedMm,
+  });
   return buildWireList(doc).map((wire) => {
     const a = byName.get(endpointConnector(wire.from));
     const b = byName.get(endpointConnector(wire.to));
-    const idle = { wire, path: [] as string[], lengthMm: null, unreachable: false, jointed: false };
+    const idle = measured({ wire, path: [], branchMm: null, unreachable: false, jointed: false });
     if (!a || !b) return idle;
     if (!attached.has(a.id) || !attached.has(b.id)) return idle;
 
     const path = pathInGraph((graph ??= adjacency(doc)), a.id, b.id);
-    if (!path) return { wire, path: [], lengthMm: null, unreachable: true, jointed: false };
+    if (!path) return measured({ wire, path: [], branchMm: null, unreachable: true, jointed: false });
     index ??= indexDoc(doc);
     // The sum across a joint would give neither wire’s cut length.
     const jointed = jumpsJoint(index, a.id, path);
-    return {
+    return measured({
       wire,
       path,
-      lengthMm: jointed ? null : sumLengths(index, path),
+      branchMm: jointed ? null : sumLengths(index, path),
       unreachable: false,
       jointed,
-    };
+    });
   });
 }
 

@@ -7,21 +7,13 @@
  */
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
-import {
-  cavityTables,
-  cell,
-  destLabel,
-  isCavityTable,
-  isFreeRow,
-  ownerName,
-  tableColumns,
-} from "@/core/cavity";
+import { cell, isCavityTable, isFreeRow, ownerName, tableColumns } from "@/core/cavity";
 import { isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
 import type { HarnessDoc, Table, WireRow } from "@/core/types";
-import { wireKey } from "@/core/wirekey";
+import { parseLengthMm } from "@/core/length";
 import { namesCables, namesNets, wireColumns, wireLength, wireListRows } from "@/core/wirelist";
 import type { WireColumn } from "@/core/wirelist";
 import type { Translate } from "@/i18n";
@@ -94,76 +86,31 @@ function widthsOf(rows: readonly (Cell | undefined)[][], max = 46): number[] {
   );
 }
 
-/* ---------------- notes as lengths, for now ---------------- */
+/* ---------------- lengths ---------------- */
 
-/*
- * TODO(length): temporary, until the tool has wire lengths of its own.
- *
- * Wire lengths are kept in millimetres in the Notes column of the pin tables,
- * so the export calls that column Length and puts it where the size was. When
- * lengths can be entered for real, take `notesAsLength` out together with
- * `wireNotes`, and let the wire list and the splices use `lengthMm` of the wire.
- * Only the export does this: the drawing itself keeps its Notes.
- */
-const NOTES_HEAD = /^(notes?|note)$/i;
-
-const notesColumn = (table: Table): number => (table.head ?? []).findIndex((h) => NOTES_HEAD.test(h.trim()));
-
-/** The drawing as it is exported: in every pin table Notes and the wire size change places, and Notes is headed Length. */
-export function notesAsLength(source: HarnessDoc, t: Translate): HarnessDoc {
+/** The drawing as it is exported: in every pin table with lengths the wire size comes last, and the length takes its place. */
+export function sizeLast(source: HarnessDoc): HarnessDoc {
   const doc = structuredClone(source);
   for (const table of doc.tables) {
-    const notes = notesColumn(table);
-    if (!isPinTable(table) || !table.head || notes < 0) continue;
-    const size = tableColumns(table).section;
-    const swap = (row: string[]): void => {
-      if (size === undefined) return;
-      // a row can stop short of the last columns
-      while (row.length <= Math.max(notes, size)) row.push("");
-      [row[notes], row[size]] = [row[size]!, row[notes]!];
-    };
-    table.head[notes] = t("book.length");
-    swap(table.head);
-    table.rows.forEach(swap);
+    if (!isPinTable(table) || !table.head) continue;
+    const { section, length } = tableColumns(table);
+    if (section === undefined || length === undefined) continue;
+    const width = Math.max(table.head.length, ...table.rows.map((row) => row.length));
+    for (const row of [table.head, ...table.rows]) {
+      while (row.length < width) row.push("");
+      const size = row.splice(section, 1)[0]!;
+      const [text] = row.splice(length > section ? length - 1 : length, 1);
+      row.splice(length > section ? section : section - 1, 0, text!);
+      row.push(size);
+    }
   }
   return doc;
 }
 
-/**
- * What both ends of a wire say in their Notes column, each thing once. The
- * length of a wire to a splice is that of the whole run, so it says where to:
- * the piece up to the splice is shorter, and must not be cut to it.
- */
-function wireNotes(doc: HarnessDoc): (from: string, to: string) => string {
-  const notes = new Map<string, string[]>();
-  for (const { table, cols, owner } of cavityTables(doc)) {
-    const col = notesColumn(table);
-    if (col < 0) continue;
-    table.rows.forEach((row, index) => {
-      const text = cell(row, col);
-      if (!text) return;
-      const past = table.beyond?.[index]?.to;
-      const note = past ? `${text} → ${past}` : text;
-      const key = wireKey(`${owner}.${cell(row, cols.cavity)}`, destLabel(row, cols));
-      const known = notes.get(key) ?? [];
-      if (!known.includes(note)) notes.set(key, [...known, note]);
-    });
-  }
-  return (from, to) => (notes.get(wireKey(from, to)) ?? []).join("; ");
-}
-
-/**
- * The length of a wire on every sheet: the note on its pins, and the computed
- * one where there is none. A wire of a cable says so whatever its note says, or
- * it would be cut on its own.
- */
-function lengthsOf(
-  doc: HarnessDoc,
-  cables: ReturnType<typeof routedWireList>["cables"],
-): (from: string, to: string, computed: string) => string {
-  const noteOf = wireNotes(doc);
-  const within = new Set(cables.map((cable) => cable.within));
-  return (from, to, computed) => (within.has(computed) ? computed : noteOf(from, to) || computed);
+/** A length under a heading that says millimetres: `1.2 m` is 1200. Anything else is left as it is. */
+function inMm(text: string): string {
+  const mm = parseLengthMm(text);
+  return mm === null ? text : String(Number(mm.toFixed(1)));
 }
 
 /* ---------------- the workbook ---------------- */
@@ -202,10 +149,8 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
   };
 
   const list = routedWireList(t, doc);
-  const lengthAt = lengthsOf(doc, list.cables);
-  const at = wiresAt(doc, t, linked, list, (w) => lengthAt(w.from, w.to, wireLength(w, list.cables)));
-  // the lists read the notes from the drawing, the pin tables are shown as they are exported
-  const shown = new Map(notesAsLength(doc, t).tables.map((table) => [table.id, table]));
+  const at = wiresAt(doc, t, linked, list, (w) => inMm(wireLength(w, list.cables)));
+  const shown = new Map(sizeLast(doc).tables.map((table) => [table.id, table]));
   const exported = (c: BookConnector): BookConnector =>
     c.table ? { ...c, table: shown.get(c.table.id)! } : c;
   const faceOf = (c: BookConnector): DrawnPicture | undefined => pictures.faces.get(c.table?.id ?? "");
@@ -219,7 +164,7 @@ export function harnessBook(doc: HarnessDoc, t: Translate, pictures: BookPicture
       byName,
       at,
     ),
-    wiresSheet(t, wiresName, linked, list, lengthAt),
+    wiresSheet(t, wiresName, linked, list),
     splicesSheet(doc, t, splicesName, at),
     ...connectors.map((c) =>
       connectorSheet(t, exported(c), sheetOf.get(c)!, listName, byName, faceOf(c), at),
@@ -309,7 +254,6 @@ function wiresSheet(
   name: string,
   linked: (text: string) => Cell,
   { wires, headings, cables }: ReturnType<typeof routedWireList>,
-  lengthAt: ReturnType<typeof lengthsOf>,
 ): Sheet | undefined {
   if (!wires.length) return undefined;
   const columns = wireColumns(namesNets(wires), namesCables(wires));
@@ -319,11 +263,9 @@ function wiresSheet(
   order.splice(order.indexOf("color") + 1, 0, "length");
   order.push("section");
   const list = wireListRows(wires, cables).map((row) =>
-    order.map((c) =>
-      c === "length" ? lengthAt(at(row, "from"), at(row, "to"), at(row, "length")) : at(row, c),
-    ),
+    order.map((c) => (c === "length" ? inMm(at(row, "length")) : at(row, c))),
   );
-  const titles = order.map((c) => (c === "length" ? t("book.length") : at(headings, c)));
+  const titles = order.map((c) => (c === "length" ? t("table.head.wireLength") : at(headings, c)));
   // a column nobody has filled in anywhere is left out, except the length, which has to be seen missing
   const keep = order.map((column, c) => column === "length" || list.some((row) => row[c]));
   const cellOf = (text: string, column: WireColumn): Cell =>
@@ -373,7 +315,7 @@ function wiresAt(
     t("book.wireTo"),
     t("table.head.net"),
     t("table.head.color"),
-    t("book.length"),
+    t("table.head.wireLength"),
     headings[wireColumns(false, false).indexOf("section")]!,
   ].map(heading);
   const rows = (name: string, exact = false): Cell[][] => {

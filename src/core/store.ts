@@ -2,6 +2,7 @@ import { dropEmptyTypeColumns, dropTerminations } from "./typecolumn";
 import { syncDerived } from "./settle";
 import { cloneDoc, emptyDoc } from "./doc";
 import { normalizeConnectors, normalizeDoc, normalizeMates } from "./normalize";
+import { moveNotesToLength, type MovedLengths } from "./wirelengths";
 import type { HarnessDoc, Selection, Viewport } from "./types";
 
 export type ToolName = "select" | "branch";
@@ -16,7 +17,7 @@ export interface StoreEvents {
   /** settings that are not part of the document (snap, language…) */
   settings: Record<string, never>;
   /** the document was replaced (file opened, new, sample) */
-  load: { doc: HarnessDoc; reason?: string };
+  load: { doc: HarnessDoc; reason?: string; lengths?: MovedLengths };
 }
 
 type Listener<K extends keyof StoreEvents> = (payload: StoreEvents[K]) => void;
@@ -217,6 +218,7 @@ export class Store {
     // the contact an older file fills its tables with, which is no longer a default
     const contact = (input as { defaults?: { termination?: unknown } } | null)?.defaults?.termination;
     dropTerminations(next, typeof contact === "string" ? contact : "");
+    const lengths = moveNotesToLength(next);
     if (options.resetHistory !== false) {
       this.undoStack = [];
       this.redoStack = [];
@@ -230,7 +232,11 @@ export class Store {
     this.also = [];
     this.liveSnapshot = null;
     this.persist?.(this.doc);
-    this.emit("load", { doc: next, ...(options.reason ? { reason: options.reason } : {}) });
+    this.emit("load", {
+      doc: next,
+      ...(options.reason ? { reason: options.reason } : {}),
+      ...(lengths ? { lengths } : {}),
+    });
     this.emit("selection", { selection: null });
     this.emit("doc", { reason: options.reason ?? "load" });
   }
