@@ -14,11 +14,12 @@ import {
   cell,
   destLabel,
   isBlankCell,
-  isCavityTable,
+  ownerName,
   resolveDest,
   roomForWire,
   rowDest,
   setCell,
+  tableColumns,
   type CavityTable,
   type Destination,
   type TableColumns,
@@ -74,18 +75,34 @@ export function endRow(tables: readonly CavityTable[], pin: Place, other: Place)
 const labelOf = ({ connector, cavity }: Place): string => (cavity ? `${connector}.${cavity}` : connector);
 
 /**
- * The connector of a pin that sends its wire to `pin`, or nothing. For one whose
- * own row does not say so, as when the wire is only written at its other end.
+ * The pins whose wire ends in a row that does not say so, as when a wire is only
+ * written at its other end. A length in such a row is that of their wire. A row that
+ * names the connector and no pin has one of its own, unless the other end gives it too.
  */
-export function arrivalAt(tables: readonly CavityTable[], pin: Destination): string {
-  const sends = ({ cols, table }: CavityTable): boolean =>
-    table.rows.some((r) => destLabel(r, cols) === labelOf(pin));
-  return (pin.cavity && tables.find(sends)?.owner) || "";
+export function arrivals(tables: readonly CavityTable[], { ct, row }: PinRow): Place[] {
+  const pin = { connector: ct.owner, cavity: cell(row, ct.cols.cavity) };
+  if (!pin.cavity || resolveDest(row, ct.cols)) return [];
+  const named = destLabel(row, ct.cols);
+  return tables
+    .filter(({ owner }) => !named || owner === named)
+    .flatMap(({ table, cols, owner }) =>
+      table.rows
+        .filter((r) => destLabel(r, cols) === labelOf(pin) && !(named && isBlankCell(cell(r, cols.length))))
+        .map((r) => ({ connector: owner, cavity: cell(r, cols.cavity) })),
+    )
+    .filter((from) => endRow(tables, pin, from)?.row === row);
 }
 
+/**
+ * Whether a row that goes to `to` now may still be the end of a wire from one of these
+ * pins: it says nothing, or that pin, or only its connector.
+ */
+export const isEndOf = (from: readonly Place[], to: string): boolean =>
+  !from.length || !to || from.some((pin) => to === labelOf(pin) || to === pin.connector);
+
 /** Whether a row of the pin `from` has a wire to `to`. */
-export const hasWireTo = (doc: HarnessDoc, from: Destination, to: Destination): boolean =>
-  cavityTables(doc).some(
+export const hasWireTo = (tables: readonly CavityTable[], from: Destination, to: Destination): boolean =>
+  tables.some(
     ({ owner, cols, table }) =>
       owner === from.connector &&
       table.rows.some((r) => cell(r, cols.cavity) === from.cavity && destLabel(r, cols) === labelOf(to)),
@@ -106,16 +123,6 @@ export function inDoubt(doc: HarnessDoc, a: PinRow, b: PinRow): boolean {
   return (
     !isBlankCell(x) && !isBlankCell(y) && !sameLength(x, y) && !crossesJoint(doc, a.ct.owner, b.ct.owner)
   );
-}
-
-/**
- * Forgets the length at the end a wire has just been taken from by editing the
- * row at the other end, `from`. True when there was one.
- */
-export function forgetFarEnd(doc: HarnessDoc, from: Destination, left: Destination): boolean {
-  const far = endRow(cavityTables(doc), left, from);
-  if (!far || !cell(far.row, far.ct.cols.length)) return false;
-  return !crossesJoint(doc, from.connector, left.connector) && dropLength(far.ct, far.row);
 }
 
 /** Writes the length of one end of a wire at the other, even when it is none. True when that changed it. */
@@ -142,6 +149,7 @@ interface Said extends PinRow {
   /** its other end, unless a joint makes that a wire of its own */
   far: PinRow | null;
   doubted: boolean;
+  from: Place[];
 }
 
 function whatIsSaid(doc: HarnessDoc, of: readonly Table[]): Said[] {
@@ -159,46 +167,54 @@ function whatIsSaid(doc: HarnessDoc, of: readonly Table[]): Said[] {
           measured: measuredTo(row, ct.cols),
           far: far && !crossesJoint(doc, ct.owner, far.ct.owner) ? far : null,
           doubted: !!far && inDoubt(doc, near, far),
+          from: isBlankCell(cell(row, ct.cols.length)) ? [] : arrivals(tables, near),
         };
       }),
     );
 }
 
 /**
- * Runs a change to whole tables or to the connectors they belong to, and forgets
- * the lengths that are no longer true after it: those of a row that has another
- * connector at either end now, and those at the far end of a wire that is gone from
- * the table. Two ends that disagreed are not settled by one of them going. True
- * when there were any.
+ * Runs a change to whole tables or to the connectors they belong to, and forgets the
+ * lengths that are no longer sure after it. A row keeps its own while it is the same
+ * pin with a wire to the same connector. The far end keeps its own while this one
+ * goes there, or when the table no longer says where its wires go and the far row
+ * does. Two ends that disagreed are not settled by one of them going. True when any
+ * length was forgotten.
  */
 export function changeTables(doc: HarnessDoc, tables: readonly Table[], change: () => void): boolean {
   const before = whatIsSaid(doc, tables);
   change();
   const now = new Map(cavityTables(doc).map((ct) => [ct.table, ct]));
   let lost = false;
-  const forget = ({ ct, row }: PinRow): void => {
-    // a pin table left with no connector is in no list, and would take its lengths to the next one
-    const at = now.get(ct.table) ?? (doc.tables.includes(ct.table) && isCavityTable(ct.table) ? ct : null);
-    if (at?.table.rows.includes(row) && dropLength(at, row)) lost = true;
+  // the columns are read again: they may have moved, or no longer be those of a pin table
+  const forget = ({ ct: { table }, row }: PinRow): void => {
+    if (!doc.tables.includes(table) || !table.rows.includes(row)) return;
+    if (dropLength({ cols: tableColumns(table) }, row)) lost = true;
   };
   for (const said of before) {
-    const { ct: was, row, cavity, to, measured, far, doubted } = said;
-    const ct = now.get(was.table);
-    const own = !!ct && keepsLength(was.owner, ct.owner);
-    const along = own && ct.table.rows.includes(row) && keepsLength(measured, measuredTo(row, ct.cols));
-    if (!along) forget(said);
+    const { row, cavity, to, measured, far, doubted, from } = said;
+    const { table, owner } = said.ct;
+    const own = ownerName(doc, table) === owner;
+    const ct = own ? now.get(table) : undefined;
+    const same =
+      !!ct &&
+      table.rows.includes(row) &&
+      cell(row, ct.cols.cavity) === cavity &&
+      keepsLength(measured, measuredTo(row, ct.cols)) &&
+      isEndOf(from, destLabel(row, ct.cols));
+    if (!same) forget(said);
     if (!far) continue;
 
-    const kept = own
-      ? ct.table.rows.find((r) => cell(r, ct.cols.cavity) === cavity && destLabel(r, ct.cols) === to)
-      : undefined;
-    // with its table gone, a wire is still there when its other end says so
-    const other = now.get(far.ct.table);
-    const stays = kept || along || (!ct && other && destLabel(far.row, other.cols));
-    // a table with no Length column has nothing to say about it
-    const says = kept && (ct?.cols.length === undefined || !isBlankCell(cell(kept, ct.cols.length)));
-    if (doubted && !says) forget(said);
-    if (!stays || (doubted && !says)) forget(far);
+    const wire = ct?.table.rows.find(
+      (r) => cell(r, ct.cols.cavity) === cavity && destLabel(r, ct.cols) === to,
+    );
+    const silent = own && !ct && !!destLabel(far.row, tableColumns(far.ct.table));
+    // with no Length column a table has nothing to say about one, and the other end stands
+    const settled =
+      !doubted ||
+      (!!ct && !!wire && (ct.cols.length === undefined || !isBlankCell(cell(wire, ct.cols.length))));
+    if (!settled) forget(said);
+    if (!settled || !(wire ?? (same || silent))) forget(far);
   }
   return lost;
 }

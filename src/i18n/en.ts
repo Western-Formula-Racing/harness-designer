@@ -514,7 +514,8 @@ export const en = {
   "find.replacedOne": "Replaced in 1 place",
   "find.replacedHeld":
     "Places replaced: {n}. Left as they were: {held}. A connector cannot take the name of another one, and what refers to it keeps its name. A table keeps a name of its own that starts with its connector's. A connector with a type keeps its cavities.",
-  "find.unmeasured": "Wires sent to another connector had their lengths cleared",
+  "find.unmeasured":
+    "Wires that go somewhere else now, or whose two ends disagreed, had their lengths cleared",
   "find.refused":
     "Not replaced: a connector cannot be left without a name or take the name of another one, and a table cannot take the name of another table or lose the name of its connector. The cavities of a connector with a type are the type's, and so are the columns that hold them.",
   "cmd.find": "Find…",

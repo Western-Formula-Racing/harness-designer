@@ -519,7 +519,8 @@ export const it = {
   "find.replacedOne": "Sostituito in 1 punto",
   "find.replacedHeld":
     "Punti sostituiti: {n}. Lasciati invariati: {held}. Un connettore non può prendere il nome di un altro, e i riferimenti a quel connettore restano invariati. Una tabella conserva un nome tutto suo che inizia con quello del suo connettore. Un connettore con un tipo conserva le sue cavità.",
-  "find.unmeasured": "Ai fili mandati a un altro connettore è stata tolta la lunghezza",
+  "find.unmeasured":
+    "Ai fili che ora vanno altrove, o con i due capi in disaccordo, è stata tolta la lunghezza",
   "find.refused":
     "Non sostituito: un connettore non può restare senza nome né prendere il nome di un altro, e una tabella non può prendere il nome di un'altra tabella né perdere quello del suo connettore. Le cavità di un connettore con un tipo sono quelle del tipo, e così le colonne che le contengono.",
   "cmd.find": "Trova…",

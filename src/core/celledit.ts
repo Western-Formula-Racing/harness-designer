@@ -10,22 +10,22 @@ import {
   isAutoLinkEnabled,
   isBlankCell,
   isCavityTable,
-  ownerName,
   resolveDest,
   rowDest,
   setCell,
   tableColumns,
 } from "./cavity";
 import {
-  arrivalAt,
+  arrivals,
   changeTables,
   farEnd,
-  forgetFarEnd,
   hasWireTo,
   inDoubt,
+  isEndOf,
   keepsLength,
   measuredTo,
 } from "./lengthrule";
+import { crossesJoint } from "./routing";
 import { syncDerived } from "./settle";
 import { dropLength } from "./wirelengths";
 import type { HarnessDoc, Table } from "./types";
@@ -80,23 +80,25 @@ export function writeText(
     return false;
   }
   const cols = tableColumns(table);
-  const pin = { connector: ownerName(doc, table), cavity: cell(cells, cols.cavity) };
-  const left = resolveDest(cells, cols);
   const tables = cavityTables(doc);
   const ct = tables.find((c) => c.table === table);
-  const far = ct && farEnd(tables, { ct, row: cells });
-  const doubted = !!far && inDoubt(doc, { ct, row: cells }, far);
-  const was = destLabel(cells, cols);
-  // a pin with nothing written may have a wire all the same, and its length is of that one
-  const went = measuredTo(cells, cols) || arrivalAt(tables, pin);
+  const near = ct && { ct, row: cells };
+  const pin = { connector: ct?.owner ?? "", cavity: cell(cells, cols.cavity) };
+  const left = resolveDest(cells, cols);
+  const far = near ? farEnd(tables, near) : null;
+  const doubted = !!near && !!far && inDoubt(doc, near, far);
+  const from = near ? arrivals(tables, near) : [];
+  const [went, was] = [measuredTo(cells, cols), destLabel(cells, cols)];
   setCell(cells, col, value);
-  const goes = measuredTo(cells, cols);
-  const moved = destLabel(cells, cols) !== was || cell(cells, cols.cavity) !== pin.cavity;
-  if (!moved || renamed?.get(went) === goes) return false;
-  // one wire written in two rows of the pin stays with the other row, and this one has a new wire
-  const twice = !!left && hasWireTo(doc, pin, left);
-  const lost = (twice || doubted || !keepsLength(went, goes)) && dropLength({ cols }, cells);
-  const forgotten = !!left && !twice && forgetFarEnd(doc, pin, left);
+  const [goes, to] = [measuredTo(cells, cols), destLabel(cells, cols)];
+  const elsewhere = cell(cells, cols.cavity) !== pin.cavity;
+  if ((to === was && !elsewhere) || renamed?.get(went) === goes) return false;
+  // a wire that another row of the pin has, or only its other end, stays there, and this row has a new one
+  const twice = !!left && hasWireTo(tables, pin, left);
+  const another = twice || (from.length > 0 && elsewhere) || !isEndOf(from, to);
+  const lost = (another || doubted || !keepsLength(went, goes)) && dropLength({ cols }, cells);
+  const forgotten =
+    !!far && !twice && !crossesJoint(doc, pin.connector, far.ct.owner) && dropLength(far.ct, far.row);
   return lost || (forgotten && isBlankCell(cell(cells, cols.length)));
 }
 
@@ -141,8 +143,9 @@ export function writeCell(
   if ((table.rows[row]?.[col] ?? "") === before) return said;
 
   const sent = hadWire && saysWhere(table, col);
-  const moved: LengthLink = said.unmeasured ? "none" : "give";
-  const link = autoLinkRow(doc, tableId, row, col === cols.length ? "typed" : sent ? moved : "fill");
+  const lengths: LengthLink =
+    col === cols.length ? "typed" : said.unmeasured ? "none" : sent ? "give" : "fill";
+  const link = autoLinkRow(doc, tableId, row, lengths);
   const made =
     link.status === "linked" ||
     link.status === "no-target-table" ||
