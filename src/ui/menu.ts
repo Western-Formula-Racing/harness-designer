@@ -9,6 +9,7 @@ import { t } from "@/i18n";
 import type { AppContext } from "@/app/context";
 import { searchList } from "@/core/picksearch";
 import type { Point, Selection } from "@/core/types";
+import { forgetHold, hold } from "./holds";
 
 export type MenuItem =
   | {
@@ -77,6 +78,8 @@ let entries: Entry[] = [];
 let activeIndex = -1;
 /** The element that held focus before opening, to hand it back on close. */
 let opener: HTMLElement | null = null;
+/** The entries are about the drawing the menu was opened on, until the one that was picked has run. */
+let letGo = (): void => {};
 
 const isSeparator = (item: MenuItem): item is { separator: true } => "separator" in item;
 const isHeader = (item: MenuItem): item is { header: string } => "header" in item;
@@ -87,6 +90,12 @@ export function isMenuOpen(): boolean {
 
 export function closeMenu(): void {
   destroy(true);
+}
+
+/** Closes the menu with nothing picked in it. */
+function dismiss(restoreFocus = true): void {
+  destroy(restoreFocus);
+  forgetHold();
 }
 
 function destroy(restoreFocus: boolean): void {
@@ -102,6 +111,7 @@ function destroy(restoreFocus: boolean): void {
   activeIndex = -1;
   const previous = opener;
   opener = null;
+  letGo();
   if (restoreFocus && previous && previous.isConnected) previous.focus({ preventScroll: true });
 }
 
@@ -120,6 +130,7 @@ export function openMenu(x: number, y: number, items: MenuItem[], search?: MenuS
   const list = tidy(items);
   if (!list.length) return;
 
+  letGo = hold();
   opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   const menu = document.createElement("div");
@@ -361,18 +372,18 @@ function activate(entry: Entry): void {
 function onPointerDown(ev: PointerEvent): void {
   if (!host) return;
   if (ev.target instanceof Node && host.contains(ev.target)) return;
-  closeMenu();
+  dismiss();
 }
 
 function onWheel(ev: WheelEvent): void {
   if (!host) return;
   // the wheel scrolls a long menu from inside; from outside it closes it
   if (ev.target instanceof Node && host.contains(ev.target)) return;
-  closeMenu();
+  dismiss();
 }
 
 function onWindowBlur(): void {
-  destroy(false);
+  dismiss(false);
 }
 
 /** The keys of a menu with a search box. True when there is nothing left to do with the key. */
@@ -409,7 +420,7 @@ function onKeyDown(ev: KeyboardEvent): void {
     case "Escape":
     case "Tab":
       stop(ev);
-      closeMenu();
+      dismiss();
       return;
     case "ArrowDown":
       stop(ev);
@@ -437,7 +448,7 @@ function onKeyDown(ev: KeyboardEvent): void {
     default:
       // any other key, modifiers alone aside, leaves the menu and lets the
       // event carry on, so the shortcut acts on a clean state
-      if (!MODIFIER_KEYS.has(ev.key)) closeMenu();
+      if (!MODIFIER_KEYS.has(ev.key)) dismiss();
       return;
   }
 }

@@ -1,5 +1,6 @@
 import { t } from "@/i18n";
 import type { AppContext } from "@/app/context";
+import { hold } from "./holds";
 import { icon } from "./icons";
 
 /**
@@ -40,10 +41,17 @@ export function initPanels(container: HTMLElement): void {
     (ev) => {
       // a drop-down list is the browser's own, and swallows the release, and so
       // is the menu of the right button
-      pressed = ev.button === 0 && !(ev.target instanceof Element && ev.target.closest("select"));
+      const list = ev.target instanceof Element && ev.target.closest("select");
+      pressed = ev.button === 0 && !list;
+      letGo();
+      letGo = pressed ? hold() : (): void => {};
+      if (list) fill(ev.target);
     },
     true,
   );
+  container.addEventListener("input", (ev) => fill(ev.target), true);
+  container.addEventListener("change", filled, true);
+  container.addEventListener("focusout", filled, true);
   window.addEventListener("blur", release);
   window.addEventListener("pointerup", release, true);
   window.addEventListener("pointercancel", release, true);
@@ -83,6 +91,7 @@ export function closePanel(id: string): void {
   const panel = panels.get(id);
   if (!panel) return;
   panel.root.remove();
+  filled();
   panels.delete(id);
   panel.onClose?.();
 }
@@ -125,6 +134,7 @@ export function refreshPanel(id: string): void {
   const scrolled = panel.body.scrollTop;
 
   panel.body.replaceChildren();
+  filled();
   try {
     render(panel.body);
   } catch (err) {
@@ -153,16 +163,46 @@ function signature(el: HTMLElement): string {
 /** A pointer is down on a panel, and the panels that asked to be redrawn meanwhile. */
 let pressed = false;
 const waiting = new Set<string>();
+/** What a panel shows is about the drawing as it was when the pointer went down on it. */
+let letGo = (): void => {};
 
 function release(): void {
   if (!pressed) return;
   pressed = false;
+  letGo();
   // after the click, which comes right behind the release
+  drawLater(waiting);
+}
+
+function drawLater(late: Set<string>): void {
   window.setTimeout(() => {
-    const ids = [...waiting];
-    waiting.clear();
+    const ids = [...late];
+    late.clear();
     for (const id of ids) refreshPanel(id);
   }, 0);
+}
+
+/**
+ * Lets go of the drawing as it was when a field of a panel that shows it began
+ * to be filled in, or a list was opened. What is typed or picked goes to the net
+ * or the cable that was there then. Null when nothing is being filled in.
+ */
+let filling: (() => void) | null = null;
+/** The panels that others have changed meanwhile. */
+const heldBack = new Set<string>();
+
+function fill(field: EventTarget | null): void {
+  if (filling || !(field instanceof HTMLElement)) return;
+  // what is only looked for, and the name of something new, are about nothing in the drawing
+  if (field.dataset["keep"] !== undefined || field.dataset["search"] !== undefined) return;
+  if ([...following].some((id) => panels.get(id)?.body.contains(field))) filling = hold();
+}
+
+function filled(): void {
+  if (!filling) return;
+  filling();
+  filling = null;
+  if (heldBack.size) drawLater(heldBack);
 }
 
 const following = new Set<string>();
@@ -172,7 +212,10 @@ export function followDocument(app: AppContext, id: string): void {
   if (following.has(id)) return;
   following.add(id);
   app.store.on("doc", ({ reason }) => {
-    if (isPanelOpen(id) && !NOTHING_NEW.has(reason)) refreshPanel(id);
+    if (!isPanelOpen(id) || NOTHING_NEW.has(reason)) return;
+    // a change that somebody else made does not take away the field that is being filled in here
+    if (filling && reason === "outside") heldBack.add(id);
+    else refreshPanel(id);
   });
 }
 

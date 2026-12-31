@@ -34,11 +34,12 @@ import {
   deleteEntryFlow,
 } from "../catalog";
 import { connectorTypeItems } from "../connectortype";
+import { holdRows, onlyWhile } from "../heldtext";
 import { openMenu } from "../menu";
 import type { MenuItem } from "../menu";
 import { canBusItems } from "../canbus";
 import { netMenuItems } from "../nets";
-import { editOnSheet, tellFixed } from "../sheet-edit";
+import { editCellItem, editOnSheet, tellFixed } from "../sheet-edit";
 import { collapseItem, deleteConnectorFlow, mateItems, trackingItem } from "./connector";
 import { doubleCrimpItems } from "./doublecrimp";
 import { editDoc, removeEntity } from "./edit";
@@ -60,7 +61,7 @@ function catalogItems(app: AppContext, id: string, row?: number, col?: number): 
     if (row < 0 || !isDerivedColumn(kind, col)) {
       items.push({
         label: t("menu.editCell"),
-        run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+        run: editCellItem(app, id, row, col),
       });
     }
     if (row >= 0) {
@@ -155,10 +156,12 @@ export function tableItems(
   const fixed = !!table && !!fixedType(table);
 
   if (table && table.kind !== "title") {
-    if (row !== undefined && row >= 0) items.push(...netMenuItems(app, id, row));
+    // these may write at the far end of a wire alone, where nothing would tell that the row is another pin by now
+    const still = holdRows(app, id);
+    if (row !== undefined && row >= 0) items.push(...onlyWhile(still, netMenuItems(app, id, row)));
     if (row !== undefined && row >= 0 && isCavityTable(table)) {
       const { clear, remove } = wireOutItems(app, table, row, col === undefined);
-      items.push(...clear, ...doubleCrimpItems(app, id, row), ...remove);
+      items.push(...onlyWhile(still, [...clear, ...doubleCrimpItems(app, id, row), ...remove]));
     }
     // actions on the cell that was hit: these used to live in the side grid.
     // A pin of a connector shown alone has a row, but not one to be seen moving
@@ -169,7 +172,7 @@ export function tableItems(
       if (col !== undefined && !isPin) {
         items.push({
           label: t("menu.editCell"),
-          run: () => editOnSheet(app, { selection: { type: "table", id }, row, col }),
+          run: editCellItem(app, id, row, col),
         });
       }
       if (row >= 0) {
@@ -285,12 +288,15 @@ function deleteColumn(app: AppContext, id: string, at: number): void {
   editDoc(app, (doc) => {
     unmeasured = deleteTableColumn(doc, id, at);
   });
-  if (unmeasured) app.toast.show(app.t("toast.lengthsCleared"));
+  if (unmeasured && !app.store.refused) app.toast.show(app.t("toast.lengthsCleared"));
 }
 
 /** CSV import: replaces the table's headers and rows, or says why it does not fit the connector. */
 async function importCsvFlow(app: AppContext, id: string): Promise<void> {
+  // the file is chosen for the table as it is now, in a window of the browser's own
+  const letGo = app.store.hold();
   const text = await app.pickCsv();
+  letGo();
   if (text === null) return;
   const rows = parseCsv(text);
   if (!rows.length) {
@@ -301,6 +307,7 @@ async function importCsvFlow(app: AppContext, id: string): Promise<void> {
   app.store.edit((doc) => {
     done = importTableRows(doc, id, rows);
   }, "table.csv");
+  if (app.store.refused) return;
   if (done.refused) {
     tellNotImported(app, id, done.refused);
     return;
@@ -323,26 +330,22 @@ function linkTableMenu(app: AppContext, id: string): void {
   const t = app.t;
   // a splice takes no cavity table
   const connectors = app.doc.nodes.filter((n) => n.kind === "connector" && !isSpliceNode(n));
-  const link = (nodeId?: string): void => {
+  const link = (nodeId?: string, name?: string): void => {
     let unmeasured = false;
     editDoc(app, (doc) => {
       unmeasured = linkTable(doc, id, nodeId);
     });
+    if (app.store.refused) return;
     if (unmeasured) app.toast.show(t("toast.lengthsRelinked"));
+    if (name) app.toast.show(t("toast.tableLinked", { name }));
   };
   const items: MenuItem[] = [
     { header: t("props.field.linkedNode") },
     { label: t("props.linkedNode.none"), run: () => link() },
   ];
   for (const node of connectors) {
-    items.push({
-      label: node.name || t("props.linkedNode.unnamed"),
-      find: node.name || t("props.linkedNode.unnamed"),
-      run: () => {
-        link(node.id);
-        app.toast.show(t("toast.tableLinked", { name: node.name || t("props.linkedNode.unnamed") }));
-      },
-    });
+    const name = node.name || t("props.linkedNode.unnamed");
+    items.push({ label: name, find: name, run: () => link(node.id, name) });
   }
   const box = { x: window.innerWidth / 2 - 110, y: window.innerHeight / 3 };
   openMenu(box.x, box.y, items, connectors.length ? { query: "" } : undefined);

@@ -37,6 +37,7 @@ export async function textFlow(
 export function removeEntity(app: AppContext, type: EntityType, id: string): void {
   let removed: Removed = { wires: 0 };
   const changed = editDoc(app, (doc) => void (removed = deleteFromSheet(doc, type, id)), "delete");
+  if (app.store.refused) return;
   const selection = app.store.selection;
   if (changed && selection && selection.type === type && selection.id === id) app.store.select(null);
   tellRemoved(app, removed);

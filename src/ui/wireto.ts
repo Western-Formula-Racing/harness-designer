@@ -16,6 +16,7 @@ import type { SplicePlacement } from "@/core/spliceplace";
 import type { HarnessDoc, Point } from "@/core/types";
 import { pinsFor, wireTargets } from "@/core/wiretargets";
 import type { TargetPin, WireTarget } from "@/core/wiretargets";
+import { holdRows, onlyWhile } from "./heldtext";
 import { openMenu } from "./menu";
 import type { MenuItem } from "./menu";
 import { spliceSection } from "./splicepreview";
@@ -23,17 +24,16 @@ import { spliceSection } from "./splicepreview";
 /**
  * Asks which details a wire takes when its two cavities describe it differently,
  * or whether to join them at a splice, given where that would go. What is agreed
- * to is what the question said: on a drawing changed since, it counts for nothing.
+ * to is what the question said: whoever asks sees to it that it still holds.
  */
-export const askWireDetails = async (
-  app: Pick<AppContext, "dialogs" | "doc" | "t" | "toast">,
+export const askWireDetails = (
+  app: Pick<AppContext, "dialogs" | "t">,
   conflict: DetailsConflict,
   splice?: SplicePlacement,
 ): Promise<Prefer | "splice" | null> => {
   const { t } = app;
   const section = splice && spliceSection(t, [splice]);
-  const asked = JSON.stringify(app.doc);
-  const choice = await app.dialogs.choose<Prefer | "splice">({
+  return app.dialogs.choose<Prefer | "splice">({
     title: t("dialog.wireDetails.title"),
     body: t("dialog.wireDetails.body", { start: conflict.start, target: conflict.target }),
     rows: [
@@ -49,9 +49,6 @@ export const askWireDetails = async (
       ...(splice ? [{ label: t("dialog.wireDetails.splice"), value: "splice" as const }] : []),
     ],
   });
-  if (!choice || JSON.stringify(app.doc) === asked) return choice;
-  app.toast.error(t("toast.drawingChanged"));
-  return null;
 };
 
 /** The cell a list was opened from. */
@@ -93,9 +90,12 @@ function rowEnds(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row" | "second
   return { from, to: at.second ? "" : destLabel(row, cols), taken };
 }
 
-const show = (at: WireCell, items: MenuItem[]): void => {
+const show = (app: AppContext, at: WireCell, items: MenuItem[]): void => {
+  const still = holdRows(app, at.tableId);
+  // the cell to type in has been kept by itself
+  const guarded = items.flatMap((it) => ("run" in it && it.run === at.type ? it : onlyWhile(still, [it])));
   // a new search each time: one left from the last wire would hide the connectors this one wants
-  openMenu(at.at.x, at.at.y, items, { query: "" });
+  openMenu(at.at.x, at.at.y, guarded, { query: "" });
 };
 
 const typeItem = (app: AppContext, at: WireCell): MenuItem[] =>
@@ -135,7 +135,7 @@ export function openWireToMenu(app: AppContext, at: WireCell): boolean {
   if (!at.second) {
     items.push({ label: t("wireTo.clear"), disabled: !now.to, run: () => unwireRow(app, at) });
   }
-  show(at, items);
+  show(app, at, items);
   return true;
 }
 
@@ -171,7 +171,7 @@ export function openWirePinMenu(app: AppContext, at: WireCell, connector: string
     { label: t("wireTo.back"), run: () => void openWireToMenu(app, at) },
     ...typeItem(app, at),
   );
-  show(at, items);
+  show(app, at, items);
   return true;
 }
 
@@ -236,17 +236,27 @@ export async function wireRow(
     app.toast.error(t(`toast.rewire.${outcome.reason}`, { to: taken ?? to, other }));
     return;
   }
-  // a new wire is asked about as it will be, in a row the drawing may not have yet, or that has text in it now
-  const asIs = old ? app.doc : cloneDoc(app.doc);
-  const row = old ? at : rowToWrite(asIs, at);
-  const conflict = row && detailsConflict(asIs, op, to, row);
+  const inConflict = (): DetailsConflict | null => {
+    // a new wire is asked about as it will be, in a row the drawing may not have yet, or that has text in it now
+    const asIs = old ? app.doc : cloneDoc(app.doc);
+    const row = old ? at : rowToWrite(asIs, at);
+    return row && detailsConflict(asIs, op, to, row);
+  };
+  const conflict = inConflict();
   let prefer: Prefer | undefined;
   if (conflict) {
+    const asked = JSON.stringify([now.from, now.to, conflict]);
     const choice = await askWireDetails(app, conflict);
     if (!choice || choice === "splice") return;
+    const row = rowEnds(app.doc, at);
+    if (JSON.stringify([row?.from, row?.to, row && inConflict()]) !== asked) {
+      app.toast.error(t("toast.drawingChanged"));
+      return;
+    }
     prefer = choice;
   }
   app.store.edit((doc) => void change(doc, prefer), "rewire");
+  if (app.store.refused) return;
 
   const joined = netsAt(app.doc, now.from);
   if (joined.length > 1) app.toast.error(t("toast.netsJoined", { list: joined.join(" + ") }));
@@ -261,5 +271,6 @@ export function unwireRow(app: AppContext, at: Pick<WireCell, "tableId" | "row">
   app.store.edit((doc) => {
     if (!parseEnd(now.to) || !disconnectWire(doc, [now.from, now.to])) clearText(doc, at);
   }, "rewire");
+  if (app.store.refused) return;
   app.toast.show(app.t("toast.wireDeleted", { from: now.from, to: now.to }));
 }

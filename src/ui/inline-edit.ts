@@ -1,6 +1,7 @@
 import type { Rect } from "@/core/types";
 import type { Store } from "@/core/store";
 import type { RendererApi } from "@/app/context";
+import { forgetHold, hold, initHolds } from "./holds";
 
 /**
  * In-place editing.
@@ -15,6 +16,10 @@ import type { RendererApi } from "@/app/context";
  * and Tab has to jump to the next cell without reaching for the mouse, or
  * filling in a pin-out becomes
  * lentissimo.
+ *
+ * In a shared project somebody else may be changing the same drawing. The field
+ * then goes along with its cell, and it closes only once what is in it has been
+ * written or given up: a text that was refused is still there to be read.
  */
 
 /** Minimum font size of the editor, in screen pixels. */
@@ -22,9 +27,14 @@ const MIN_FONT = 12;
 /** Minimum width of the field, in screen pixels. */
 const MIN_WIDTH = 70;
 
+/** Where to go on after a field: nowhere, or to the cell in that direction. */
+export type NextField = "none" | "forward" | "back" | "up" | "down";
+
 export interface InlineEditOptions {
   /** box to cover, in document coordinates */
   rect: Rect;
+  /** that box after somebody else has changed the drawing, or null when there is nothing to cover any more */
+  follow?: () => Rect | null;
   /** where to go instead when it is not the sheet that is on screen, in screen coordinates */
   place?: () => DOMRect | null;
   value: string;
@@ -33,8 +43,12 @@ export interface InlineEditOptions {
   align?: "left" | "center";
   /** called on every keystroke, which is what makes the live preview possible */
   onInput?: (value: string) => void;
-  /** called on confirm; `next` says whether to move to the following cell */
-  onCommit: (value: string, next: "none" | "forward" | "back" | "up" | "down") => void;
+  /**
+   * called on confirm; `next` says whether to move to the following cell. It
+   * gives back what is to be done once the field is out of the way, or false in
+   * a shared project when the text was not written, and the field stays with it
+   */
+  onCommit: (value: string, next: NextField) => (() => void) | false | void;
   onCancel?: () => void;
 }
 
@@ -42,6 +56,8 @@ interface ActiveEditor {
   input: HTMLInputElement;
   rect: Rect;
   fontSize: number;
+  /** goes to where its cell is after somebody else has changed the drawing */
+  follow: () => void;
   reposition: () => void;
   commit: () => void;
   /** closes without reporting anything to whoever opened it */
@@ -60,9 +76,13 @@ export function initInlineEdit(options: { host: HTMLElement; renderer: RendererA
   host = options.host;
   renderer = options.renderer;
   store = options.store;
+  initHolds(store);
   detachView?.();
   // pan, zoom and redraws move the sheet under the editor, so it is realigned
-  detachView = store.on("doc", () => active?.reposition());
+  detachView = store.on("doc", ({ reason }) => {
+    if (reason === "outside") active?.follow();
+    active?.reposition();
+  });
   detachLoad?.();
   // what is in the field belongs to the document that has just been replaced
   detachLoad = store.on("load", () => active?.discard());
@@ -75,7 +95,7 @@ export function repositionInlineEditor(): void {
   active?.reposition();
 }
 
-/** Commits what is in the field and takes it away. */
+/** Commits what is in the field and takes it away. In a shared project one whose text was refused stays. */
 export function closeInlineEditor(): void {
   active?.commit();
 }
@@ -83,6 +103,7 @@ export function closeInlineEditor(): void {
 export function openInlineEditor(options: InlineEditOptions): void {
   if (!host || !renderer) return;
   closeInlineEditor();
+  if (active) return;
 
   const input = document.createElement("input");
   input.type = "text";
@@ -92,6 +113,13 @@ export function openInlineEditor(options: InlineEditOptions): void {
   input.autocomplete = "off";
   if (options.align === "center") input.style.textAlign = "center";
 
+  const project = store?.shared;
+  // what is typed is about what the drawing said when the field was opened
+  let letGo = hold();
+  /** the text that was refused last: it is tried again when asked to, and not because the field is left */
+  let refused: string | null = null;
+  let committing = false;
+
   // Not every browser fires blur on removing the focused field, so closing never
   // relies on it; where it does fire, it finds the field already closed.
   let closed = false;
@@ -100,11 +128,46 @@ export function openInlineEditor(options: InlineEditOptions): void {
     closed = true;
     if (active === editor) active = null;
     input.remove();
+    release();
     return true;
   };
-  const finish = (next: Parameters<InlineEditOptions["onCommit"]>[1]): void => {
+  const release = (): void => {
+    letGo();
+    forgetHold();
+  };
+  /** Writes first and closes after, so that a text that is refused is not lost with the field. */
+  const finishShared = (next: NextField, asked: boolean): void => {
     const value = input.value;
-    if (close()) options.onCommit(value, next);
+    if (closed || committing || (!asked && value === refused)) return;
+    committing = true;
+    let done: ReturnType<InlineEditOptions["onCommit"]>;
+    try {
+      done = options.onCommit(value, next);
+    } finally {
+      committing = false;
+    }
+    if (done === false) {
+      refused = value;
+      input.setAttribute("aria-invalid", "true");
+      // whoever tries again has been told what the drawing says now
+      release();
+      if (document.activeElement === input) letGo = hold();
+      return;
+    }
+    if (close()) done?.();
+  };
+  /** `asked` is false when the field is only being left. */
+  const finish = (next: NextField, asked = true): void => {
+    if (project) {
+      // of a project that has been left there is nothing to write in any more
+      if (store?.shared === project) finishShared(next, asked);
+      else close();
+      return;
+    }
+    const value = input.value;
+    if (!close()) return;
+    const after = options.onCommit(value, next);
+    if (after) after();
   };
   const abandon = (): void => {
     if (close()) options.onCancel?.();
@@ -112,10 +175,13 @@ export function openInlineEditor(options: InlineEditOptions): void {
 
   const editor: ActiveEditor = {
     input,
-    commit: () => finish("none"),
+    commit: () => finish("none", false),
     discard: () => void close(),
     rect: options.rect,
     fontSize: options.fontSize ?? 11,
+    follow: () => {
+      editor.rect = options.follow?.() ?? editor.rect;
+    },
     reposition: () => {
       if (!renderer) return;
       const box = options.place?.();
@@ -145,6 +211,11 @@ export function openInlineEditor(options: InlineEditOptions): void {
   input.addEventListener("keydown", (ev) => {
     // global shortcuts must not fire while typing
     ev.stopPropagation();
+    // a key held down does not insist on a text that has just been refused
+    if (ev.repeat && refused !== null && (ev.key === "Enter" || ev.key === "Tab")) {
+      ev.preventDefault();
+      return;
+    }
     if (ev.key === "Escape") {
       ev.preventDefault();
       abandon();
@@ -160,7 +231,15 @@ export function openInlineEditor(options: InlineEditOptions): void {
       finish(ev.key === "ArrowUp" ? "up" : "down");
     }
   });
-  input.addEventListener("blur", () => finish("none"));
+  input.addEventListener("blur", () => {
+    finish("none", false);
+    // one that stays with a refused text: what is done elsewhere meanwhile is not about what it was opened on
+    if (!closed) release();
+  });
+  input.addEventListener("focus", () => {
+    letGo();
+    letGo = hold();
+  });
 
   host.appendChild(input);
   active = editor;

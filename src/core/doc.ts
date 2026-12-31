@@ -111,6 +111,13 @@ export function nodeForTable(doc: HarnessDoc, t: Table): HNode | undefined {
   return doc.nodes.find((n) => n.kind === "connector" && titleMatchesName(t.title, n.name));
 }
 
+/** The table that `[2]` on a connector or a branch is explained in. The first column has the numbers. */
+export const notesTable = (doc: HarnessDoc): Table | undefined =>
+  doc.tables.find((table) => table.kind === "table" && /^(note|notes)\b/i.test(table.title ?? ""));
+
+/** The numbers of the notes that a reference is to. */
+export const notesIn = (refs: string): string[] => refs.match(/\d+/g) ?? [];
+
 export type TitleProblem = "taken" | "unlinked";
 
 /**

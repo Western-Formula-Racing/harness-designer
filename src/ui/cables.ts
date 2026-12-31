@@ -55,7 +55,7 @@ export function assignCable(
     ensureColumn(app, doc);
     written = setWireCable(doc, ends, name, kind);
   }, "cable");
-  if (!written) app.toast.error(app.t("toast.cableNone"));
+  if (!written && !app.store.refused) app.toast.error(app.t("toast.cableNone"));
 }
 
 async function assignNewCable(app: AppContext, ends: readonly [string, string]): Promise<void> {
@@ -167,6 +167,7 @@ function renderCable(app: AppContext, state: CableState, loose: readonly WireRow
   };
   const remove = (): void => {
     app.store.edit((doc) => deleteCable(doc, cable.name), "cable-delete");
+    if (app.store.refused) return;
     app.toast.show(t("toast.cableDeleted", { name: cable.name }));
   };
   card.append(
@@ -293,6 +294,7 @@ function render(app: AppContext, body: HTMLElement): void {
       addCable(doc, name, kind.value as CableKind);
       ensureColumn(app, doc);
     }, "cable-add");
+    if (app.store.refused) return;
     const field = document.querySelector<HTMLInputElement>("#cables-new");
     if (!field) return;
     field.value = "";

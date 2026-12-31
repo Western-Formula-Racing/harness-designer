@@ -146,7 +146,7 @@ export function renderPluginsPanel(app: AppContext, host: HTMLElement): void {
   function render(): void {
     host.replaceChildren();
 
-    host.append(make("p", "muted", t("plugins.trustWarning")));
+    host.append(make("p", "muted", t(app.project ? "plugins.builtinsOnly" : "plugins.trustWarning")));
 
     const tools = make("div", "stack");
     const urlBtn = make("button", "btn", t("plugins.addFromUrl"));
@@ -156,7 +156,7 @@ export function renderPluginsPanel(app: AppContext, host: HTMLElement): void {
     fileBtn.type = "button";
     fileBtn.addEventListener("click", () => fileInput.click());
     tools.append(urlBtn, fileBtn, fileInput);
-    host.append(tools);
+    if (!app.project) host.append(tools);
 
     const records = app.plugins.list();
     const section = make("div", "field");

@@ -11,6 +11,8 @@ import { DEFAULT_FIND_OPTIONS, cellKey, findAll, replaceAll, replaceAt, tableOfT
 import type { FindTarget, ReplacePass, ReplaceResult } from "@/core/find";
 import type { Selection } from "@/core/types";
 import type { FoundMarks } from "@/render/tables";
+import { holdCell } from "./heldtext";
+import type { HeldCell } from "./heldtext";
 import { icon } from "./icons";
 import { isPanelOpen, openPanel } from "./panel";
 import { HEAD_ROW, TITLE_ROW, TYPE_ROW } from "@/render/tables";
@@ -21,6 +23,12 @@ const PANEL_ID = "find";
 
 export type FindMode = "find" | "replace";
 
+interface Shown {
+  hit: FindTarget;
+  /** where a match in a cell is, whatever the number of its row */
+  cell: HeldCell | null;
+}
+
 const state = {
   mode: "find" as FindMode,
   query: "",
@@ -28,9 +36,14 @@ const state = {
   options: { ...DEFAULT_FIND_OPTIONS },
   index: 0,
   hits: [] as FindTarget[],
+  /** the match that is shown, to be found again when somebody else has changed the drawing */
+  shown: null as Shown | null,
+  /** somebody else took away the match that was shown, and another one is shown instead */
+  replaced: false,
 };
 
-let watching = false;
+/** the store whose drawing is being followed */
+let watching: AppContext["store"] | null = null;
 
 /** What picking this match means to the rest of the application. */
 function selectionFor(app: AppContext, hit: FindTarget): Selection | null {
@@ -68,11 +81,27 @@ function marksFor(hits: readonly FindTarget[], current: FindTarget | undefined):
   return { tables, current: table && key ? `${table}|${key}` : null };
 }
 
-/** Looks again at the drawing and marks what matches. Does not move the view. */
-function search(app: AppContext): void {
+/** Which match is the one that was shown, after somebody else has changed the drawing: -1 when it is none of them. */
+function indexOfShown({ hit, cell }: Shown): number {
+  const now = JSON.stringify(cell ? { ...hit, row: cell.row() } : hit);
+  return state.hits.findIndex((it) => JSON.stringify(it) === now);
+}
+
+/** Looks again at the drawing, for the person or after a change to it (`reason`), and marks what matches. Does not move the view. */
+function search(app: AppContext, reason?: string): void {
   state.hits = findAll(app.doc, state.query, state.options);
+  if (!reason) state.replaced = false;
+  if (reason === "outside" && state.shown) {
+    const at = indexOfShown(state.shown);
+    if (at >= 0) state.index = at;
+    else state.replaced = true;
+  }
   if (state.index >= state.hits.length) state.index = 0;
-  const marks = state.query ? marksFor(state.hits, state.hits[state.index]) : null;
+  const hit = state.hits[state.index];
+  state.shown = hit
+    ? { hit, cell: hit.kind === "cell" ? holdCell(app, hit.table, hit.row, hit.col) : null }
+    : null;
+  const marks = state.query ? marksFor(state.hits, hit) : null;
   app.renderer.found = marks;
   app.renderer.requestRedraw();
   tableView()?.requestRedraw();
@@ -116,11 +145,19 @@ function statusText(app: AppContext): string {
 function replaceCurrent(app: AppContext): void {
   const hit = state.hits[state.index];
   if (!hit) return;
+  if (state.replaced) {
+    // it is not the match that was looked at, so it is shown first
+    state.replaced = false;
+    app.toast.error(app.t("toast.drawingMoved"));
+    reveal(app);
+    return;
+  }
   const was = JSON.stringify(hit);
   const pass: ReplacePass = {};
   const changed = app.store.edit((doc) => {
     replaceAt(doc, hit, state.query, state.replacement, state.options, pass);
   }, "replace");
+  if (app.store.refused) return;
   if (!changed) {
     app.toast.error(app.t("find.refused"));
     return;
@@ -141,6 +178,7 @@ function replaceEverywhere(app: AppContext): void {
   app.store.edit((doc) => {
     result = replaceAll(doc, state.query, state.replacement, state.options);
   }, "replace-all");
+  if (app.store.refused) return;
   const { changed: n, held, unmeasured } = result;
   if (!n) {
     app.toast.error(app.t("find.refused"));
@@ -327,12 +365,12 @@ function renderFind(app: AppContext, body: HTMLElement): void {
   body.appendChild(status);
 
   // the status line is kept honest while the drawing changes under the panel
-  if (!watching) {
-    watching = true;
+  if (watching !== app.store) {
+    watching = app.store;
     app.store.on("doc", ({ reason }) => {
       if (!isPanelOpen(PANEL_ID)) return;
       if (reason === "view" || reason === "selection" || reason === "tool") return;
-      search(app);
+      search(app, reason);
       const line = document.querySelector<HTMLElement>(".find__status");
       if (line) line.textContent = statusText(app);
     });

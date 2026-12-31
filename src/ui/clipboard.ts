@@ -72,6 +72,7 @@ export function pasteHeldAt(app: AppContext, at: Point): void {
     made = pasteClipping(doc, withHosts(doc, clip, at), at, app.store.snapEnabled);
   }, "paste");
 
+  if (app.store.refused) return;
   if (!changed || !made.length) {
     app.toast.error(app.t("toast.pasteRefused"));
     return;

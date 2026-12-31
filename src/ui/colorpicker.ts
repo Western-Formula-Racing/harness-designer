@@ -1,6 +1,7 @@
 import { WIRE_PALETTE, colorsOf, wireColorOf } from "@/core/colors";
 import type { WireColor } from "@/core/colors";
 import { getLocale, t } from "@/i18n";
+import { forgetHold, hold } from "@/ui/holds";
 import { setTip } from "@/ui/tooltip";
 
 /**
@@ -66,10 +67,15 @@ interface PickerOptions {
 }
 
 let openPicker: HTMLElement | null = null;
+/** Every colour that is tried in it goes to what the palette was opened for. */
+let letGo = (): void => {};
 
 export function closeColorPicker(): void {
-  openPicker?.remove();
+  if (!openPicker) return;
+  openPicker.remove();
   openPicker = null;
+  letGo();
+  forgetHold();
 }
 
 /**
@@ -81,6 +87,7 @@ export function closeColorPicker(): void {
  */
 export function openColorPicker({ anchor, value, onPick }: PickerOptions): void {
   closeColorPicker();
+  letGo = hold();
 
   const current = splitWireColor(value);
   let base: WireColor | null = current.base ?? null;
@@ -253,6 +260,7 @@ export function pickFreeColor(current: string, onPick: (hex: string) => void): v
   input.value = /^#[0-9a-f]{6}$/i.test(current.trim()) ? current.trim() : "#e8942a";
   input.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none";
   document.body.appendChild(input);
+  const letGoOfColor = hold();
 
   let done = false;
   const finish = (): void => {
@@ -260,6 +268,7 @@ export function pickFreeColor(current: string, onPick: (hex: string) => void): v
     done = true;
     window.removeEventListener("focus", onReturn);
     input.remove();
+    letGoOfColor();
   };
   const onReturn = (): void => {
     // the picker has closed one way or the other; a chosen colour has already

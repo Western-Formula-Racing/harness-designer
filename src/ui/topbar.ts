@@ -325,11 +325,14 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
   /* ---------------- document ---------------- */
 
   const fileMenu = (ev: MouseEvent): void => {
-    const items: MenuItem[] = [
+    const own: MenuItem[] = [
       { label: t("topbar.new"), run: run(app, "doc.new") },
       { label: t("topbar.open"), shortcut: "Ctrl+O", run: run(app, "doc.open") },
       { label: t("topbar.saveAs"), shortcut: "Ctrl+Shift+S", run: run(app, "doc.saveAs") },
       { label: t("topbar.sample"), run: run(app, "doc.sample") },
+    ];
+    const items: MenuItem[] = [
+      ...(app.project?.fileMenu() ?? own),
       { separator: true },
       { header: t("config.header") },
       { label: t("config.export"), run: run(app, "config.export") },
@@ -365,6 +368,8 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
   nav.append(
     group(
       t("topbar.section.document"),
+      // a project is saved with every edit, and says so itself
+      ...(app.project ? [app.project.bar] : []),
       button({
         label: t("topbar.file"),
         iconName: "file",
@@ -373,16 +378,20 @@ export function renderTopbar(app: AppContext, host: HTMLElement): void {
         menu: true,
         collapsible: true,
       }),
-      button({
-        label: t("topbar.save"),
-        iconName: "save",
-        tip: `${t("topbar.save")} (Ctrl+S)`,
-        onClick: run(app, "doc.save"),
-        variant: "primary",
-        collapsible: true,
-      }),
-      reload,
-      fileTag,
+      ...(app.project
+        ? []
+        : [
+            button({
+              label: t("topbar.save"),
+              iconName: "save",
+              tip: `${t("topbar.save")} (Ctrl+S)`,
+              onClick: run(app, "doc.save"),
+              variant: "primary",
+              collapsible: true,
+            }),
+            reload,
+            fileTag,
+          ]),
     ),
   );
 

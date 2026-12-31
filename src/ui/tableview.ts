@@ -40,6 +40,8 @@ import { swatch } from "./colorpicker";
 import { assignConnectorType } from "./connectortype";
 import { tableViewItems } from "./menus/table";
 import { isDialogOpen } from "./dialogs";
+import { holdCell } from "./heldtext";
+import type { HeldCell } from "./heldtext";
 import { closeInlineEditor, isInlineEditing, repositionInlineEditor } from "./inline-edit";
 import { addConnector } from "./insert";
 import { isMenuOpen, openMenu } from "./menu";
@@ -113,6 +115,8 @@ export const tableView = (): TableView | null => current;
 export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   const { t } = app;
   let cursor: Cursor | null = null;
+  /** the cell under the cursor, by its row and not by a number that somebody else may make another row's */
+  let underCursor: HeldCell | null = null;
   let frame = 0;
   let offers: ReadonlyMap<string, RowSuggestions> = new Map();
   let pictures = false;
@@ -347,6 +351,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
 
   const setCursor = (next: Cursor | null, reveal = true): void => {
     cursor = next;
+    underCursor = next && holdCell(app, next.table, next.row, next.col);
     markCursor();
     if (next && reveal)
       cellAt(next.table, next.row, next.col)?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -396,17 +401,16 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
     if (moved && cursor !== before) setCursor({ ...moved.at, col: by > 0 ? 0 : columnsOf(moved.table) - 1 });
   };
 
-  const edit = (cell_: Cursor): void => {
+  const edit = (cell_: Cursor): boolean =>
     editOnSheet(app, {
       selection: { type: "table", id: cell_.table },
       row: cell_.row,
       col: cell_.col,
     });
-  };
 
   /** Starts editing with a key that was typed: it goes in the field, or in the search of the list. */
   const editWith = (cell_: Cursor, key: string): void => {
-    edit(cell_);
+    if (!edit(cell_)) return;
     const input = isInlineEditing()
       ? document.querySelector<HTMLInputElement>(".inline-edit")
       : isMenuOpen()
@@ -421,6 +425,7 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
 
   const create = (): void => {
     const id = addConnector(app);
+    if (!id) return;
     draw();
     // its name is the first thing to say about it
     edit({ table: id, row: TITLE_ROW, col: 0 });
@@ -556,6 +561,19 @@ export function attachTableView(app: AppContext, host: HTMLElement): TableView {
   window.addEventListener("keydown", onKeyDown, true);
 
   /* ---------------- */
+
+  app.store.on("doc", ({ reason }) => {
+    if (!app.store.shared) return;
+    if (reason !== "outside") {
+      if (cursor) underCursor = holdCell(app, cursor.table, cursor.row, cursor.col);
+      return;
+    }
+    const row = underCursor?.row();
+    cursor = cursor && typeof row === "number" ? { ...cursor, row } : null;
+    // at once: a press meanwhile would be on a row that is another one by now
+    cancelAnimationFrame(frame);
+    draw();
+  });
 
   setCellView({
     shown: showsTables,

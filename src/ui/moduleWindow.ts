@@ -58,19 +58,25 @@ export function openModule(app: AppContext, id: string): boolean {
   if (!findModule(app.doc, id)) return false;
   closePanel(CHECK_ID);
   // what is done in the window shows on the sheet behind it as it is done, and is one undo step
-  app.store.beginLive();
+  const { store } = app;
+  store.beginLive();
+  let view: ModuleWindow | null = null;
+  const unfollow = store.on("doc", ({ reason }) => {
+    if (reason === "outside") view?.follow();
+  });
   void openDialog<boolean>({
     title: app.t("module.title"),
     className: "dialog--module",
     confirmLabel: app.t("module.done"),
     cancelLabel: app.t("dialog.cancel"),
-    fillBody: (body) => new ModuleWindow(app, id, body).start(),
+    fillBody: (body) => (view = new ModuleWindow(app, id, body)).start(),
+    finish: (renew) => view?.finish(renew) ?? true,
     confirmValue: () => true,
     cancelValue: () => false,
   }).then((done) => {
-    if (done) app.store.endLive("module");
-    else app.store.cancelLive();
-    if (!findModule(app.doc, id)) app.store.select(null);
+    unfollow();
+    if (!done) store.cancelLive();
+    if (!findModule(app.doc, id)) store.select(null);
   });
   return true;
 }
@@ -113,6 +119,12 @@ class ModuleWindow {
   private netlist: Netlist | null = null;
   private update: BoardUpdate | null = null;
   private everyPart = false;
+  /** something was changed in the window */
+  private wrote = false;
+  /** the fields of the module that were changed here, which others may be changing too, and the nets made for it */
+  private readonly mine = new Map<string, unknown>();
+  private readonly nets: string[] = [];
+  private readonly fields = new Map<keyof Module, HTMLInputElement | HTMLTextAreaElement>();
 
   constructor(
     private readonly app: AppContext,
@@ -139,6 +151,7 @@ class ModuleWindow {
       control.id = `module-${key}`;
       control.value = module[key];
       control.autocomplete = "off";
+      this.fields.set(key, control);
       if (control instanceof HTMLInputElement) leaveOnEnter(control);
       else control.rows = 2;
       control.addEventListener("input", () => {
@@ -173,13 +186,119 @@ class ModuleWindow {
     return first;
   }
 
-  /** A change to the drawing, made at once: the sheet behind the window follows. */
-  private change(mutate: (doc: HarnessDoc) => void, redraw = true): void {
-    this.app.store.live((doc) => {
+  /** A change to the drawing, made at once: the sheet behind the window follows. False when it takes none just now. */
+  private change(mutate: (doc: HarnessDoc) => void, redraw = true): boolean {
+    const { store } = this.app;
+    if (!this.takes()) {
+      this.showFields();
+      this.draw();
+      return false;
+    }
+    const before = store.shared && this.contents();
+    store.live((doc) => {
       mutate(doc);
       syncModules(doc);
     }, "module");
+    if (before) this.note(before);
+    this.wrote = true;
     if (redraw) this.draw();
+    return true;
+  }
+
+  /** Whether the drawing takes a change just now. When a shared project does not, what was done so far stays. */
+  private takes(): boolean {
+    const { store, toast, t } = this.app;
+    if (!store.shared) return true;
+    if (store.shared.paused) {
+      toast.error(t("toast.windowPaused"));
+      return false;
+    }
+    // the window was opened during a pause that is over
+    if (!store.isLive) {
+      store.cancelLive();
+      store.beginLive();
+    }
+    return true;
+  }
+
+  /**
+   * Puts what was done here in the drawing. When a shared project turns it down,
+   * which it says itself, all of it stays in the window to be looked at again.
+   */
+  finish(renew: () => void): boolean {
+    const { store, toast, t } = this.app;
+    if (!store.shared) {
+      store.endLive("module");
+      return true;
+    }
+    if (!this.wrote || !this.module) {
+      if (this.wrote) toast.error([t("edit.lost.gone"), t("edit.nothing")].join(" "));
+      store.cancelLive();
+      return true;
+    }
+    if (!this.takes()) return false;
+    store.endLive("module");
+    if (!store.refused || !this.module) return true;
+    renew();
+    store.beginLive();
+    store.live((doc) => {
+      for (const net of this.nets) addNet(doc, net);
+      this.putMine();
+      syncModules(doc);
+    }, "module");
+    this.showFields();
+    this.draw();
+    toast.error(t("toast.windowKept"));
+    return false;
+  }
+
+  /** The fields of the module as text, to see which of them a change is about. */
+  private contents(): Map<string, string> {
+    return new Map(Object.entries(this.module ?? {}).map(([key, value]) => [key, JSON.stringify(value)]));
+  }
+
+  private note(before: ReadonlyMap<string, string>): void {
+    const after = this.contents();
+    const { module } = this;
+    for (const key of new Set([...before.keys(), ...after.keys()]))
+      if (before.get(key) !== after.get(key)) this.mine.set(key, module?.[key as keyof Module]);
+  }
+
+  /** The fields that were changed here, as they are here. */
+  private putMine(): void {
+    const { module } = this;
+    if (!module) return;
+    for (const [key, value] of this.mine) {
+      if (value === undefined) delete module[key as keyof Module];
+      else Object.assign(module, { [key]: value });
+    }
+  }
+
+  private showFields(): void {
+    const { module } = this;
+    if (module) for (const [key, control] of this.fields) control.value = String(module[key] ?? "");
+  }
+
+  /**
+   * Somebody else has changed the drawing. A field of the module that was
+   * changed here as well stays as it is here: whether that can go in is judged
+   * when the window is closed, and whoever wrote it is told. The others are shown
+   * as they are now.
+   */
+  follow(): void {
+    if (!this.app.store.isLive || !this.module) return;
+    this.putMine();
+    this.showFields();
+    // what is being written in a connector is not taken from under the hand
+    if (this.mine.has("sockets")) this.drawPicture();
+    else this.draw();
+  }
+
+  /** Whether a connector that something was asked about is still the one in the module. Says so when it is not. */
+  private still(socket: ModuleSocket): boolean {
+    if (this.module?.sockets.includes(socket)) return true;
+    this.app.toast.error(this.app.t("toast.drawingChanged"));
+    return false;
   }
 
   private draw(): void {
@@ -604,10 +723,10 @@ class ModuleWindow {
 
   private fill(module: Module, socket: ModuleSocket): void {
     let n = 0;
-    this.change((doc) => {
+    const taken = this.change((doc) => {
       n = fillFromModule(doc, module.id, socket.id, this.app.t("table.head.net"));
     });
-    this.app.toast.show(this.app.t("toast.moduleFilled", { n }));
+    if (taken) this.app.toast.show(this.app.t("toast.moduleFilled", { n }));
   }
 
   private async paste(socket: ModuleSocket): Promise<void> {
@@ -629,11 +748,12 @@ class ModuleWindow {
       confirmValue: () => area.value,
       cancelValue: () => null,
     });
-    if (!pasted?.trim()) return;
+    if (!pasted?.trim() || !this.still(socket)) return;
     let result = { set: 0, unknown: [] as string[] };
-    this.change((doc) => {
+    const taken = this.change((doc) => {
       result = applyPinList(doc, socket, pasted);
     });
+    if (!taken) return;
     const list = result.unknown.slice(0, 6).join(", ") + (result.unknown.length > 6 ? ", …" : "");
     if (result.unknown.length) app.toast.error(t("toast.modulePastedSome", { n: result.set, list }));
     else app.toast.show(t("toast.modulePasted", { n: result.set }));
@@ -818,6 +938,7 @@ class ModuleWindow {
     const { t } = app;
     const key = button.dataset["key"]!;
     const put = (use: Parameters<typeof setPin>[1]): void => {
+      if (!this.still(socket)) return;
       this.change(() => {
         setPin(pin, use);
         suggestLike(socket, pin);
@@ -855,7 +976,8 @@ class ModuleWindow {
     )?.trim();
     if (!name) return;
     let made = name;
-    this.change((doc) => (made = addNet(doc, name).name), false);
+    if (!this.change((doc) => (made = addNet(doc, name).name), false)) return;
+    this.nets.push(made);
     put(made);
   }
 }

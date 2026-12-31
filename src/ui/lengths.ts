@@ -16,6 +16,7 @@ export function addLengthColumns(app: AppContext): void {
     n = made.widened.length;
     stuck = made.stuck.length;
   }, "length-column");
+  if (app.store.refused) return;
   const said = t(n ? "toast.lengthColumnAdded" : "toast.lengthColumnNone", { n });
   if (stuck) app.toast.show(`${said}. ${t("toast.tablesStuck", { n: stuck })}`, { duration: 8000 });
   else app.toast.show(said);

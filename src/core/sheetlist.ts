@@ -27,6 +27,9 @@ const HEADINGS = {
 
 const isTitled = (table: Table, title: string): boolean => table.kind === "table" && table.title === title;
 
+/** Whether a table is a wire list, in either language. */
+export const isWireList = (table: Table): boolean => TITLES.some((title) => isTitled(table, title));
+
 /** The wire list that is on the sheet already, which inserting it again refreshes. */
 export const wireListOnSheet = (t: Translate, doc: HarnessDoc): Table | undefined =>
   doc.tables.find((table) => isTitled(table, t("table.title.wirelist")));

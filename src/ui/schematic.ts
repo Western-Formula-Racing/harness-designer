@@ -21,10 +21,10 @@ import { netOfPin } from "@/core/netview";
 import type { Store } from "@/core/store";
 import type { Point, Selection } from "@/core/types";
 import { portOffset, targetAt, targetLabel } from "@/core/schematic";
-import type { SchemBox, SchemTarget, SchemWire } from "@/core/schematic";
+import type { Schematic, SchemBox, SchemTarget, SchemWire } from "@/core/schematic";
 import { setWireColor } from "@/core/wirecolor";
 import { t } from "@/i18n";
-import type { SchematicRenderer } from "@/render/schematic";
+import type { SchematicRenderer, SchemGhost } from "@/render/schematic";
 import { openColorPicker } from "./colorpicker";
 import { openMenu } from "./menu";
 import { splitNotes } from "./splicepreview";
@@ -61,8 +61,15 @@ interface WireDrag {
   live: boolean;
   /** the cavity last asked about and the answer, so the drawing is only asked when the pointer changes cavity */
   asked?: { key: string; ok: boolean };
+  /** the cavity that was marked last, as the tables write it */
+  over: string | null;
+  /** somebody else has changed the drawing since, so that another may have come under the pointer */
+  changed: boolean;
   /** what is being done, with the endpoints as the tables write them */
-  op: { kind: "move"; wire: SchemWire; moving: 0 | 1 } | { kind: "new"; from: string };
+  op:
+    | { kind: "move"; wire: SchemWire; moving: 0 | 1 }
+    /** `right`: from the side of the box the line is drawn on */
+    | { kind: "new"; from: string; right: boolean };
 }
 
 interface PanState {
@@ -110,11 +117,33 @@ export interface SchematicInteractionOptions {
   askDetails?(conflict: DetailsConflict, splice?: SplicePlacement): Promise<Prefer | "splice" | null>;
 }
 
+/** The cavity, or the box without any, that the tables write like this. */
+function targetNamed(model: Schematic, label: string): SchemTarget | null {
+  for (const box of model.boxes) {
+    if (!box.pins.length && box.id === label) return { box, pin: -1 };
+    const pin = box.pins.findIndex((_, i) => targetLabel({ box, pin: i }) === label);
+    if (pin >= 0) return { box, pin };
+  }
+  return null;
+}
+
+/** Where the line of a wire in hand is drawn from, or null when that end is not there any more. */
+function fixedEnd(model: Schematic, op: WireDrag["op"]): Point | null {
+  if (op.kind === "move") return op.wire.points[op.moving === 0 ? op.wire.points.length - 1 : 0] ?? null;
+  const at = targetNamed(model, op.from);
+  if (!at) return null;
+  return { x: op.right ? at.box.x + at.box.w : at.box.x, y: at.box.y + portOffset(at.box, at.pin) };
+}
+
 export function attachSchematicInteraction(opts: SchematicInteractionOptions): () => void {
   const { store, schematic, svg } = opts;
   let drag: BoxDrag | null = null;
   let wireDrag: WireDrag | null = null;
   let pan: PanState | null = null;
+  /** what is done with the pointer is about the drawing as it was when it went down */
+  let letGo = (): void => {};
+  /** somebody else has changed the drawing and the view still shows it as it was */
+  let undrawn = false;
   let lastClick = { time: 0, x: 0, y: 0 };
   /** a press that puts out the lit net if it turns out to be a click */
   let putsOut: { pointerId: number; x: number; y: number } | null = null;
@@ -142,7 +171,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   /** Lets go of the wire in hand; a lit net only goes out on a click, so it can be panned along. */
-  const letGo = (ev: PointerEvent): void => {
+  const putDown = (ev: PointerEvent): void => {
     if (!schematic.net) {
       focusWire(null);
       return;
@@ -184,15 +213,19 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     if (endEl) {
       const wire = model.wires.find((w) => w.id === endEl.getAttribute("data-wire"));
       const moving = endEl.getAttribute("data-end") === "1" ? 1 : 0;
-      const fixed = wire?.points[moving === 0 ? wire.points.length - 1 : 0];
-      if (!wire || !fixed) return false;
+      if (!wire) return false;
+      const op = { kind: "move", wire, moving } as const;
+      const fixed = fixedEnd(model, op);
+      if (!fixed) return false;
       wireDrag = {
         pointerId: ev.pointerId,
         fixed,
         sx: ev.clientX,
         sy: ev.clientY,
         live: false,
-        op: { kind: "move", wire, moving },
+        over: null,
+        changed: false,
+        op,
       };
       svg.setPointerCapture(ev.pointerId);
       return true;
@@ -212,7 +245,9 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
         sx: ev.clientX,
         sy: ev.clientY,
         live: false,
-        op: { kind: "new", from: cavity ? `${box.id}.${cavity.cavity}` : box.id },
+        over: null,
+        changed: false,
+        op: { kind: "new", from: cavity ? `${box.id}.${cavity.cavity}` : box.id, right },
       };
       svg.setPointerCapture(ev.pointerId);
       return true;
@@ -220,8 +255,20 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     return false;
   };
 
+  /** The mark on the cavity the wire in hand would go to, and whether that would take it. */
+  const markOn = (d: WireDrag, target: SchemTarget | null): SchemGhost["hot"] => {
+    d.over = target && targetLabel(target);
+    if (!target || d.over === null) return null;
+    // asked of the drawing itself, on a copy, so the colour says what a drop would really do;
+    // the answer only changes with the cavity, so it is asked once for each one the pointer enters
+    if (d.asked?.key !== d.over) d.asked = { key: d.over, ok: outcomeOf(d.op, d.over).ok };
+    return { box: target.box.id, pin: target.pin, ok: d.asked.ok };
+  };
+
   /** Follows the wire in hand: the line, and whether the cavity under it would take it. */
   const moveWireDrag = (ev: PointerEvent, d: WireDrag): void => {
+    // what is under the pointer is not yet what is on the screen
+    if (undrawn) return;
     if (!d.live) {
       if (
         Math.abs(ev.clientX - d.sx) < DRAG_THRESHOLD_PX &&
@@ -233,17 +280,32 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       focusWire(d.op.kind === "move" ? d.op.wire.id : null);
     }
     const at = schematic.screenToWorld(ev);
-    const target: SchemTarget | null = targetAt(schematic.model(), at);
-    let hot: { box: string; pin: number; ok: boolean } | null = null;
-    if (target) {
-      // asked of the drawing itself, on a copy, so the colour says what a drop would really do;
-      // the answer only changes with the cavity, so it is asked once for each one the pointer enters
-      const key = targetLabel(target);
-      if (d.asked?.key !== key) d.asked = { key, ok: outcomeOf(d.op, key).ok };
-      hot = { box: target.box.id, pin: target.pin, ok: d.asked.ok };
-    }
-    schematic.ghost = { from: d.fixed, to: at, hot };
+    d.changed = false;
+    schematic.ghost = { from: d.fixed, to: at, hot: markOn(d, targetAt(schematic.model(), at)) };
     schematic.requestRedraw();
+  };
+
+  /**
+   * After somebody else has changed the drawing: the wire in hand still goes
+   * between the ends it had and the cavity that was marked, wherever they are
+   * drawn by now. False when one of them is not there any more.
+   */
+  const keepWireDrag = (d: WireDrag): boolean => {
+    const model = schematic.model();
+    const { op } = d;
+    if (op.kind === "move") {
+      const wire = model.wires.find((w) => w.id === op.wire.id);
+      if (!wire) return false;
+      d.op = { ...op, wire };
+    }
+    const fixed = fixedEnd(model, d.op);
+    const target = d.over === null ? null : targetNamed(model, d.over);
+    if (!fixed || (d.over !== null && !target)) return false;
+    d.fixed = fixed;
+    d.changed = true;
+    delete d.asked;
+    if (schematic.ghost) schematic.ghost = { ...schematic.ghost, from: fixed, hot: markOn(d, target) };
+    return true;
   };
 
   /** Drops the wire: on a cavity it is written into the tables, anywhere else it is let go. */
@@ -254,9 +316,12 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       if (d.op.kind === "move") focusWire(d.op.wire.id);
       return;
     }
-    const target = targetAt(schematic.model(), schematic.screenToWorld(ev));
-    if (!target) return;
-    const to = targetLabel(target);
+    if (!d.changed) {
+      const target = targetAt(schematic.model(), schematic.screenToWorld(ev));
+      d.over = target && targetLabel(target);
+    }
+    const to = d.over;
+    if (to === null) return;
     // let go on the cavity it started from: nothing was asked, so nothing is said
     if (d.op.kind === "new" && to === d.op.from) return;
     const op: WireOp =
@@ -266,14 +331,21 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
 
     // the drawing is asked first, on a copy: a drop it would refuse is not worth a question
     const outcome = outcomeOf(d.op, to);
-    const conflict = outcome.ok && opts.askDetails ? detailsConflict(store.doc, op, to) : null;
+    const inConflict = (): DetailsConflict | null => detailsConflict(store.doc, op, to);
+    const conflict = outcome.ok && opts.askDetails ? inConflict() : null;
     if (!conflict) {
       commitWire(op, to);
       return;
     }
-    const joined = connectViaSplice(cloneDoc(store.doc), op, to);
-    void opts.askDetails?.(conflict, joined.splice).then((choice) => {
-      if (choice) commitWire(op, to, choice);
+    const spliced = (): SplicePlacement | undefined => connectViaSplice(cloneDoc(store.doc), op, to).splice;
+    const splice = spliced();
+    const asked = JSON.stringify([conflict, splice]);
+    void opts.askDetails?.(conflict, splice).then((choice) => {
+      if (!choice) return;
+      // where the splice would go only counts for who chose the splice
+      const now = [inConflict(), choice === "splice" ? spliced() : splice];
+      if (JSON.stringify(now) === asked) commitWire(op, to, choice);
+      else opts.notify?.(t("toast.drawingChanged"), "error");
     });
   };
 
@@ -286,6 +358,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       else if (op.kind === "move") outcome = moveWireEnd(doc, op.ends, op.moving, to, prefer);
       else outcome = connectEnds(doc, op.from, to, prefer);
     }, "rewire");
+    if (store.refused) return;
 
     if (!outcome.ok) {
       if (outcome.reason === "unchanged") return;
@@ -321,7 +394,10 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const onPointerDown = (ev: PointerEvent): void => {
-    if (ev.button !== 0 && ev.button !== 1) return;
+    // a press on what was drawn before somebody else's change could be on another pin by now
+    if (undrawn || (ev.button !== 0 && ev.button !== 1)) return;
+    letGo();
+    letGo = store.hold();
     if (startWireDrag(ev)) return;
     const at = schematic.screenToWorld(ev);
 
@@ -340,7 +416,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     if (box && ev.button === 0) {
       const selection = selectionForBox(box);
       store.select(selection);
-      letGo(ev);
+      putDown(ev);
       if (second) {
         lastClick.time = 0;
         if (selection) opts.onReveal?.(selection);
@@ -371,7 +447,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
 
     if (ev.button === 0) {
       store.select(null);
-      letGo(ev);
+      putDown(ev);
     }
     pan = { pointerId: ev.pointerId, sx: ev.clientX, sy: ev.clientY, ...startPan(schematic) };
     svg.setPointerCapture(ev.pointerId);
@@ -436,6 +512,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
       }
       drag = null;
     }
+    letGo();
     releaseCapture(ev.pointerId);
   };
 
@@ -449,6 +526,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     store.edit((doc) => {
       cells = setWireColor(doc, [wire.fromLabel, wire.toLabel], value);
     }, "wire-color");
+    if (store.refused) return;
     // the cells are counted whether or not they changed: picking the colour a wire has is not an error
     if (!cells && value) opts.notify?.(t("toast.wireColorNone"), "error");
   };
@@ -459,6 +537,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     store.edit((doc) => {
       cleared = disconnectWire(doc, endsOf(wire));
     }, "delete-wire");
+    if (store.refused) return;
     focusWire(null);
     if (!cleared) {
       opts.notify?.(t("toast.wireDeleteNone"), "error");
@@ -494,6 +573,10 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   };
 
   const onContextMenu = (ev: MouseEvent): void => {
+    if (undrawn) {
+      ev.preventDefault();
+      return;
+    }
     const wireId = attrOf(ev.target, "wire");
     if (!wireId) {
       otherMenu(ev);
@@ -548,6 +631,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     pan = null;
     if (wireDrag) clearGhost();
     wireDrag = null;
+    letGo();
   };
   // Escape puts a wire in hand back where it was
   // Delete takes out the wire in hand. A wire is not a selection, so the
@@ -573,6 +657,19 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
     deleteWire(wire);
   };
 
+  const offDoc = store.on("doc", ({ reason }) => {
+    if (reason !== "outside") return;
+    undrawn = true;
+    schematic.requestRedraw();
+    // asked for after the drawing of the view, so it comes after it in the same frame
+    requestAnimationFrame(() => (undrawn = false));
+    const lost = (wireDrag && !keepWireDrag(wireDrag)) || (drag && !schematic.model().byName.has(drag.name));
+    if (!lost) return;
+    const live = wireDrag?.live || drag?.live;
+    cancelGestures();
+    if (live) opts.notify?.(t("toast.drawingMoved"), "error");
+  });
+
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
   svg.addEventListener("pointerup", onPointerUp);
@@ -584,6 +681,7 @@ export function attachSchematicInteraction(opts: SchematicInteractionOptions): (
   document.addEventListener("pointerup", onPointerUp);
 
   return () => {
+    offDoc();
     window.removeEventListener("keydown", onKeyDown);
     svg.removeEventListener("pointerdown", onPointerDown);
     svg.removeEventListener("pointermove", onPointerMove);

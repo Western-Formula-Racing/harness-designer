@@ -12,6 +12,7 @@ import type { Store } from "@/core/store";
 import type { HarnessDoc, Issue, Point, Rect, Selection } from "@/core/types";
 import type { Locale, Translate } from "@/i18n";
 import type { FoundMarks } from "@/render/tables";
+import type { OpenProject } from "./page";
 
 /* ---------------- drawing ---------------- */
 
@@ -270,6 +271,8 @@ export interface FileApi {
 export interface AppContext {
   store: Store;
   file: FileApi;
+  /** the shared project that is open; absent when working alone */
+  project?: OpenProject;
   renderer: RendererApi;
   schematic: SchematicApi;
   t: Translate;
