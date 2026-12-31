@@ -26,7 +26,7 @@ import type { Schematic, SchemBox, SchemJoint, SchemWire } from "@/core/schemati
 import { netHighlight } from "@/core/netview";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
-import type { Cable, Point, Rect } from "@/core/types";
+import type { Cable, Point, Rect, Viewport } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { NET_DIM, palette, wireHalo } from "./palette";
 import { centered, ViewportLayout } from "./viewport";
@@ -126,7 +126,7 @@ export class SchematicRenderer {
   private readonly world: SVGGElement;
   private readonly zoomLabel: HTMLElement | null;
 
-  private view = { x: 0, y: 0, k: 1 };
+  private view: Viewport = { x: 0, y: 0, k: 1 };
   private frame: number | null = null;
   private cached: Schematic | null = null;
   private readonly layout: ViewportLayout;
@@ -862,6 +862,10 @@ export class SchematicRenderer {
   }
 
   /* ---------------- view ---------------- */
+
+  get viewport(): Viewport {
+    return this.view;
+  }
 
   fitView(): void {
     const view = this.layout.fit();

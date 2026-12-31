@@ -40,6 +40,9 @@ export interface LiveBarOptions {
   me: string;
   back(): void;
   versions(): void;
+  /** whether the pointers of the others are wanted on this screen */
+  pointersShown(): boolean;
+  showPointers(on: boolean): void;
 }
 
 export interface LiveBar {
@@ -68,6 +71,17 @@ export function peopleHere(people: readonly Presence[], me: string): Somebody[] 
   const mine = (somebody: Somebody): boolean => somebody.presence.person.id === me;
   return [...all.filter(mine), ...all.filter((somebody) => !mine(somebody))];
 }
+
+/** What is drawn of them. Where they point is not, and that is what changes many times a second. */
+const drawnOf = (people: readonly Presence[], me: string): string =>
+  JSON.stringify(
+    peopleHere(people, me).map(({ presence: { person, color }, windows }) => [
+      person.id,
+      person.name,
+      color,
+      windows,
+    ]),
+  );
 
 export function createLiveBar(options: LiveBarOptions): LiveBar {
   let { name, state, people } = options;
@@ -144,12 +158,32 @@ export function createLiveBar(options: LiveBarOptions): LiveBar {
           }
           list.append(row);
         }
-        body.append(list);
+        const settings = make("div", "stack people__settings");
+        settings.append(pointersSwitch());
+        body.append(list, settings);
         return null;
       },
       confirmValue: () => undefined,
       cancelValue: () => undefined,
     });
+  }
+
+  /** Works at once, as the switches of the panels do. */
+  function pointersSwitch(): HTMLElement {
+    const button = make("button", "switch");
+    button.type = "button";
+    button.append(make("span", "switch__track"), make("span", "", t("live.people.pointers")));
+    const draw = (): void => {
+      const on = options.pointersShown();
+      button.classList.toggle("is-on", on);
+      button.setAttribute("aria-pressed", String(on));
+    };
+    button.addEventListener("click", () => {
+      options.showPointers(!options.pointersShown());
+      draw();
+    });
+    draw();
+    return button;
   }
 
   function drawAll(): void {
@@ -185,8 +219,10 @@ export function createLiveBar(options: LiveBarOptions): LiveBar {
       else if (!isFine(was)) said.textContent = t(STATE_KEYS[next]);
     },
     setPeople: (next) => {
+      // a mark that is made anew loses its tooltip, and the click that was being made on it
+      const same = drawnOf(next, me) === drawnOf(people, me);
       people = next;
-      drawPeople();
+      if (!same) drawPeople();
     },
     destroy: () => {
       offLocale();

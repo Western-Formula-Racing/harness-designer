@@ -9,7 +9,7 @@
 import type { SocketPlace } from "@/core/modules";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
-import type { HarnessDoc, Issue, Point, Rect, Selection } from "@/core/types";
+import type { HarnessDoc, Issue, Point, Rect, Selection, Viewport } from "@/core/types";
 import type { Locale, Translate } from "@/i18n";
 import type { FoundMarks } from "@/render/tables";
 import type { OpenProject } from "./page";
@@ -78,6 +78,8 @@ export interface SchematicApi {
   focusedWire: string | null;
   /** the net that is lit, in both views */
   net: NetHighlight | null;
+  /** how far it is scrolled and zoomed; that of the sheet is `store.view` */
+  readonly viewport: Viewport;
   /** what a net is made of in this drawing, or null when there is no such net */
   netHighlight(name: string): NetHighlight | null;
   requestRedraw(): void;
