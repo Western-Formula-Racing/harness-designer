@@ -11,8 +11,10 @@ All notable changes to this project are documented here. The format follows
 - **Wire lengths.** Pin tables have a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
   CSV, Excel workbook, cables and CAN bus window use. Check warns where the two ends differ, and about a length typed for a wire
   through mated connectors, which is not used. The length of a wire to a splice is that of the piece as far as the splice, and it
-  is cleared when the wire goes to another connector, is taken out or is cut by a splice, on every way of doing it. A pasted
-  connector has none. Deleting a CAN splice adds up the lengths of the two pieces, or says that they were cleared.
+  is cleared when the wire goes to another connector, is taken out or is cut by a splice, on every way of doing it. A CSV, a
+  relinked table and a column that no longer says where the wires go clear it at the other end too. Where the two ends disagree,
+  typing another pin for the wire clears both lengths: only typing a length settles it. A pasted connector has none. Deleting a
+  CAN splice adds up the lengths of the two pieces, or says that they were cleared.
 - **Thousands are written without a separator.** `1,200` typed in millimetres as the length of a wire counts as no length, since
   it can be read two ways. The workbook gives every wire length in millimetres, to the tenth, the same in the picture, the pin
   tables and the wire list.

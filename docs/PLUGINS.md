@@ -224,7 +224,8 @@ interface RoutedWire {
 - **Un filo ricollegato perde la sua lunghezza, e con `api.edit` tocca al plugin toglierla.** I comandi
   dell'applicazione svuotano la cella Lunghezza quando un filo cambia destinazione; `api.edit` scrive ciò che
   gli si dice e basta. Chi cambia Verso o PIN svuoti quindi la Lunghezza della riga e quella dell'altro capo,
-  o il filo nuovo verrà tagliato alla misura del vecchio.
+  o il filo nuovo verrà tagliato alla misura del vecchio. Lo stesso vale per chi sostituisce righe o intestazioni
+  di una tabella, o il suo `node`. Lungo lo stesso connettore può restare, se i due capi non sono in disaccordo.
 - L'evento `load` porta `lengths` quando il disegno, aperto per la prima volta con la colonna, aveva nelle Note
   qualcosa di simile a una lunghezza: `moved` sono i fili spostati, `spliced` quelli verso uno splice, `differ`
   quelli con due numeri diversi e `unclear` quelli la cui nota non è chiaramente la lunghezza di quel solo filo.
@@ -561,7 +562,8 @@ interface RoutedWire {
 - **A wire that is re-pointed loses its length, and through `api.edit` the plugin has to clear it.** The
   application's own commands empty the Length cell when a wire goes somewhere else; `api.edit` writes what it
   is told and no more. So whoever changes To or PIN should empty the Length of that row and of the other end,
-  or the new wire will be cut to the measure of the old one.
+  or the new wire will be cut to the measure of the old one. The same goes for replacing the rows or headings
+  of a table, or its `node`. Along the same connector a length may stay, if the two ends do not disagree.
 - The `load` event carries `lengths` when a drawing opened for the first time with the column had something like
   a length in Notes: `moved` is the wires whose length was moved, `spliced` those to a splice, `differ` those
   with two different numbers and `unclear` those whose note is not clearly the length of that one wire. Only the

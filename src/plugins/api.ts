@@ -166,8 +166,9 @@ export interface PluginAPI {
    * Changes the document in one undoable step. `false` if nothing changed.
    *
    * A wire is cut to the length in its Length cells, and they are left as they
-   * are: a plugin that sends a wire somewhere else has to clear them itself, at
-   * both ends, or the new wire is cut to the measure of the old one.
+   * are: a plugin that sends a wire somewhere else, in its row or by replacing
+   * the rows, headings or node of a table, has to clear them itself, at both
+   * ends, or the new wire is cut to the measure of the old one.
    */
   edit(mutate: (doc: HarnessDoc) => void, reason?: string): boolean;
   getSelection(): Selection | null;

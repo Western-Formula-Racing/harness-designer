@@ -430,10 +430,14 @@ millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length
   that is two wires, so the length is not used, and each side needs a wire of its own. What is typed on one side is not copied
   to the other.
 - Editing another cell or **Realign links between tables** never settles two ends that disagree: type the length at either one.
+  Typing another pin or cavity for such a wire clears both.
 - The length is **cleared** when the wire goes to another connector, is disconnected, is cut by a splice or joined to another
   pin through one, or when its pin table is linked to another connector. A message says so when you re-point a wire, rewire its
   net, link its table or replace text. Moving it to another pin of the same connector keeps it. Find and replace follows the same rule, and a
   pasted connector has no lengths. Deleting a CAN splice adds the two pieces up when both are known.
+- **Importing a CSV** keeps the lengths in it, and clears the one at the other end of each wire it sends elsewhere or leaves out.
+  Deleting or renaming the cavity, To or PIN column clears the lengths that are no longer sure. A message says so. Without its
+  Length column a table has no say, and the length at the other end counts.
 
 **Drawings with lengths in Notes.** They move to Length by themselves the first time the drawing is opened, once, and a
 message says how many. These stay in Notes and are counted in the message, to be entered by hand:

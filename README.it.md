@@ -368,11 +368,14 @@ e Verifica lo segnala.
   Avvisa anche di una lunghezza scritta per un filo che attraversa connettori accoppiati: sono due fili, quindi non viene usata,
   e ogni lato ha bisogno di un filo suo. Quella scritta da un lato non passa all'altro.
 - Modificare un'altra cella o **Riallinea i collegamenti fra le tabelle** non sceglie mai fra due capi che non concordano: scrivi
-  la lunghezza a uno dei due.
+  la lunghezza a uno dei due. Se a un filo così scrivi un altro pin o un'altra cavità, sono tolte tutte e due.
 - Viene **tolta** quando il filo va a un altro connettore, è scollegato, è tagliato da uno splice o unito a un altro pin con uno
   splice, o quando la sua tabella passa a un altro connettore. Un messaggio lo dice quando sposti un filo, ricolleghi la sua rete,
   colleghi la sua tabella o sostituisci un testo. Se va a un altro pin dello stesso connettore resta. Trova e sostituisci segue la stessa regola, e un
   connettore incollato non ha lunghezze. Eliminando uno splice CAN i due tratti si sommano, se si conoscono entrambi.
+- **Importare un CSV** tiene le lunghezze che contiene, e toglie quella all'altro capo di ogni filo che manda altrove o che non ha
+  più. Eliminare o rinominare la colonna della cavità, Verso o PIN toglie le lunghezze non più sicure. Un messaggio lo dice. Senza
+  la colonna Lunghezza una tabella non dice nulla, e vale la lunghezza all'altro capo.
 
 **Lunghezze nelle Note.** Passano da sole alla nuova colonna la prima volta che si apre il disegno, una volta sola, e un
 messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a mano:
