@@ -351,23 +351,35 @@ Un cavo è un gruppo di fili comprati e tagliati in un pezzo solo. Prima collega
   o a entrambi.
 - **Ricollegare una rete** toglie i suoi fili dai cavi, perché possono non andare più fra gli stessi connettori.
   Rimettili dopo.
-- La misura di taglio è quella scritta per uno dei suoi fili. Non aggiunge nulla per l'intreccio o per la sguainatura.
+- La misura di taglio è quella scritta per uno dei suoi fili. Se ne hanno di diverse, il cavo non ne ha. Non aggiunge nulla per l'intreccio o per la sguainatura.
 
 ### Lunghezze dei fili
 
-Ogni tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagliato il filo, a uno dei due capi, e anche
-l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`.
+Una tabella dei pin ha una colonna **Lunghezza (mm)**. Scrivi a quanto va tagliato il filo, a uno dei due capi, e anche
+l'altro la riceve. Un numero da solo è in millimetri; vanno bene anche `1.2 m`, `97 cm` e `38 in`. Scrivi
+le migliaia senza separatore: `1200`. In millimetri `1,200` e `1.200` si leggono in due modi, quindi il filo resta senza misura
+e Verifica lo segnala.
 
 - Verso uno **splice** è la lunghezza di quel tratto, dal pin allo splice.
 - È la sola lunghezza usata in distinta fili, CSV, cartella Excel, cavi e finestra del bus CAN. Un filo che non ce l'ha, o che
   ha un testo come `TBD`, lì non ha misura.
 - Le **lunghezze dei rami** servono al disegno e alla sua scala. Per ora nessun filo è tagliato a quelle.
 - **Verifica** avvisa se i due capi non concordano, se non concordano i fili di un cavo, e se il testo non è una lunghezza.
-- Viene **tolta** quando il filo va a un altro connettore, è scollegato o è tagliato da uno splice.
+  Avvisa anche di una lunghezza scritta per un filo che attraversa connettori accoppiati: sono due fili, quindi non viene usata,
+  e ogni lato ha bisogno di un filo suo.
+- Viene **tolta** quando il filo va a un altro connettore, è scollegato o è tagliato da uno splice. Eliminando uno splice CAN i
+  due tratti si sommano, se si conoscono entrambi.
 
-**Lunghezze nelle Note.** Passano da sole alla nuova colonna quando si apre il disegno. Restano nelle Note quelle dei fili
-verso uno splice, che erano di tutto il percorso, e quelle su cui i due capi non concordano. Un disegno senza lunghezze nelle
-Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavità**.
+**Lunghezze nelle Note.** Passano da sole alla nuova colonna la prima volta che si apre il disegno, una volta sola, e un
+messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a mano:
+
+- quelle dei fili verso uno splice, che erano di tutto il percorso
+- quelle su cui i due capi non concordano, nelle Note o nella Lunghezza
+- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, `1,200`, un numero sotto 10, una riga senza cavità o
+  un filo attraverso una coppia accoppiata
+
+L'apertura sposta le tabelle per far posto alla colonna e dice quante stanno ancora su qualcosa. Il file viene scritto solo alla
+prima modifica o al salvataggio. Un disegno senza lunghezze nelle Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavità**.
 
 ### Cartella Excel
 
@@ -380,7 +392,8 @@ Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavi
 - **Un foglio per ogni connettore**, con la sua immagine dal lato fili e la tabella dei pin, colori dei fili compresi.
 
 Le lunghezze sono in millimetri, al posto della sezione, che va in fondo. Sono quelle di
-[Lunghezze dei fili](#lunghezze-dei-fili). Una vuota non è nota.
+[Lunghezze dei fili](#lunghezze-dei-fili). Tabelle dei pin, immagine e distinta danno a un filo la stessa lunghezza, al decimo
+di millimetro. Una vuota non è nota, o i due capi non concordano. Un testo come `TBD` resta nella tabella dei pin.
 
 La cartella è una copia: modificarla non cambia il disegno.
 

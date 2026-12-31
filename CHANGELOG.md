@@ -8,13 +8,26 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Wire lengths.** Every pin table has a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
-  CSV, Excel workbook, cables and CAN bus window use. Check warns where the two ends differ. The length
-  of a wire to a splice is that of the piece as far as the splice, and it is cleared when the wire is re-pointed or cut by a splice.
+- **Wire lengths.** Pin tables have a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
+  CSV, Excel workbook, cables and CAN bus window use. Check warns where the two ends differ, and about a length typed for a wire
+  through mated connectors, which is not used. The length of a wire to a splice is that of the piece as far as the splice, and it
+  is cleared when the wire is re-pointed or cut by a splice. Deleting a CAN splice adds up the lengths of the two pieces, or says
+  that they were cleared.
+- **Thousands are written without a separator.** `1,200` typed in millimetres as the length of a wire counts as no length, since
+  it can be read two ways. The workbook gives every wire length in millimetres, to the tenth, the same in the picture, the pin
+  tables and the wire list.
 - **Wires are no longer cut to the sum of their branches**, for now. A wire with no length typed has none in the lists. The
   lengths of the branches stay in the drawing, for its dimensions and scale.
-- **Lengths kept in Notes move to the new column** as a drawing is opened. Those of wires to a splice stay in Notes, since they were
-  the whole run and not the piece. The Excel workbook no longer takes Notes as the length.
+- **Lengths kept in Notes move to the new column**, once, as a drawing is first opened. Those of wires to a splice stay in Notes,
+  since they were the whole run and not the piece, and so do those whose two ends disagree and those that are not clearly the
+  length of one wire. A message counts them all. The Excel workbook no longer takes Notes as the length. An older version of the
+  application leaves the length on a wire that is re-pointed, so a team should move to this one together.
+- **Tables made wider keep off the branches** where there is room, and for Length the message counts those that could not.
+- **The sample has wire lengths**, at both ends of every wire, and its tables no longer lie on branches.
+- **Add mate** gives the other half a Length column even when the first connector has none. The lengths are not copied.
+- **Plugins:** `lengthMm` is the typed cut length and `branchMm` the sum of the branches. `load` says which lengths were moved out
+  of Notes. The text key `book.length` is now `table.head.wireLength`.
+- **Deleting a CAN splice says when the bus was cut**, where the trunk could not be joined again.
 - **View a whole CAN bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through, or press _View bus_ in
   Nets, to see the trunk with all its splices and nodes in one window, with lengths, cables and every wire pin by pin. What is
   missing or not joined is in red, and a click on a splice or connector goes to it on the sheet.

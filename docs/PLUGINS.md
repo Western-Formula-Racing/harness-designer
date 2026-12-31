@@ -225,9 +225,10 @@ interface RoutedWire {
   dell'applicazione svuotano la cella Lunghezza quando un filo cambia destinazione; `api.edit` scrive ciò che
   gli si dice e basta. Chi cambia Verso o PIN svuoti quindi la Lunghezza della riga e quella dell'altro capo,
   o il filo nuovo verrà tagliato alla misura del vecchio.
-- L'evento `load` porta `lengths` quando, all'apertura, le lunghezze sono state spostate dalle Note alla
-  colonna: `moved` sono i fili spostati, `spliced` quelli verso uno splice e `differ` quelli con due numeri
-  diversi, entrambi lasciati nelle Note. Se non è stato spostato nulla il campo non c'è.
+- L'evento `load` porta `lengths` quando il disegno, aperto per la prima volta con la colonna, aveva nelle Note
+  qualcosa di simile a una lunghezza: `moved` sono i fili spostati, `spliced` quelli verso uno splice, `differ`
+  quelli con due numeri diversi e `unclear` quelli la cui nota non è chiaramente la lunghezza di quel solo filo.
+  Solo i primi lasciano le Note, e possono essere zero.
 - La chiave i18n `book.length` non esiste più: l'intestazione è `table.head.wireLength`, usata dalle tabelle
   cavità e dalla cartella Excel. Un plugin che traduce l'applicazione o cambia quel testo deve usare la nuova.
 
@@ -561,9 +562,10 @@ interface RoutedWire {
   application's own commands empty the Length cell when a wire goes somewhere else; `api.edit` writes what it
   is told and no more. So whoever changes To or PIN should empty the Length of that row and of the other end,
   or the new wire will be cut to the measure of the old one.
-- The `load` event carries `lengths` when lengths were moved out of Notes into the column as the drawing was
-  opened: `moved` is the wires that were, `spliced` those to a splice and `differ` those with two different
-  numbers, both left in Notes. The field is not there when nothing was moved.
+- The `load` event carries `lengths` when a drawing opened for the first time with the column had something like
+  a length in Notes: `moved` is the wires whose length was moved, `spliced` those to a splice, `differ` those
+  with two different numbers and `unclear` those whose note is not clearly the length of that one wire. Only the
+  first ones leave Notes, and there may be none of them.
 - The i18n key `book.length` is gone: the heading is `table.head.wireLength`, used by the cavity tables and
   the Excel workbook. A plugin that translates the application or rewords that heading has to use the new one.
 

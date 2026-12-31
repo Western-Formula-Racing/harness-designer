@@ -222,6 +222,7 @@ doc = {
   tables:   [{ id, x, y, kind: "table"|"title", title?, head?, rows, node?, connector?: { type, open?, only? }, collapsed?: { x, y }, beyond? }],
   nets?:    [{ name, type?, color, join: "splice"|"separate"|"daisy", from?, order? }],
   scale?:   { on, mmPerSquare },
+  lengthsMoved?,              // lengths in Notes have been looked for; absent in older files, which are gone through once on opening
   cables?:  [{ name, twisted, shielded, cores, grounds?: [{ end, to }] }],
   modules?: [{ id, x, y, name, partNumber, revision, maker, notes, side?, sockets: [{ id, name, type, part?, node?, pins: [{ pin, at?, net, type?, suggest?, board? }] }], board?: { file, date, nets } }],
 }
