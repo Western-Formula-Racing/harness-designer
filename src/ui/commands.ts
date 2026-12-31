@@ -10,7 +10,7 @@
 import type { AppContext, Command, CommandRegistry } from "@/app/context";
 import { isCatalog } from "@/core/catalog";
 import { emptyDoc, findTable } from "@/core/doc";
-import { deleteFromSheet } from "@/core/rewire";
+import { deleteFromSheet, type Removed } from "@/core/rewire";
 import { autoLinkAll } from "@/core/autolink";
 import {
   previewUnitChange,
@@ -40,6 +40,7 @@ import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCanBus } from "@/ui/canbus";
+import { tellRejoined } from "@/ui/cansplice";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
 import { addLengthColumns } from "@/ui/lengths";
@@ -492,8 +493,10 @@ export function registerBuiltinCommands(app: AppContext): void {
           void deleteCatalogFlow(a, sel.id);
           return;
         }
-        a.store.edit((doc) => deleteFromSheet(doc, sel.type, sel.id), "delete");
+        let removed: Removed = { wires: 0 };
+        a.store.edit((doc) => void (removed = deleteFromSheet(doc, sel.type, sel.id)), "delete");
         a.store.select(null);
+        tellRejoined(a, removed);
       },
     },
     {

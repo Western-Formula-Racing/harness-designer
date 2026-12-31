@@ -9,7 +9,7 @@
  */
 import { autoLinkRow, insertCavityRow } from "./autolink";
 import { segmentPath } from "./branchpath";
-import { cableKey, findCable } from "./cables";
+import { cableKey, cutLengths, findCable, type CutLength } from "./cables";
 import {
   cavityTables,
   cell,
@@ -32,12 +32,13 @@ import { fixedType } from "./fixedpins";
 import { alongPolyline, dist } from "./geometry";
 import { connectNodes, nextSpliceName, splitSegment } from "./graphedit";
 import { uid } from "./ids";
-import { parseCutLengthMm, parseLengthMm } from "./length";
+import { parseLengthMm } from "./length";
 import { clearSpot } from "./netconnect";
 import { buildNetGraph, netKey, rowNet } from "./netgraph";
 import { endpointConnector, pathNodes, routeWires } from "./routing";
 import type { Cable, HarnessDoc, HNode, Table, WireRow } from "./types";
 import { dropLength } from "./wirelengths";
+import { wireKey } from "./wirekey";
 import type { Translate } from "@/i18n";
 
 export type CanConductor = "H" | "L";
@@ -389,6 +390,17 @@ function freeSpliceName(doc: HarnessDoc, besides = ""): string {
   return name === besides ? nextName(doc, "CS") : name;
 }
 
+/** Whether a wire of a splice is still without a length to be cut to. */
+export function awaitsLength(doc: HarnessDoc, splice: string): boolean {
+  const routes = routeWires(doc);
+  const cuts = cutLengths(doc, routes);
+  return routes.some(
+    ({ wire }) =>
+      cuts.get(wire.index)!.mm === null &&
+      [wire.from, wire.to].some((end) => endpointConnector(end) === splice),
+  );
+}
+
 /** Joins one more node to a CAN splice that is there. */
 export function addCanNode(doc: HarnessDoc, t: Translate, spliceId: string, node: CanNode): CanOutcome {
   const splice = findNode(doc, spliceId);
@@ -491,6 +503,14 @@ function besideBundle(doc: HarnessDoc, anchor: HNode): { x: number; y: number } 
   return room(spots[1]!) > room(spots[0]!) ? spots[1]! : spots[0]!;
 }
 
+export type RejoinOutcome =
+  | { ok: false }
+  | {
+      ok: true;
+      /** a length typed for a piece is gone, and the whole wire has none in its place */
+      unmeasured?: boolean;
+    };
+
 /**
  * Joins the trunk again where a CAN splice is about to be taken away, so that
  * the bus does not end there. The first two wires of H and of L are the trunk;
@@ -498,9 +518,9 @@ function besideBundle(doc: HarnessDoc, anchor: HNode): { x: number; y: number } 
  * same places, or there are more nodes than one on it, nobody can tell which wires
  * were the trunk, and nothing is joined.
  */
-export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
+export function rejoinTrunk(doc: HarnessDoc, splice: string): RejoinOutcome {
   const own = cavityTables(doc).find((c) => c.owner === splice);
-  if (!own) return false;
+  if (!own) return { ok: false };
   const legs = CONDUCTORS.map((c) =>
     own.table.rows.filter((r) => cell(r, own.cols.cavity) === c && !isFreeRow(r, own.cols)),
   );
@@ -510,41 +530,82 @@ export function rejoinTrunk(doc: HarnessDoc, splice: string): boolean {
     return canLine(name)?.bus ?? name;
   };
   const [high, low] = legs as [string[][], string[][]];
-  if (legs.some((rows) => rows.length < 2 || rows.length > 3)) return false;
-  if ([0, 1].some((i) => placeOf(high[i]!) !== placeOf(low[i]!))) return false;
+  if (legs.some((rows) => rows.length < 2 || rows.length > 3)) return { ok: false };
+  if ([0, 1].some((i) => placeOf(high[i]!) !== placeOf(low[i]!))) return { ok: false };
 
   const tables = cavityTables(doc);
-  // all of it is checked before any of it is written
+  const routes = routeWires(doc);
+  const lengths = cutLengths(doc, routes);
+  // all of it is read and checked before any of it is written
   const cuts = legs.map((rows, i) => {
     const [a, b] = [endOf(rows[0]!), endOf(rows[1]!)];
     const here = `${splice}.${CONDUCTORS[i]}`;
-    return { a, b, near: rowBetween(tables, a, here), far: rowBetween(tables, b, here) };
+    const [near, far] = [rowBetween(tables, a, here), rowBetween(tables, b, here)];
+    // a piece is what both of its ends say, and not only its row at the splice
+    const pieces = [a, b].map(
+      (end) => routes.find(({ wire }) => wireKey(wire.from, wire.to) === wireKey(end, here))!.wire,
+    );
+    return {
+      a,
+      b,
+      near,
+      far,
+      whole: wholeLength(pieces.map((wire) => lengths.get(wire.index)!)),
+      written: [{ ct: own, row: rows[0]! }, { ct: own, row: rows[1]! }, near, far].some(
+        (end) => end && !isBlankCell(cell(end.row, end.ct.cols.length)),
+      ),
+      cables: pieces.map((wire) => wire.cable ?? "") as [string, string],
+    };
   });
-  if (cuts.some(({ near, far }) => !near && !far)) return false;
+  if (cuts.some(({ near, far }) => !near && !far)) return { ok: false };
 
-  for (const [i, { a, b, near, far }] of cuts.entries()) {
-    // whole again, it is as long as its two pieces, when both were measured
-    const [first, second] = legs[i]!.map((row) => parseCutLengthMm(cell(row, own.cols.length)));
-    const whole = first && second ? String(Number((first + second).toFixed(1))) : "";
-    for (const end of [near, far])
-      if (end?.ct.cols.length !== undefined) setCell(end.row, end.ct.cols.length, whole);
+  const gone = new Set(own.table.rows.map((r) => cableKey(cell(r, own.cols.cable))).filter((name) => name));
+  let unmeasured = false;
+  for (const { a, b, near, far, whole, written, cables } of cuts) {
+    let kept = false;
+    for (const end of [near, far]) {
+      if (end?.ct.cols.length === undefined) continue;
+      setCell(end.row, end.ct.cols.length, whole);
+      kept ||= whole !== "";
+    }
+    if (written && !kept) unmeasured = true;
     if (near) send(near.ct, near.row, b);
     if (far) send(far.ct, far.row, a);
-    const cable = own.cols.cable === undefined ? "" : cell(legs[i]![0], own.cols.cable);
-    const piece = own.cols.cable === undefined ? "" : cell(legs[i]![1], own.cols.cable);
-    if (far?.ct.cols.cable !== undefined) setCell(far.row, far.ct.cols.cable, cable);
+    const [cable, piece] = firstMade(doc, ...cables);
+    for (const [i, end] of [near, far].entries()) {
+      const col = end?.ct.cols.cable;
+      if (col !== undefined && (cables[i] !== cable || isBlankCell(cell(end!.row, col))))
+        setCell(end!.row, col, cable);
+    }
     if (near) link(doc, near);
     joinPieces(doc, splice, cable, piece);
+    if (piece) gone.add(cableKey(piece));
   }
   // the pieces that were cables only of the splice went with it
-  const gone = new Set(own.table.rows.map((r) => cableKey(cell(r, own.cols.cable))).filter((name) => name));
   for (const { table, cols, owner } of tables) {
     if (owner === splice || cols.cable === undefined) continue;
     for (const row of table.rows)
       if (endpointConnector(destLabel(row, cols)) !== splice) gone.delete(cableKey(cell(row, cols.cable)));
   }
   if (gone.size) doc.cables = doc.cables?.filter((c) => !gone.has(cableKey(c.name)));
-  return true;
+  return { ok: true, ...(unmeasured ? { unmeasured } : {}) };
+}
+
+/** What is typed for a wire that is whole again: nothing unless both its pieces are known, and one was typed. */
+function wholeLength(pieces: readonly CutLength[]): string {
+  const known = pieces.flatMap(({ mm }) => mm ?? []);
+  if (known.length < pieces.length || !pieces.some(({ typed }) => typed)) return "";
+  return String(Number(known.reduce((sum, mm) => sum + mm, 0).toFixed(1)));
+}
+
+/**
+ * Two cables that are one again, the one it goes on as first. That is the one
+ * there was before the other was cut from it, which is put after it in the list.
+ */
+function firstMade(doc: HarnessDoc, a: string, b: string): [string, string] {
+  const at = (name: string): number =>
+    doc.cables?.findIndex((c) => cableKey(c.name) === cableKey(name)) ?? -1;
+  return at(b) >= 0 && at(b) < at(a) ? [b, a] : [a, b];
 }
 
 /** Gives a cable the grounds of the piece it is one with again. */

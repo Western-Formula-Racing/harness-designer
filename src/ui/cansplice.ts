@@ -1,6 +1,7 @@
 /** Splicing into a CAN bus: where the menus offer it, and the window that asks what goes there. */
 import {
   addCanNode,
+  awaitsLength,
   canPins,
   canTrunks,
   cutLength,
@@ -18,6 +19,7 @@ import { openDialog } from "./dialogs";
 import type { MenuItem } from "./menu";
 import { settleNewNode, settleNewTable } from "./separate";
 import type { AppContext } from "@/app/context";
+import type { Removed } from "@/core/rewire";
 import type { HarnessDoc, Point } from "@/core/types";
 
 /** One entry for each CAN bus that runs through a branch, and none on a branch without one. */
@@ -123,14 +125,25 @@ async function ask(
     }
     app.refreshProps();
     app.store.select({ type: "node", id: done.splice });
-    const node = given.connector.trim();
-    const said = node
-      ? app.t("toast.can.joined", { node, name: done.name })
-      : app.t("toast.can.spliced", { name: done.name });
-    if (done.unmeasured) app.toast.show(`${said}. ${app.t("toast.can.unmeasured")}`, { duration: 9000 });
-    else app.toast.show(said);
+    tellSpliced(app, done, given.connector.trim());
     return;
   }
+}
+
+/** Says what was joined, and that its wires are still to be measured: the lengths asked for are of the branches. */
+export function tellSpliced(app: AppContext, done: CanOutcome & { ok: true }, node: string): void {
+  const { name } = done;
+  const said = [
+    node ? app.t("toast.can.joined", { node, name }) : app.t("toast.can.spliced", { name }),
+    ...(done.unmeasured ? [app.t("toast.can.unmeasured")] : []),
+    ...(awaitsLength(app.doc, name) ? [app.t("toast.can.noLength", { name })] : []),
+  ];
+  app.toast.show(said.join(". "), said.length > 1 ? { duration: 12000 } : undefined);
+}
+
+/** Says when a CAN splice was taken out and a length typed for a piece of its trunk went with it. */
+export function tellRejoined(app: AppContext, removed: Removed): void {
+  if (removed.unmeasured) app.toast.show(app.t("toast.can.rejoined"), { duration: 12000 });
 }
 
 function form(

@@ -12,7 +12,7 @@ import {
 import type { CanConductor } from "@/core/cansplice";
 import { formatLengthMm } from "@/core/length";
 import { netKey } from "@/core/netgraph";
-import { drawBus } from "@/render/canbus";
+import { drawBus, legLength } from "@/render/canbus";
 import { swatch } from "./colorpicker";
 import { line, select } from "./controls";
 import { openDialog } from "./dialogs";
@@ -172,11 +172,7 @@ function wireTable(app: AppContext, bus: CanBus): HTMLElement {
     row.insertCell().textContent = [
       ...new Set([leg.wires.H?.cable, leg.wires.L?.cable].filter(Boolean)),
     ].join(", ");
-    row.insertCell().textContent = leg.mated
-      ? t("canBus.mated")
-      : leg.lengthMm === null
-        ? t("canBus.noLength")
-        : formatLengthMm(leg.lengthMm) || "0 mm";
+    row.insertCell().textContent = legLength(leg, t);
   }
   return div("canbus__scroll", table);
 }

@@ -575,16 +575,24 @@ export function releaseCavity(doc: HarnessDoc, end: End): void {
   }
 }
 
+export interface Removed {
+  /** how many wires were disconnected */
+  wires: number;
+  /** the trunk of a CAN splice was joined again, and a length typed for a piece of it is gone */
+  unmeasured?: boolean;
+}
+
 /**
  * Takes a connector, or a splice, out of the drawing: every other cavity that
  * went to it lets go of its wire, its own cavity table goes, and the node goes
  * from the sheet with the branches attached to it, which is what deleting it on the
  * sheet does. What those cavities say about their wires stays, as it does when
- * a wire is deleted. Returns how many wires were disconnected.
+ * a wire is deleted.
  */
-export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): number {
+export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): Removed {
   const wires = connectionCount(doc, name);
-  if (doc.nodes.some((n) => isCanSplice(n) && n.name.trim() === name)) rejoinTrunk(doc, name);
+  const canSplice = doc.nodes.some((n) => isCanSplice(n) && n.name.trim() === name);
+  const joined = canSplice ? rejoinTrunk(doc, name) : undefined;
   const tables = cavityTables(doc);
   for (const ct of tables) {
     if (ct.owner === name) continue;
@@ -597,7 +605,7 @@ export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string):
   doc.tables = doc.tables.filter((t) => !own.has(t.id));
   if (doc.schematic) delete doc.schematic[name];
   if (nodeId) deleteEntity(doc, "node", nodeId);
-  return wires;
+  return { wires, ...(joined?.ok && joined.unmeasured ? { unmeasured: true } : {}) };
 }
 
 /**
@@ -765,13 +773,14 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlac
  * tables its name would go on being a place to go to, and making another splice
  * would give it to that one.
  */
-export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): void {
+export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): Removed {
   // the table of a CAN splice is what its wires are kept in, so the two go together
   const node = type === "node" ? findNode(doc, id) : type === "table" ? canSpliceOfTable(doc, id) : undefined;
   const name = node?.name.trim() ?? "";
   const shared = doc.nodes.some((n) => n.id !== node?.id && n.name.trim() === name);
-  if (node && isSpliceNode(node) && name && !shared) deleteConnector(doc, name, node.id);
-  else deleteEntity(doc, type, id);
+  if (node && isSpliceNode(node) && name && !shared) return deleteConnector(doc, name, node.id);
+  deleteEntity(doc, type, id);
+  return { wires: 0 };
 }
 
 /**

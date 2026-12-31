@@ -10,7 +10,10 @@ export interface RoutedWire {
   wire: WireRow;
   /** segment ids in order, from the `from` end to the `to` end */
   path: string[];
-  /** what it is cut to in millimetres: the length typed for it, or else what `CUT_FROM_BRANCHES` says; `null` if unknown */
+  /**
+   * What it is cut to in millimetres: the length typed for it, or else what
+   * `CUT_FROM_BRANCHES` says. `null` if unknown, and always when it is `jointed`.
+   */
   lengthMm: number | null;
   /** sum of the branches on the way; `null` if any of them lacks a readable length */
   branchMm: number | null;
@@ -151,8 +154,13 @@ function sumLengths({ segments, splices }: DocIndex, path: readonly string[]): n
   return total;
 }
 
-/** A gap between successive branches can represent a step across a mated pair. */
-function jumpsJoint({ nodes, segments }: DocIndex, from: string, path: readonly string[]): boolean {
+/** A gap between successive branches, or before the end, can represent a step across a mated pair. */
+function jumpsJoint(
+  { nodes, segments }: DocIndex,
+  from: string,
+  path: readonly string[],
+  to: string,
+): boolean {
   let at = from;
   for (const id of path) {
     const seg = segments.get(id);
@@ -164,7 +172,7 @@ function jumpsJoint({ nodes, segments }: DocIndex, from: string, path: readonly 
     }
     at = seg.a === at ? seg.b : seg.a;
   }
-  return false;
+  return at !== to;
 }
 
 /**
@@ -177,7 +185,7 @@ export function crossesJoint(doc: HarnessDoc, from: string, to: string): boolean
   const byName = namedNodes(doc);
   const [a, b] = [byName.get(from), byName.get(to)];
   const path = a && b && findPath(doc, a.id, b.id);
-  return !!path && jumpsJoint(indexDoc(doc), a.id, path);
+  return !!path && jumpsJoint(indexDoc(doc), a.id, path, b.id);
 }
 
 /** Missing endpoints are checked separately. Unattached nodes are normal while drafting pin-outs. */
@@ -191,11 +199,13 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
 
   let graph: Map<string, Link[]> | undefined;
   let index: DocIndex | undefined;
-  /** With two lengths typed for one wire neither is to be trusted, and it has none. */
+  /**
+   * With two lengths typed for one wire neither is to be trusted, and it has none.
+   * Nor has one through a joint: it is two wires, and what is typed is of one of them.
+   */
   const measured = (route: Omit<RoutedWire, "lengthMm">): RoutedWire => {
-    const { typedMm } = route.wire;
-    const untyped = CUT_FROM_BRANCHES ? route.branchMm : null;
-    return { ...route, lengthMm: typedMm === undefined ? untyped : typedMm };
+    const { typedMm = CUT_FROM_BRANCHES ? route.branchMm : null } = route.wire;
+    return { ...route, lengthMm: route.jointed ? null : typedMm };
   };
   return buildWireList(doc).map((wire) => {
     const a = byName.get(endpointConnector(wire.from));
@@ -208,7 +218,7 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
     if (!path) return measured({ wire, path: [], branchMm: null, unreachable: true, jointed: false });
     index ??= indexDoc(doc);
     // The sum across a joint would give neither wire’s cut length.
-    const jointed = jumpsJoint(index, a.id, path);
+    const jointed = jumpsJoint(index, a.id, path, b.id);
     return measured({
       wire,
       path,

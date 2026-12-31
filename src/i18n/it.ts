@@ -186,7 +186,7 @@ export const it = {
   "dialog.canNode.note": "Scegli un connettore del disegno o scrivi un nome nuovo.",
   "dialog.canSplice.high": "Pin CAN H",
   "dialog.canSplice.low": "Pin CAN L",
-  "dialog.canSplice.stub": "Lunghezza dallo splice al nodo, es. 300 mm",
+  "dialog.canSplice.stub": "Lunghezza del nuovo ramo verso il nodo, es. 300 mm",
   "dialog.canSplice.side": "Questo ramo, dal lato di {name}",
   "dialog.deleteCanSplice.body":
     "La dorsale viene riunita dove c’era lo splice e il suo nodo viene scollegato. Con più di un nodo sullo splice, o se H e L non vanno negli stessi posti, tutti i suoi fili vengono scollegati.",
@@ -211,9 +211,11 @@ export const it = {
   "canBus.noLength": "senza lunghezza",
   "canBus.missing": "manca il filo {wire}",
   "canBus.trunk": "Dorsale: {len}",
-  "canBus.unknown": "non tutte le lunghezze sono indicate",
+  "canBus.unknown":
+    "non nota, perché un tratto è senza Lunghezza nelle tabelle cavità o i suoi H e L non concordano",
   "canBus.stub": "Derivazione più lunga: {len}, verso {name}",
-  "canBus.stubUnknown": "alcune derivazioni sono senza lunghezza",
+  "canBus.stubUnknown":
+    "alcune derivazioni sono senza Lunghezza nelle tabelle cavità, o i loro H e L non concordano",
   "canBus.parts": "Questo bus è in {n} parti non collegate tra loro.",
   "canBus.ring": "Il bus si richiude su se stesso qui: {list}",
   "canBus.loose": "Sul bus per nome, ma non collegati: {list}",
@@ -833,10 +835,15 @@ export const it = {
     "Lasciate nelle Note, perché vanno a uno splice e la Lunghezza arriva solo allo splice: {n}.",
   "toast.lengthsDiffer": "Lasciate nelle Note, perché i due capi del filo non concordano: {n}.",
   "toast.lengthDropped": "Il filo ora va altrove, quindi la sua lunghezza è stata tolta",
-  "toast.can.unmeasured":
-    "La lunghezza scritta per il filo intero è stata tolta: scrivine una per ogni tratto",
+  "toast.can.unmeasured": "La lunghezza scritta per il filo intero è stata tolta",
+  "toast.can.noLength":
+    "Scrivi una Lunghezza nelle tabelle cavità per ogni tratto in {name}: fino ad allora non ha misura di taglio. Le lunghezze date per la giunta sono solo quelle dei rami",
+  "toast.can.rejoined":
+    "La dorsale è di nuovo unita, ma le lunghezze scritte per i suoi tratti non ne danno una per il filo intero e sono state tolte: scrivila nella colonna Lunghezza",
   "validate.lengthText": "{pin}: “{text}” in Lunghezza non è una lunghezza",
   "validate.lengthEnds": "{from} → {to}: i due capi hanno lunghezze diverse, quindi il filo non ne ha",
+  "validate.lengthJoint":
+    "{from} → {to} passa per dei connettori accoppiati, quindi sono due fili e la lunghezza scritta non viene usata. Dai a ogni lato un filo suo, fino alla sua metà della coppia",
   "validate.lengthBranches": "{from} → {to}: la lunghezza è {typed}, ma i suoi rami sommano {branches}",
   "validate.lengthCable": "Cavo {name}: i suoi fili hanno lunghezze diverse",
   "toast.netAssigned": "{net}: {n} pin collegati aggiornati",

@@ -21,13 +21,13 @@ import { renameConnector } from "@/core/renameconnector";
 import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core/catalog";
 import { pluggedInto, unplug } from "@/core/modules";
 import { canMate, checkMateOf, mateChoices } from "@/core/mates";
-import { connectionCount, deleteConnector } from "@/core/rewire";
+import { connectionCount, deleteConnector, type Removed } from "@/core/rewire";
 import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
 import { canBusItems } from "../canbus";
-import { addCanNodeFlow } from "../cansplice";
+import { addCanNodeFlow, tellRejoined } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -490,10 +490,12 @@ export async function deleteConnectorFlow(
     danger: true,
   });
   if (!ok) return;
-  editDoc(app, (doc) => void deleteConnector(doc, name, nodeId), "delete-connector");
+  let removed: Removed = { wires: 0 };
+  editDoc(app, (doc) => void (removed = deleteConnector(doc, name, nodeId)), "delete-connector");
   app.store.select(null);
   app.schematic.focusedWire = null;
   app.schematic.requestRedraw();
+  tellRejoined(app, removed);
 }
 
 /** Folding a cavity table into the tag of its connector, or opening it. */

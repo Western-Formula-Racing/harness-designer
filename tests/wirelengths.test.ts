@@ -146,7 +146,7 @@ describe("the check of lengths", () => {
   it("warns about text that is no length, and leaves the wire without one", () => {
     const doc = wired("TBD", "TBD", "1000 mm");
     expect(cutTo(doc)).toEqual([undefined]);
-    expect(problems(doc)).toEqual(["validate.lengthText", "validate.lengthText"]);
+    expect(problems(doc)).toEqual(["validate.lengthText"]);
     expect(problems(wired("-", "-"))).toEqual([]);
   });
 });

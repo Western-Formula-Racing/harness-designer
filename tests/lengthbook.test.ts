@@ -88,9 +88,9 @@ describe("a length that can be read two ways", () => {
     const doc = both(length);
     expect(cutTo(doc)).toEqual([undefined]);
     const issues = validateDoc(doc, (key, vars) => `${key} ${String(vars?.["text"])}`);
-    expect(issues.filter((i) => i.rule === "wire-lengths").map((i) => i.message)).toEqual(
-      Array(2).fill(`validate.lengthText ${length}`),
-    );
+    expect(issues.filter((i) => i.rule === "wire-lengths").map((i) => i.message)).toEqual([
+      `validate.lengthText ${length}`,
+    ]);
     // seen on the connector, as it was typed, and nowhere that wires are cut from
     expect(onSheet(doc, "A")).toEqual([length]);
     expect(listed(doc)).toEqual([""]);

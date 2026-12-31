@@ -184,7 +184,7 @@ export const en = {
   "dialog.canNode.note": "Pick a connector of the drawing or type a new name.",
   "dialog.canSplice.high": "CAN H pin",
   "dialog.canSplice.low": "CAN L pin",
-  "dialog.canSplice.stub": "Length from the splice to the node, e.g. 300 mm",
+  "dialog.canSplice.stub": "Length of the new branch to the node, e.g. 300 mm",
   "dialog.canSplice.side": "This branch, on the {name} side",
   "dialog.deleteCanSplice.body":
     "The trunk is joined again where the splice was, and its node is disconnected. With more than one node on the splice, or when H and L do not run to the same places, all its wires are disconnected.",
@@ -209,9 +209,9 @@ export const en = {
   "canBus.noLength": "no length",
   "canBus.missing": "no {wire} wire",
   "canBus.trunk": "Trunk: {len}",
-  "canBus.unknown": "not all lengths are set",
-  "canBus.stub": "Longest branch: {len}, to {name}",
-  "canBus.stubUnknown": "some branches have no length",
+  "canBus.unknown": "not known, as a piece has no Length in the pin tables or its H and L differ",
+  "canBus.stub": "Longest stub: {len}, to {name}",
+  "canBus.stubUnknown": "some stubs have no Length in the pin tables, or their H and L differ",
   "canBus.parts": "This bus is in {n} parts that are not wired to each other.",
   "canBus.ring": "The bus closes on itself here: {list}",
   "canBus.loose": "On the bus by name, but not wired to it: {list}",
@@ -824,9 +824,15 @@ export const en = {
     "Left in Notes, because they go to a splice and Length is only as far as the splice: {n}.",
   "toast.lengthsDiffer": "Left in Notes, because the two ends of the wire disagree: {n}.",
   "toast.lengthDropped": "The wire goes somewhere else now, so its length was cleared",
-  "toast.can.unmeasured": "The length typed for the whole wire was cleared: enter one for each piece",
+  "toast.can.unmeasured": "The length typed for the whole wire was cleared",
+  "toast.can.noLength":
+    "Type a Length in the pin tables for each piece at {name}: until then it has no cut length. The lengths given when splicing are only those of the branches",
+  "toast.can.rejoined":
+    "The trunk is joined again, but the lengths typed for its pieces do not give one for the whole wire and were cleared: type it in the Length column",
   "validate.lengthText": "{pin}: “{text}” in Length is not a length",
   "validate.lengthEnds": "{from} → {to}: the two ends have different lengths, so the wire has none",
+  "validate.lengthJoint":
+    "{from} → {to} goes through mated connectors, so it is two wires and the length typed for it is not used. Give each side a wire of its own, to its half of the pair",
   "validate.lengthBranches": "{from} → {to}: the length is {typed}, but its branches add up to {branches}",
   "validate.lengthCable": "Cable {name}: its wires have different lengths",
   "toast.netAssigned": "{net}: {n} connected pins updated",
