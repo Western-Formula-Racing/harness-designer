@@ -842,6 +842,8 @@ export const it = {
   "toast.lengthWireOut": "Il filo è stato tolto, e con lui la sua lunghezza",
   "toast.lengthsRelinked":
     "La tabella ora è di un altro connettore, quindi le lunghezze misurate da quello di prima sono state tolte",
+  "toast.lengthsCleared":
+    "Alcuni fili non sono più quelli che erano stati misurati, quindi le loro lunghezze sono state tolte",
   "toast.netLengths": "Le lunghezze dei fili tolti sono state cancellate.",
   "toast.can.unmeasured": "La lunghezza scritta per il filo intero è stata tolta",
   "toast.can.noLength":

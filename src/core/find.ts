@@ -125,7 +125,9 @@ function setText(doc: HarnessDoc, target: FindTarget, value: string, pass: Repla
     case "head": {
       const head = findTable(doc, target.table)?.head;
       if (!head || target.col >= head.length) return false;
-      return !writeHeading(doc, target.table, target.col, value).refused;
+      const { refused, unmeasured } = writeHeading(doc, target.table, target.col, value);
+      if (unmeasured) pass.unmeasured = true;
+      return !refused;
     }
     case "cell": {
       const table = findTable(doc, target.table);

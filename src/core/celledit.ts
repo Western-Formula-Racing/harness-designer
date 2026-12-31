@@ -1,9 +1,10 @@
 import { applyBirthDefaults, autoLinkRow, rowHasDestination } from "./autolink";
-import type { AutoLinkResult } from "./autolink";
+import type { AutoLinkResult, LengthLink } from "./autolink";
 import { isCatalog, nameIsFree, renameEntry } from "./catalog";
 import { findTable } from "./doc";
 import { canNameCavity, keepsPinColumns } from "./fixedpins";
 import {
+  cavityTables,
   cell,
   destLabel,
   isAutoLinkEnabled,
@@ -15,7 +16,16 @@ import {
   setCell,
   tableColumns,
 } from "./cavity";
-import { forgetFarEnd, hasWireTo, keepsLength, measuredTo } from "./lengthrule";
+import {
+  arrivalAt,
+  changeTables,
+  farEnd,
+  forgetFarEnd,
+  hasWireTo,
+  inDoubt,
+  keepsLength,
+  measuredTo,
+} from "./lengthrule";
 import { syncDerived } from "./settle";
 import { dropLength } from "./wirelengths";
 import type { HarnessDoc, Table } from "./types";
@@ -28,7 +38,7 @@ export interface CellWrite {
   refused?: "required" | "taken" | "pins" | "columns";
   /** what mutual linking made of the row, when it holds a wire */
   link?: AutoLinkResult;
-  /** the wire goes to another connector now, or was taken out, so the length it had is gone */
+  /** the length of a wire is gone: it goes to another connector now, was taken out, or was in doubt when it moved */
   unmeasured?: boolean;
 }
 
@@ -39,8 +49,8 @@ export function writeHeading(doc: HarnessDoc, tableId: string, col: number, valu
   const head = [...(table.head ?? [])];
   setCell(head, col, value);
   if (!keepsPinColumns(table, head)) return { refused: "columns" };
-  table.head = head;
-  return {};
+  const unmeasured = changeTables(doc, [table], () => (table.head = head));
+  return unmeasured ? { unmeasured } : {};
 }
 
 /** Whether a column says which pin a wire goes from, or where it goes. */
@@ -51,9 +61,10 @@ const saysWhere = (table: Table, col: number): boolean => {
 
 /**
  * Writes one cell of a table row, with what that makes of the length of its wire
- * and nothing else. A wire sent to another connector loses it, and the end that was
- * left loses it either way, or the list would have that wire as well. `renamed`
- * has the connectors that only got another name. True when the wire lost its length.
+ * and nothing else. A wire sent to another connector loses it, as does one whose two
+ * ends disagree. The end that was left loses it either way, or the list would have
+ * that wire as well. `renamed` has the connectors that only got another name. True
+ * when the wire lost its length.
  */
 export function writeText(
   doc: HarnessDoc,
@@ -71,14 +82,20 @@ export function writeText(
   const cols = tableColumns(table);
   const pin = { connector: ownerName(doc, table), cavity: cell(cells, cols.cavity) };
   const left = resolveDest(cells, cols);
-  const [went, was] = [measuredTo(cells, cols), destLabel(cells, cols)];
+  const tables = cavityTables(doc);
+  const ct = tables.find((c) => c.table === table);
+  const far = ct && farEnd(tables, { ct, row: cells });
+  const doubted = !!far && inDoubt(doc, { ct, row: cells }, far);
+  const was = destLabel(cells, cols);
+  // a pin with nothing written may have a wire all the same, and its length is of that one
+  const went = measuredTo(cells, cols) || arrivalAt(tables, pin);
   setCell(cells, col, value);
   const goes = measuredTo(cells, cols);
   const moved = destLabel(cells, cols) !== was || cell(cells, cols.cavity) !== pin.cavity;
   if (!moved || renamed?.get(went) === goes) return false;
   // one wire written in two rows of the pin stays with the other row, and this one has a new wire
   const twice = !!left && hasWireTo(doc, pin, left);
-  const lost = (twice || !keepsLength(went, goes)) && dropLength({ cols }, cells);
+  const lost = (twice || doubted || !keepsLength(went, goes)) && dropLength({ cols }, cells);
   const forgotten = !!left && !twice && forgetFarEnd(doc, pin, left);
   return lost || (forgotten && isBlankCell(cell(cells, cols.length)));
 }
@@ -124,7 +141,8 @@ export function writeCell(
   if ((table.rows[row]?.[col] ?? "") === before) return said;
 
   const sent = hadWire && saysWhere(table, col);
-  const link = autoLinkRow(doc, tableId, row, col === cols.length ? "typed" : sent ? "give" : "fill");
+  const moved: LengthLink = said.unmeasured ? "none" : "give";
+  const link = autoLinkRow(doc, tableId, row, col === cols.length ? "typed" : sent ? moved : "fill");
   const made =
     link.status === "linked" ||
     link.status === "no-target-table" ||

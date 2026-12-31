@@ -301,6 +301,7 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
     }, "cell");
     const table = findTable(app.store.doc, id);
     if (heading.refused && table) tellFixed(app, table, "columns");
+    if (heading.unmeasured) app.toast.show(app.t("toast.lengthsCleared"));
     return;
   }
 

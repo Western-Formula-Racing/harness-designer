@@ -100,6 +100,10 @@ const plain = (text: string): string =>
     .toLowerCase()
     .replace(/\s*\.\s*/g, ".");
 
+/** Whether a text starts with a name and not with a longer one: `S1.2`, `S1 → W1` and `S1->W1` do with `S1`. */
+export const startsWithName = (text: string, name: string): boolean =>
+  text.startsWith(name) && !/^(?:[\w+]|-(?!-*>))/.test(text.slice(name.length));
+
 /**
  * Finds which of the nodes a text names, by itself or with more after it: `S 1`,
  * `C1.2`, `S/1 → W1`, `S1->W1`. Names are free text, so they are looked for whole.
@@ -111,8 +115,7 @@ function nodeFinder(nodes: readonly HNode[]): (text: string) => HNode | undefine
     .sort((a, b) => b.name.length - a.name.length);
   return (text) => {
     const said = plain(text);
-    const goesOn = (name: string): boolean => /^(?:[\w+]|-(?!-*>))/.test(said.slice(name.length));
-    return byName.find(({ name }) => said.startsWith(name) && !goesOn(name))?.node;
+    return byName.find(({ name }) => startsWithName(said, name))?.node;
   };
 }
 

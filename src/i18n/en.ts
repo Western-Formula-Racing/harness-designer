@@ -830,6 +830,8 @@ export const en = {
   "toast.lengthWireOut": "The wire was taken out, so its length was cleared",
   "toast.lengthsRelinked":
     "The table belongs to another connector now, so the lengths measured from the old one were cleared",
+  "toast.lengthsCleared":
+    "Some wires are no longer the ones that were measured, so their lengths were cleared",
   "toast.netLengths": "The lengths of the wires taken out were cleared.",
   "toast.can.unmeasured": "The length typed for the whole wire was cleared",
   "toast.can.noLength":

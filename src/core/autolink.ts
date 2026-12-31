@@ -153,6 +153,8 @@ export type LengthLink =
   | "typed"
   /** a wire that was there was sent here, so a length waiting on the pin was not typed for it */
   | "give"
+  /** the same, and it lost its own by that: one waiting on the pin goes too, or it would be taken for its own */
+  | "none"
   /** neither end is touched */
   | "leave";
 
@@ -233,7 +235,8 @@ export function autoLinkRow(
     { ct: source, row },
     { ct: target, row: targetRow },
   ];
-  const given = lengths === "typed" ? matchLength : fillLength;
+  const over = lengths === "typed" || (lengths === "none" && existing.kind === "none");
+  const given = over ? matchLength : fillLength;
   if (lengths !== "leave" && given(doc, near, far)) updatedFields.push("length");
   // measured before the wire was joined up, it may have been written at the far end
   if (!already && lengths === "fill") fillLength(doc, far, near);

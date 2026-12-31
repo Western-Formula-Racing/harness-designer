@@ -22,7 +22,7 @@ import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core
 import { pluggedInto, unplug } from "@/core/modules";
 import { canMate, checkMateOf, mateChoices } from "@/core/mates";
 import { connectionCount, deleteConnector, type Removed } from "@/core/rewire";
-import { relinkTables } from "@/core/lengthrule";
+import { changeTables } from "@/core/lengthrule";
 import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
@@ -282,7 +282,7 @@ function mergeSelectedNodes(app: AppContext, ids: readonly string[], intoId: str
     app,
     (doc) => {
       // the table of a node that goes may become that of the one that stays
-      unmeasured = relinkTables(doc, doc.tables, () => (merged = mergeNodes(doc, ids, intoId)));
+      unmeasured = changeTables(doc, doc.tables, () => (merged = mergeNodes(doc, ids, intoId)));
     },
     "merge-nodes",
   );
@@ -398,7 +398,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
         target.kind = "connector";
         if (target.style === "splice" || target.style === "none") target.style = "plug";
         const name = /^([A-Za-z0-9_+-]+)/.exec(table.title ?? "")?.[1] ?? "";
-        unmeasured = relinkTables(doc, [table], () => {
+        unmeasured = changeTables(doc, [table], () => {
           table.node = target.id;
           if (name && renameConnector(doc, id, name).taken) refused = name;
         });

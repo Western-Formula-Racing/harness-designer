@@ -11,12 +11,13 @@
 import { applyBirthDefaults, autoLinkRow } from "./autolink";
 import { wireColorKey } from "./colors";
 import { cloneDoc, nodeDegree, segmentsOf } from "./doc";
-import { DEST_RE, cell, destLabel, isBlankCell, roomForWire, setCell } from "./cavity";
+import { DEST_RE, cavityTables, cell, destLabel, isBlankCell, roomForWire, setCell } from "./cavity";
 import { deleteEntity, nextSpliceName } from "./graphedit";
 import { segmentPath } from "./branchpath";
 import { dist } from "./geometry";
 import { uid } from "./ids";
 import { parseLengthMm } from "./length";
+import { farEnd } from "./lengthrule";
 import { buildNetGraph, netIslands, netKey, physicalRegions, pinsOnNet, rowNet, rowTarget } from "./netgraph";
 import type { NetGraph, NetPin } from "./netgraph";
 import { findNet, isOverride, joinedInside, sourceConnector, syncNets } from "./nets";
@@ -273,6 +274,7 @@ function clearNetWires(
   const styles = new Map(doc.nodes.map((n) => [n.name.trim(), n.style]));
   const key = netKey(name);
   const onNet = new Set(pinsOnNet(graph, name).map((p) => p.id));
+  const tables = cavityTables(doc);
   const gone = new Set<string>();
   const splices = new Set<string>();
   let unmeasured = false;
@@ -292,6 +294,8 @@ function clearNetWires(
         splices.add(to);
       } else if (!lost && !onNet.has(to)) continue;
       gone.add(wireKey(id, to));
+      const far = farEnd(tables, { ct: pin.ct, row });
+      if (far && dropLength(far.ct, far.row)) unmeasured = true;
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
       if (cols.cable !== undefined) row[cols.cable] = "";
