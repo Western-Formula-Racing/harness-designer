@@ -1,6 +1,6 @@
 /** How menu entries change the document, the same way from every menu. */
 import { deleteFromSheet, type Removed } from "@/core/rewire";
-import { tellRejoined } from "../cansplice";
+import { tellRemoved } from "../cansplice";
 import type { AppContext } from "@/app/context";
 import type { EntityType, HarnessDoc } from "@/core/types";
 
@@ -39,5 +39,5 @@ export function removeEntity(app: AppContext, type: EntityType, id: string): voi
   const changed = editDoc(app, (doc) => void (removed = deleteFromSheet(doc, type, id)), "delete");
   const selection = app.store.selection;
   if (changed && selection && selection.type === type && selection.id === id) app.store.select(null);
-  tellRejoined(app, removed);
+  tellRemoved(app, removed);
 }

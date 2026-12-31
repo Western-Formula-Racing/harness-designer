@@ -8,6 +8,7 @@ import { autoLinkAll } from "@/core/autolink";
 import { cell, destLabel, tableColumns } from "@/core/cavity";
 import { writeCell, type CellWrite } from "@/core/celledit";
 import { copySelection, pasteClipping } from "@/core/clipboard";
+import { setConnectorType } from "@/core/connectorpins";
 import { DEFAULT_FIND_OPTIONS, findAll, replaceAll, replaceAt, type ReplacePass } from "@/core/find";
 import { connectNet } from "@/core/netconnect";
 import { normalizeDoc } from "@/core/normalize";
@@ -15,6 +16,7 @@ import {
   connectEnds,
   connectViaSplice,
   deleteConnector,
+  deleteFromSheet,
   detailsConflict,
   disconnectWire,
   moveWireEnd,
@@ -31,6 +33,7 @@ import { it as italian } from "@/i18n/it";
 import type { SchematicRenderer } from "@/render/schematic";
 import type { InlineEditOptions } from "@/ui/inline-edit";
 import { nodeItems } from "@/ui/menus/connector";
+import { removeEntity } from "@/ui/menus/edit";
 import { tableItems } from "@/ui/menus/table";
 import type { MenuItem } from "@/ui/menu";
 import { connectNetFlow } from "@/ui/nets";
@@ -333,6 +336,124 @@ describe("dragging the end of a wire", () => {
     }
   });
 
+  /** The same drawing with a length waiting on a pin, and a colour if the window is to ask about something. */
+  const waiting = (doc: HarnessDoc, name: string, row: number, length: string, color = ""): HarnessDoc => {
+    Object.assign(doc.tables.find((x) => x.title === name)!.rows[row]!, { [LENGTH]: length, [COLOR]: color });
+    return doc;
+  };
+
+  it.each([
+    [1, "A"],
+    [0, "B"],
+  ] as const)("to another connector does not take the length waiting there, end %i", (moving, stays) => {
+    const doc = waiting(wired(), "C", 0, "300");
+    expect(moveWireEnd(doc, ["A.1", "B.1"], moving, "C.1")).toEqual({ ok: true, unmeasured: true });
+    expect([pinsOf(doc, stays)[0], pinsOf(doc, "C")[0]]).toEqual(["C.1", `${stays}.1`]);
+    expect(cutList(doc)).toEqual([`${stays}.1 C.1 ?`]);
+    // one that had none was measured by nobody else
+    const none = waiting(wired(""), "C", 0, "300");
+    expect(moveWireEnd(none, ["A.1", "B.1"], moving, "C.1")).toEqual({ ok: true });
+    expect([pinsOf(none, stays)[0], pinsOf(none, "C")[0]]).toEqual(["C.1 300", `${stays}.1 300`]);
+  });
+
+  it("does not take it when the end that stays is a splice either", () => {
+    const spliced = (length: string): HarnessDoc =>
+      waiting(drawing({ B: [["1", "S1", length]], C: FREE }), "C", 0, "300");
+    const doc = spliced("400");
+    expect(moveWireEnd(doc, ["B.1", "S1"], 0, "C.1")).toEqual({ ok: true, unmeasured: true });
+    expect([pinsOf(doc, "B")[0], pinsOf(doc, "C")[0]]).toEqual(["", "S1"]);
+    const none = spliced("");
+    expect(moveWireEnd(none, ["B.1", "S1"], 0, "C.1")).toEqual({ ok: true });
+    expect(cutList(none)).toEqual(["C.1 S1 300"]);
+  });
+
+  it.each(["", "C"])(
+    "does not take it from a pin that said it had the wire already (untracked: %j)",
+    (loose) => {
+      const doc = drawing(
+        { A: [["1", "B.1", "500"]], B: [["1", "A.1", "500"]], C: [["1", "A.1", "700"]] },
+        {},
+        loose,
+      );
+      expect(moveWireEnd(doc, ["A.1", "B.1"], 1, "C.1")).toEqual({ ok: true, unmeasured: true });
+      expect(cutList(doc)).toEqual(["A.1 C.1 ?"]);
+    },
+  );
+
+  it.each([
+    [1, "B", "B.2", "500"],
+    [0, "A", "A.2", "650"],
+  ] as const)(
+    "does not settle two ends that disagree by a question about the colour, end %i",
+    (moving, name, to, length) => {
+      for (const prefer of ["start", "target"] as const) {
+        const doc = waiting(wired("500", "650"), name, 1, length, "blue");
+        doc.tables[moving ? 0 : 1]!.rows[0]![COLOR] = "red";
+        const op = { kind: "move", ends: ["A.1", "B.1"], moving } as const;
+        expect(detailsConflict(doc, op, to)?.differences.map((d) => d.label)).toEqual(["Colour"]);
+        expect(moveWireEnd(doc, op.ends, moving, to, prefer)).toEqual({ ok: true });
+        expect([pinsOf(doc, "A").join(), pinsOf(doc, "B").join()]).toEqual(
+          moving ? ["B.2 500,", ",A.1 650"] : [",B.1 500", "A.2 650,"],
+        );
+        expect(disagree(doc)).toHaveLength(1);
+      }
+    },
+  );
+
+  it("settles them when the length is what was asked about, and the pin's was picked", () => {
+    const doc = waiting(wired("500", "650"), "B", 1, "300");
+    moveWireEnd(doc, ["A.1", "B.1"], 1, "B.2", "target");
+    expect(cutList(doc)).toEqual(["A.1 B.2 300"]);
+  });
+
+  it("asks about the length the wire has, and not one waiting on a pin that says nothing of it", () => {
+    const doc = drawing({ A: [["1", "", "300"]], B: [["1", "A.1", "500"], ["2"]] });
+    waiting(doc, "B", 1, "300");
+    const op = { kind: "move", ends: ["A.1", "B.1"], moving: 1 } as const;
+    expect(detailsConflict(doc, op, "B.2")?.differences).toMatchObject([{ start: "500", target: "300" }]);
+  });
+
+  it("gives the wire the length that was picked, from a table that is not tracked too", () => {
+    const moved = waiting(wired("500", "500", "B"), "B", 1, "300");
+    moveWireEnd(moved, ["A.1", "B.1"], 1, "B.2", "target");
+    expect(cutList(moved)).toEqual(["A.1 B.2 300"]);
+    const made = drawing({ A: [["1", "", "500"]], B: [["1", "", "300"]] }, {}, "B");
+    connectEnds(made, "A.1", "B.1", "target");
+    expect(cutList(made)).toEqual(["A.1 B.1 300"]);
+  });
+
+  it.each([
+    ["a splice", "S1", [], ""],
+    ["a pin that does not say so", "C.1", [["1"]], "C"],
+  ] as [string, string, Pin[], string][])(
+    "onto %s the pin already has a wire to is refused, and both stay",
+    (_name, to, C, loose) => {
+      const two: Pin[] = [
+        ["1", to, "300"],
+        ["1", "B.1", "500"],
+      ];
+      const store = new Store();
+      store.load(drawing({ A: two, B: [["1", "A.1", "500"]], C }, {}, loose));
+      const before = JSON.stringify(store.doc);
+      const refused = { ok: false, reason: "occupied", other: "A.1" };
+      const changed = store.edit((doc) => {
+        expect(moveWireEnd(doc, ["A.1", "B.1"], 1, to)).toEqual(refused);
+        expect(moveWireEnd(doc, ["B.1", "A.1"], 0, to)).toEqual(refused);
+      });
+      expect([changed, store.canUndo, JSON.stringify(store.doc)]).toEqual([false, false, before]);
+    },
+  );
+
+  it("onto a pin whose own wire comes to this one's free row is refused as well", () => {
+    const doc = drawing({
+      A: [["1", "B.1", "500"], ["1"]],
+      B: [["1", "A.1", "500"]],
+      C: [["1", "A.1", "700"]],
+    });
+    expect(moveWireEnd(doc, ["A.1", "B.1"], 1, "C.1")).toMatchObject({ ok: false, reason: "occupied" });
+    expect(cutList(doc)).toEqual(["A.1 B.1 500", "C.1 A.1 700"]);
+  });
+
   it("does not write over the other wire of a pin with two", () => {
     const doc = drawing({
       A: [
@@ -344,6 +465,122 @@ describe("dragging the end of a wire", () => {
     });
     connectEnds(doc, "A.1", "C.1");
     expect([pinsOf(doc, "A"), pinsOf(doc, "C")]).toEqual([["B.1 500", "C.1 700"], ["A.1 700"]]);
+  });
+});
+
+describe("deleting what a wire was measured from", () => {
+  /** The table of A under another title, so that it goes by that once A is gone. */
+  const titled = (title: string, doc = wired()): HarnessDoc => {
+    doc.tables[0]!.title = title;
+    return doc;
+  };
+  const lengths = (doc: HarnessDoc): string[] => doc.tables.flatMap((x) => x.rows.map((row) => row[LENGTH]!));
+
+  it.each([
+    ["with nothing written", ""],
+    ["that names the connector only", "A"],
+  ])("a pin the type does not have clears its far end, one %s", (_name, back) => {
+    const doc = drawing({ A: [["1"], ["8", "B.1", "500"]], B: [["1", back, "500"]], C: FREE });
+    setConnectorType(doc, "tA", "dtm-2s");
+    expect(pinsOf(doc, "B")).toEqual([back]);
+    if (back) return;
+    connectEnds(doc, "B.1", "C.1");
+    expect(cutList(doc)).toEqual(["B.1 C.1 ?"]);
+  });
+
+  it("leaves the length waiting on the free row of a pin whose other wire goes", () => {
+    const pins = (): HarnessDoc =>
+      drawing({
+        B: [
+          ["1", "", "300"],
+          ["1", "A.8", "500"],
+        ],
+        A: [["1"], ["8", "B.1", "500"]],
+      });
+    const typed = pins();
+    setConnectorType(typed, "tA", "dtm-2s");
+    const deleted = pins();
+    deleteConnector(deleted, "A", "nA");
+    for (const doc of [typed, deleted]) expect(pinsOf(doc, "B")).toEqual(["300", ""]);
+  });
+
+  it("clears both ends when the table goes by its title after its connector", () => {
+    const doc = titled("X");
+    expect(deleteFromSheet(doc, "node", "nA")).toEqual({ wires: 0, lengthsCleared: true });
+    expect(lengths(doc).join("")).toBe("");
+    expect(cutList(doc)).toEqual(["X.1 B.1 ?", "B.1 A.1 ?"]);
+  });
+
+  it("does so too when the connector goes with its last branch", () => {
+    const doc = titled("X");
+    doc.nodes.find((n) => n.id === "nA")!.kind = "junction";
+    doc.segments.push({ id: "s", a: "nA", b: "nB", len: "", refs: "" });
+    expect(deleteFromSheet(doc, "segment", "s").lengthsCleared).toBe(true);
+    expect(cutList(doc)).toEqual(["X.1 B.1 ?", "B.1 A.1 ?"]);
+  });
+
+  it("keeps them when the title is the same name", () => {
+    for (const title of ["A", "A pin-out"]) {
+      const doc = titled(title);
+      expect(deleteFromSheet(doc, "node", "nA")).toEqual({ wires: 0 });
+      expect(cutList(doc)).toEqual(["A.1 B.1 500"]);
+    }
+  });
+
+  it("does not leave them for the next connector of a table with no title", () => {
+    const doc = titled("");
+    deleteFromSheet(doc, "node", "nA");
+    linkTable(doc, "tA", "nC");
+    expect(cutList(doc)).toContain("C.1 B.1 ?");
+  });
+
+  it("does not settle two ends that disagree by deleting the table of one", () => {
+    const doc = wired("500", "650");
+    expect(deleteFromSheet(doc, "table", "tA")).toEqual({ wires: 0, lengthsCleared: true });
+    expect(cutList(doc)).toEqual(["B.1 A.1 ?"]);
+    const agreed = wired();
+    expect(deleteFromSheet(agreed, "table", "tA")).toEqual({ wires: 0 });
+    expect(cutList(agreed)).toEqual(["B.1 A.1 500"]);
+    // through a joint each end is a wire of its own
+    const two = mated("500", "300");
+    expect(deleteFromSheet(two, "table", "tA")).toEqual({ wires: 0 });
+    expect(pinsOf(two, "B")[0]).toBe("A.1 300");
+  });
+
+  it("clears the length to a splice from a text that stays, and not to one with a longer name", () => {
+    const doc = drawing({
+      A: [
+        ["1", "S1 → W1", "500"],
+        ["2", "S10 → W1", "600"],
+        ["3", "S1", "700"],
+      ],
+    });
+    expect(deleteFromSheet(doc, "node", "nS1")).toEqual({ wires: 1, lengthsCleared: true });
+    expect(pinsOf(doc, "A")).toEqual(["S1 → W1", "S10 → W1 600", ""]);
+  });
+
+  it("is told, and is one step to undo and redo", () => {
+    const store = new Store();
+    const said: string[] = [];
+    const app = {
+      t,
+      store,
+      toast: { show: (text: string) => said.push(text) },
+      refreshProps: () => undefined,
+    } as unknown as AppContext;
+    store.load(titled("X"));
+    const before = JSON.stringify(store.doc);
+    removeEntity(app, "node", "nA");
+    expect(said).toEqual([t("toast.lengthsCleared")]);
+    const after = JSON.stringify(store.doc);
+    store.undo();
+    expect([JSON.stringify(store.doc), store.canUndo]).toEqual([before, false]);
+    store.redo();
+    expect(JSON.stringify(store.doc)).toBe(after);
+    store.load(wired());
+    said.length = 0;
+    removeEntity(app, "table", "tA");
+    expect(said).toEqual([]);
   });
 });
 

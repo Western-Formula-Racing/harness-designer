@@ -28,7 +28,7 @@ import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
 import { canBusItems } from "../canbus";
-import { addCanNodeFlow, tellRejoined } from "../cansplice";
+import { addCanNodeFlow, tellRemoved } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -509,7 +509,7 @@ export async function deleteConnectorFlow(
   app.store.select(null);
   app.schematic.focusedWire = null;
   app.schematic.requestRedraw();
-  tellRejoined(app, removed);
+  tellRemoved(app, removed);
 }
 
 /** Folding a cavity table into the tag of its connector, or opening it. */

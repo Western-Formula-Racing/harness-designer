@@ -14,6 +14,7 @@ import {
   cell,
   destLabel,
   isBlankCell,
+  isCavityTable,
   resolveDest,
   roomForWire,
   rowDest,
@@ -176,7 +177,8 @@ export function changeTables(doc: HarnessDoc, tables: readonly Table[], change: 
   const now = new Map(cavityTables(doc).map((ct) => [ct.table, ct]));
   let lost = false;
   const forget = ({ ct, row }: PinRow): void => {
-    const at = now.get(ct.table);
+    // a pin table left with no connector is in no list, and would take its lengths to the next one
+    const at = now.get(ct.table) ?? (doc.tables.includes(ct.table) && isCavityTable(ct.table) ? ct : null);
     if (at?.table.rows.includes(row) && dropLength(at, row)) lost = true;
   };
   for (const said of before) {

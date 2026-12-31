@@ -41,7 +41,7 @@ import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
 import { openCanBus } from "@/ui/canbus";
-import { tellRejoined } from "@/ui/cansplice";
+import { tellRemoved } from "@/ui/cansplice";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
 import { addLengthColumns } from "@/ui/lengths";
@@ -497,7 +497,7 @@ export function registerBuiltinCommands(app: AppContext): void {
         let removed: Removed = { wires: 0 };
         a.store.edit((doc) => void (removed = deleteFromSheet(doc, sel.type, sel.id)), "delete");
         a.store.select(null);
-        tellRejoined(a, removed);
+        tellRemoved(a, removed);
       },
     },
     {
