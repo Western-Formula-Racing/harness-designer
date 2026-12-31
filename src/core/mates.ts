@@ -8,6 +8,7 @@
  */
 import { connectorType } from "./connectortypes";
 import {
+  emptyDoc,
   facingVector,
   findNode,
   isSpliceNode,
@@ -22,6 +23,7 @@ import { pluggedInto } from "./modules";
 import type { PinNeed } from "./modules";
 import { netKey, rowNet } from "./netgraph";
 import type { HarnessDoc, HNode, Point, Table } from "./types";
+import { addLengthColumn } from "./wirelengths";
 
 /** One half of a pair, as far as one pin goes. */
 export interface MateSide {
@@ -189,14 +191,18 @@ export function mateName(doc: HarnessDoc, name: string): string {
 
 /**
  * The pins of a table as the other half has them: the same cavities on the same
- * nets, and what goes with the net. Where a wire goes, its cable, its contact
- * and the notes belong to the wire on this side, and stay on it.
+ * nets, and what goes with the net. Where a wire goes, its length, its cable, its
+ * contact and the notes belong to the wire on this side, and stay on it.
+ *
+ * The headings are those of `from`, but a new table has somewhere to type its
+ * lengths even when `from` was made before there was a column for them.
  */
 export function copyPins(from: Table, to: Table): number {
   const cols = tableColumns(from);
   const kept = [cols.cavity, cols.net, cols.color, cols.section, cols.func];
   const seen = new Set<string>();
   const width = Math.max(from.head?.length ?? 0, ...from.rows.map((r) => r.length));
+  const lengthHeading = cell(to.head, tableColumns(to).length);
   to.head = [...(from.head ?? [])];
   to.rows = [];
   for (const row of from.rows) {
@@ -206,6 +212,7 @@ export function copyPins(from: Table, to: Table): number {
     seen.add(pin);
     to.rows.push(Array.from({ length: width }, (_, c) => (kept.includes(c) ? (row[c] ?? "") : "")));
   }
+  if (lengthHeading) addLengthColumn({ ...emptyDoc(), tables: [to] }, () => lengthHeading);
   to.connector = { type: connectorType(from.connector?.type)?.mates ?? "" };
   return to.rows.length;
 }

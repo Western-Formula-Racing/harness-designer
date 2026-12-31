@@ -46,6 +46,7 @@ import type {
 } from "@/app/context";
 import type { HarnessDoc, Point, Selection } from "@/core/types";
 import type { ValidationRule } from "@/core/validate";
+import type { MovedLengths } from "@/core/wirelengths";
 import type { Locale, Messages, Translate } from "@/i18n";
 import type { ConnectorSymbol } from "@/render/connectors";
 import type { MenuItem } from "@/ui/menu";
@@ -126,8 +127,11 @@ export interface PluginEvents {
   /** the document changed; `reason` says what caused it */
   doc: { reason: string };
   selection: { selection: Selection | null };
-  /** the document was replaced: file opened, new, or sample */
-  load: { doc: HarnessDoc };
+  /**
+   * The document was replaced: file opened, new, or sample. `lengths` is there
+   * only when wire lengths were moved out of Notes into the Length column.
+   */
+  load: { doc: HarnessDoc; lengths?: MovedLengths };
 }
 
 export type PluginEvent = keyof PluginEvents;
@@ -157,7 +161,13 @@ export interface PluginAPI {
 
   /** The current document. Never mutate it directly: use `edit`. */
   getDoc(): HarnessDoc;
-  /** Changes the document in one undoable step. `false` if nothing changed. */
+  /**
+   * Changes the document in one undoable step. `false` if nothing changed.
+   *
+   * A wire is cut to the length in its Length cells, and they are left as they
+   * are: a plugin that sends a wire somewhere else has to clear them itself, at
+   * both ends, or the new wire is cut to the measure of the old one.
+   */
   edit(mutate: (doc: HarnessDoc) => void, reason?: string): boolean;
   getSelection(): Selection | null;
   select(selection: Selection | null): void;
@@ -169,6 +179,11 @@ export interface PluginAPI {
     contribute(contributor: MenuContributor): () => void;
   };
   validation: {
+    /**
+     * The `routes` a rule is given have the cut length typed for each wire in
+     * `lengthMm`, and the sum of the branches it runs through in `branchMm`.
+     * `wire.typedMm` is `null` when the two ends of the wire disagree.
+     */
     addRule(rule: ValidationRule): () => void;
   };
   exporters: {
@@ -251,6 +266,7 @@ export type {
   Locale,
   Messages,
   MenuItem,
+  MovedLengths,
   PromptOptions,
   SidebarSection,
   ToastOptions,
