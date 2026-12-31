@@ -155,6 +155,11 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `api.ts`  | Il contratto pubblico verso chi scrive un plugin (`HarnessPlugin`, `PluginAPI`)                                       |
 | `host.ts` | Caricamento, attivazione e disattivazione: ogni contributo è **revocabile** e ogni chiamata è protetta da `try/catch` |
 
+### `src/collab/` e `src/hosted/`: modificare insieme
+
+Facoltativi: servono solo quando la pagina arriva dal server di una squadra. Come funzionano e che cosa tenere a mente
+modificando l'editor è in **[LIVE.md](LIVE.md)** (in inglese).
+
 ### `src/i18n/`: lingue
 
 | File       | Contenuto                                                                                                               |

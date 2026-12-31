@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Editing together.** A team that runs the new server, on a Raspberry Pi for example, opens a web address, picks a project and
+  edits it at the same time as others, with nothing to install or to save. An edit that would not mean the same any more, because
+  somebody else was faster, is not applied and says so: a wire never ends up on another pin silently. Editing pauses for whoever
+  loses the connection. Earlier versions open as a copy, and deleted projects can be brought back. The server is optional, and
+  without it nothing changes. See [docs/LIVE.md](docs/LIVE.md).
 - **Wire lengths.** Pin tables have a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
   CSV, Excel workbook, cables and CAN bus window use. Check warns where the two ends differ, and about a length typed for a wire
   through mated connectors, which is not used. The length of a wire to a splice is that of the piece as far as the splice, and it
