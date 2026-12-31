@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **View a whole CAN bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through, or press _View bus_ in
+  Nets, to see the trunk with all its splices and nodes in one window, with lengths, cables and every wire pin by pin. What is
+  missing or not joined is in red, and a click on a splice or connector goes to it on the sheet.
 - **See where a new splice goes before it is made.** Connect, Rewire and a wire joined through a splice in the schematic show
   the junction or the branch it goes in, with the length of a split branch and of its two pieces, marked as an estimate or as unknown.
 - **A pin table with automatic tracking off says so**, in words, on the sheet, on its folded tag and in the table view:

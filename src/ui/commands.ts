@@ -39,6 +39,7 @@ import { insertTable, viewCenter, addConnector } from "@/ui/insert";
 import { insertModule, rotateModule } from "@/ui/modules";
 import { exportConfig, importConfig } from "@/ui/config";
 import { openFind } from "@/ui/find";
+import { openCanBus } from "@/ui/canbus";
 import { openCables } from "@/ui/cables";
 import { openDefaults } from "@/ui/defaults";
 import { addNetColumns, openNets } from "@/ui/nets";
@@ -661,6 +662,11 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.cables",
       titleKey: "cmd.cables",
       run: (a) => openCables(a),
+    },
+    {
+      id: "doc.canBus",
+      titleKey: "cmd.canBus",
+      run: (a) => openCanBus(a),
     },
     {
       id: "insert.netColumn",

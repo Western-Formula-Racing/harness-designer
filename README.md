@@ -299,6 +299,16 @@ A CAN bus is one trunk with short branches to its nodes. To add a node, cut into
 - What is on `H` and `L` of a CAN splice cannot be dragged from one to the other.
 - Check does not look at how long the branches to the nodes are, nor for the resistor at each end of the trunk.
 
+**See the whole bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through → **View CAN bus…**. It is
+also under **View bus** on the net's card in **Nets**, and in the command palette.
+
+- The window shows the trunk from end to end, with every splice and the nodes that hang from it, the length and cable of each
+  piece, and a list of the wires pin by pin. It is a diagram and not to scale.
+- The trunk length and the longest branch are at the top. A piece with no length says so.
+- In red: a missing H or L wire, a bus in separate parts or closed in a ring, and pins on the net that are not wired to it.
+- Click a splice or a connector to go to it on the sheet. With more than one bus, pick which one at the top.
+- The first two rows of `H` in a splice are taken as the trunk, and the others as branches.
+
 ### Mated connectors
 
 Two connectors that plug into each other, such as a bulkhead or the plug of a sensor.

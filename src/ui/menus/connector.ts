@@ -26,6 +26,7 @@ import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
+import { canBusItems } from "../canbus";
 import { addCanNodeFlow } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
@@ -134,6 +135,7 @@ export function nodeItems(app: AppContext, id: string): MenuItem[] {
       },
     );
   }
+  items.push(...canBusItems(app, id));
   if (items.length) items.push({ separator: true });
 
   items.push({ label: t("menu.branchFrom"), shortcut: "B", run: () => startBranchFrom(app, id) });

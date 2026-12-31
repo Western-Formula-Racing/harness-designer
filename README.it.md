@@ -231,6 +231,12 @@ disegno, con i nomi e i colori che gli dai tu.
 | **Fili separati** | Un filo per ogni pin dal connettore che scegli, per esempio una scatola fusibili. Prima il pin scelto, poi gli altri suoi       |
 | **In cascata**    | Ogni connettore collegato al successivo, nell'ordine che dai. È il modo giusto per il CAN, che non va giuntato in un punto solo |
 
+**Vedere tutto il bus CAN.** Clic destro su uno splice CAN, su un connettore del bus o su un ramo in cui passa → **Vedi bus
+CAN…**. È anche in **Vedi bus** sulla scheda della rete e nella palette dei comandi. La finestra mostra la dorsale da un capo
+all'altro con tutti gli splice e i nodi che ne derivano, la lunghezza e il cavo di ogni tratto e l'elenco dei fili pin per
+pin. In rosso ci sono i fili H o L mancanti, le parti non collegate, gli anelli e i pin della rete non collegati. Un clic su
+uno splice o un connettore lo mostra sul foglio. Le prime due righe di `H` di uno splice sono la dorsale, le altre derivazioni.
+
 - **Evidenziare una rete**: clic sul suo nome in una tabella cavità, su un suo filo nello schema, o su
   **Evidenzia** nel pannello. Il resto si attenua. Una linea tratteggiata è un filo che manca ancora. `Esc` o
   un clic nel vuoto la spegne. L'evidenziazione non finisce mai in esportazioni e stampe.

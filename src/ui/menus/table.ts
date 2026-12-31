@@ -35,6 +35,7 @@ import {
 import { connectorTypeItems } from "../connectortype";
 import { openMenu } from "../menu";
 import type { MenuItem } from "../menu";
+import { canBusItems } from "../canbus";
 import { netMenuItems } from "../nets";
 import { editOnSheet, tellFixed } from "../sheet-edit";
 import { collapseItem, deleteConnectorFlow, mateItems, trackingItem } from "./connector";
@@ -207,7 +208,9 @@ export function tableItems(
       items.push({ separator: true });
     }
 
-    const canSplice = isCanSplice(nodeForTable(app.doc, table));
+    const owner = nodeForTable(app.doc, table);
+    const canSplice = isCanSplice(owner);
+    if (owner && canSplice) items.push(...canBusItems(app, owner.id));
     if (isCavityTable(table)) {
       if (alone && !canSplice) items.push(...connectorTypeItems(app, table).slice(0, 1));
       else items.push(collapseItem(app, table), ...(canSplice ? [] : connectorTypeItems(app, table)));

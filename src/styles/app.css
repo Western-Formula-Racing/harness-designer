@@ -1428,6 +1428,113 @@ body {
   font-weight: 600;
 }
 
+/* ---------------- CAN bus window ---------------- */
+
+.dialog--canbus {
+  width: min(1400px, 100%);
+}
+.dialog--canbus .dialog__body {
+  white-space: normal;
+}
+.canbus__which {
+  margin: 0;
+  font-weight: 600;
+}
+.canbus__scroll {
+  overflow-x: auto;
+}
+.canbus__picture {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.canbus__warn {
+  margin: 6px 0;
+  color: var(--red);
+  font-size: 12.5px;
+}
+.canbus__name {
+  fill: var(--txt);
+}
+.canbus__small {
+  fill: var(--txt-dim);
+}
+.canbus__unknown {
+  fill: var(--txt-dim);
+  font-style: italic;
+}
+.canbus__fault {
+  fill: var(--red);
+}
+.canbus__edge,
+.canbus__wire,
+.canbus__stripe,
+.canbus__mated,
+.canbus__missing {
+  fill: none;
+  stroke-linejoin: round;
+}
+.canbus__edge {
+  stroke: var(--txt-faint);
+  stroke-width: 5;
+}
+.canbus__wire {
+  stroke-width: 3.2;
+}
+.canbus__stripe {
+  stroke-width: 3.2;
+  stroke-dasharray: 7 9;
+}
+.canbus__mated {
+  stroke: var(--txt-dim);
+  stroke-width: 2;
+}
+.canbus__missing {
+  stroke: var(--red);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+.canbus__box {
+  fill: var(--surface-2);
+  stroke: var(--txt-dim);
+  stroke-width: 1.4;
+}
+.canbus__place--splice .canbus__box {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+.canbus__joint {
+  fill: var(--txt);
+  stroke: var(--surface);
+  stroke-width: 1.2;
+}
+.canbus__place.is-live {
+  cursor: pointer;
+  outline: none;
+}
+.canbus__place.is-live:hover .canbus__box,
+.canbus__place.is-live:focus-visible .canbus__box {
+  stroke: var(--accent);
+  stroke-width: 2.6;
+}
+.canbus__table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.canbus__table th,
+.canbus__table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+.canbus__table th {
+  color: var(--txt-dim);
+  font-weight: 600;
+}
+
 /* ---------------- modules ---------------- */
 
 /* wide, because it holds pin tables */
