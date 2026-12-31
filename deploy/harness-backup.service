@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy of all Harness Designer projects
+
+[Service]
+Type=oneshot
+ExecStart=%h/harness/current/deploy/backup.sh
+StandardOutput=append:%h/harness/backup.log
+StandardError=inherit
+UMask=0077
+Nice=10

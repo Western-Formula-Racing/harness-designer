@@ -12,7 +12,7 @@ import prettier from "eslint-config-prettier";
  */
 export default tseslint.config(
   {
-    ignores: ["dist/", "dist-standalone/", "node_modules/", "coverage/", "public/plugins/"],
+    ignores: ["dist/", "dist-standalone/", "dist-hosted/", "node_modules/", "coverage/", "public/plugins/"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
