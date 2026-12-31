@@ -427,9 +427,13 @@ millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length
 - The **lengths of the branches** are for the drawing and its scale. For now no wire is cut to them.
 - **Check** warns when the two ends disagree, when the wires of one cable do, and about text that is no length. A wire whose
   ends disagree has no length in the lists. It also warns about a length typed for a wire that goes through mated connectors:
-  that is two wires, so the length is not used, and each side needs a wire of its own.
-- The length is **cleared** when the wire goes to another connector, is disconnected or is cut by a splice. Moving it to
-  another pin of the same connector keeps it. Deleting a CAN splice adds the two pieces up when both are known.
+  that is two wires, so the length is not used, and each side needs a wire of its own. What is typed on one side is not copied
+  to the other.
+- Editing another cell or **Realign links between tables** never settles two ends that disagree: type the length at either one.
+- The length is **cleared** when the wire goes to another connector, is disconnected, is cut by a splice or joined to another
+  pin through one, or when its pin table is linked to another connector. A message says so when you re-point a wire, rewire its
+  net, link its table or replace text. Moving it to another pin of the same connector keeps it. Find and replace follows the same rule, and a
+  pasted connector has no lengths. Deleting a CAN splice adds the two pieces up when both are known.
 
 **Drawings with lengths in Notes.** They move to Length by themselves the first time the drawing is opened, once, and a
 message says how many. These stay in Notes and are counted in the message, to be entered by hand:
