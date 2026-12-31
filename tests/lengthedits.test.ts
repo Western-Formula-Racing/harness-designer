@@ -8,7 +8,7 @@ import { autoLinkAll } from "@/core/autolink";
 import { cell, destLabel, tableColumns } from "@/core/cavity";
 import { writeCell, type CellWrite } from "@/core/celledit";
 import { copySelection, pasteClipping } from "@/core/clipboard";
-import { DEFAULT_FIND_OPTIONS, findAll, replaceAll, replaceAt } from "@/core/find";
+import { DEFAULT_FIND_OPTIONS, findAll, replaceAll, replaceAt, type ReplacePass } from "@/core/find";
 import { connectNet } from "@/core/netconnect";
 import { normalizeDoc } from "@/core/normalize";
 import {
@@ -146,18 +146,20 @@ describe("find and replace", () => {
     const doc = drawing({ A: [["1", "", "500"]], B: [["1", "A.1", "500"]], C: FREE });
     doc.tables[0]!.rows[0]![TO] = "B.1";
     const [hit] = findAll(doc, "B.1", DEFAULT_FIND_OPTIONS);
-    expect(replaceAt(doc, hit!, "B.1", "C.1", DEFAULT_FIND_OPTIONS)).toBe(true);
+    const pass: ReplacePass = {};
+    expect(replaceAt(doc, hit!, "B.1", "C.1", DEFAULT_FIND_OPTIONS, pass)).toBe(true);
+    expect(pass.unmeasured).toBe(true);
     expect([pinsOf(doc, "A"), pinsOf(doc, "B")]).toEqual([["C.1"], ["A.1"]]);
 
     const all = drawing({ A: [["1", "", "500"]], B: [["1"]], C: FREE });
     all.tables[0]!.rows[0]![TO] = "B.1";
-    replace(all, "B.1", "C.1");
+    expect(replace(all, "B.1", "C.1")).toEqual({ changed: 1, held: 0, unmeasured: true });
     expect(cutList(all)).toEqual(["A.1 C.1 ?"]);
   });
 
   it("keeps the lengths when it only renames the connector", () => {
     const doc = wired();
-    replace(doc, "B", "PDU");
+    expect(replace(doc, "B", "PDU").unmeasured).toBeUndefined();
     expect(cutList(doc)).toEqual(["A.1 PDU.1 500"]);
     expect([pinsOf(doc, "A")[0], pinsOf(doc, "PDU")[0]]).toEqual(["PDU.1 500", "A.1 500"]);
   });

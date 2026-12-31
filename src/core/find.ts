@@ -100,16 +100,16 @@ function lengthAcross(doc: HarnessDoc, table: Table, row: string[]): void {
     matchLength(doc, { ct, row }, far);
 }
 
-/**
- * Writes text into the target. False when the target is gone or refuses the text.
- * `renamed` has the connectors the same replacement has given another name.
- */
-function setText(
-  doc: HarnessDoc,
-  target: FindTarget,
-  value: string,
-  renamed?: ReadonlyMap<string, string>,
-): boolean {
+/** What one replacement, in one place or in all, has done so far besides changing text. */
+export interface ReplacePass {
+  /** connectors it has given another name, by the one they had */
+  renamed?: ReadonlyMap<string, string>;
+  /** set when a wire it sent somewhere else lost its length */
+  unmeasured?: boolean;
+}
+
+/** Writes text into the target. False when the target is gone or refuses the text. */
+function setText(doc: HarnessDoc, target: FindTarget, value: string, pass: ReplacePass): boolean {
   switch (target.kind) {
     case "title": {
       const table = findTable(doc, target.table);
@@ -132,7 +132,7 @@ function setText(
       const row = table?.rows[target.row];
       if (!table || !row) return false;
       if (target.col === tableColumns(table).cavity && !canNameCavity(table, target.row, value)) return false;
-      writeText(doc, table, target.row, target.col, value, renamed);
+      if (writeText(doc, table, target.row, target.col, value, pass.renamed)) pass.unmeasured = true;
       if (target.col === tableColumns(table).length) lengthAcross(doc, table, row);
       return true;
     }
@@ -206,13 +206,13 @@ export function replaceAt(
   query: string,
   replacement: string,
   options: FindOptions,
-  renamed?: ReadonlyMap<string, string>,
+  pass: ReplacePass = {},
 ): boolean {
   const before = textOf(doc, target);
   if (before === undefined) return false;
   const after = replaceInText(before, query, replacement, options);
   if (after === before) return false;
-  return setText(doc, target, after, renamed);
+  return setText(doc, target, after, pass);
 }
 
 export interface ReplaceResult {
@@ -220,6 +220,8 @@ export interface ReplaceResult {
   changed: number;
   /** places left as they were because the connector they belong to could not be renamed */
   held: number;
+  /** wires were sent somewhere else, and lost their lengths */
+  unmeasured?: boolean;
 }
 
 /** What every table title and cell says, by where it is, so a pass can tell what it changed. */
@@ -283,6 +285,7 @@ export function replaceAll(
   }
 
   const renamed = new Map<string, string>();
+  const pass: ReplacePass = { renamed };
   for (const target of hits) {
     const table = target.kind === "title" ? findTable(doc, target.table) : undefined;
     if (!table || nodeForTable(doc, table)) continue;
@@ -320,12 +323,13 @@ export function replaceAll(
       result.changed++;
       continue;
     }
-    if (replaceAt(doc, target, query, replacement, options, renamed)) result.changed++;
+    if (replaceAt(doc, target, query, replacement, options, pass)) result.changed++;
     // a replacement the drawing refused is left as it was, and counted
     else if (before !== undefined && replaceInText(before, query, replacement, options) !== before) {
       result.held++;
     }
   }
+  if (pass.unmeasured) result.unmeasured = true;
   return result;
 }
 
