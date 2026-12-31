@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { addCableColumn, cableStates, cutLengths, setWireCable } from "@/core/cables";
 import { busLegs, canBuses, measureBus, type BusPart } from "@/core/canbus";
-import { awaitsLength, canTrunks, spliceCan, type CanNode } from "@/core/cansplice";
+import { addCanNode, awaitsLength, canTrunks, spliceCan, type CanNode } from "@/core/cansplice";
 import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
@@ -566,5 +566,28 @@ describe("what is said after an edit of the bus", () => {
         app.store.undo();
         expect(JSON.stringify(app.doc)).toBe(before);
       }
+  });
+
+  it("tells that the bus is cut when the trunk cannot be joined again", () => {
+    const doc = bus(["1000", "1000"]);
+    const { splice: id } = splice(doc, NODE);
+    const { rows } = tableOf(doc, "C");
+    rows.push(["7", "", "", "", ""], ["8", "", "", "", ""]);
+    expect(addCanNode(doc, t, id, { ...NODE, pins: { H: "7", L: "8" } })).toMatchObject({ ok: true });
+    const app = open(doc);
+    removeEntity(app, "node", id);
+    expect(routeWires(app.doc)).toEqual([]);
+    expect(said()).toEqual([t("toast.can.severed", { n: 8 })]);
+  });
+
+  it("says nothing of a bus when a CAN splice with no wires is deleted", () => {
+    const doc = bus();
+    const { splice: id, name } = splice(doc);
+    const { rows } = doc.tables.find((x) => x.node === id)!;
+    for (const table of doc.tables) for (const row of table.rows) if (row[3] === name) row[3] = row[4] = "";
+    for (const row of rows) row.fill("", 1);
+    const app = open(doc);
+    removeEntity(app, "node", id);
+    expect(said()).toEqual([]);
   });
 });

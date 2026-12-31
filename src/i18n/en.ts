@@ -831,6 +831,8 @@ export const en = {
     "Type a Length in the pin tables for each piece at {name}: until then it has no cut length. The lengths given when splicing are only those of the branches",
   "toast.can.rejoined":
     "The trunk is joined again, but the lengths typed for its pieces do not give one for the whole wire and were cleared: type it in the Length column",
+  "toast.can.severed":
+    "The trunk could not be joined again, since it is not clear which wires were the trunk. All the wires of the splice were disconnected, and any length typed for them was cleared: {n}",
   "validate.lengthText": "{pin}: “{text}” in Length is not a length",
   "validate.lengthEnds": "{from} → {to}: the two ends have different lengths, so the wire has none",
   "validate.lengthJoint":

@@ -141,9 +141,10 @@ export function tellSpliced(app: AppContext, done: CanOutcome & { ok: true }, no
   app.toast.show(said.join(". "), said.length > 1 ? { duration: 12000 } : undefined);
 }
 
-/** Says when a CAN splice was taken out and a length typed for a piece of its trunk went with it. */
-export function tellRejoined(app: AppContext, removed: Removed): void {
-  if (removed.unmeasured) app.toast.show(app.t("toast.can.rejoined"), { duration: 12000 });
+/** Says what taking a CAN splice out cost: the bus itself, or a length typed for a piece of its trunk. */
+export function tellRejoined(app: AppContext, { wires, unmeasured, severed }: Removed): void {
+  if (severed) app.toast.show(app.t("toast.can.severed", { n: wires }), { duration: 12000 });
+  else if (unmeasured) app.toast.show(app.t("toast.can.rejoined"), { duration: 12000 });
 }
 
 function form(

@@ -380,8 +380,14 @@ store.on("doc", ({ reason }) => {
   // the check report goes stale the moment the drawing changes
   if (isPanelOpen(PANEL.report)) lastIssues = undefined;
 });
+/** aborted when another drawing is loaded, which what was said about the last one is not true of */
+let opened = new AbortController();
 store.on("load", ({ reason, lengths, stuck }) => {
-  if (lengths) toast.show(movedLengthsMessage(t, lengths, stuck), { duration: 15000 });
+  opened.abort();
+  opened = new AbortController();
+  if (lengths) {
+    toast.show(movedLengthsMessage(t, lengths, stuck), { duration: 15000, signal: opened.signal });
+  }
   closeInlineEditor();
   schematic.invalidate();
   schematic.focusedWire = null;

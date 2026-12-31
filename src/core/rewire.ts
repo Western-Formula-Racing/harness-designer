@@ -580,6 +580,8 @@ export interface Removed {
   wires: number;
   /** the trunk of a CAN splice was joined again, and a length typed for a piece of it is gone */
   unmeasured?: boolean;
+  /** the trunk of a CAN splice could not be joined again, so the bus ends on both sides of it */
+  severed?: boolean;
 }
 
 /**
@@ -605,7 +607,11 @@ export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string):
   doc.tables = doc.tables.filter((t) => !own.has(t.id));
   if (doc.schematic) delete doc.schematic[name];
   if (nodeId) deleteEntity(doc, "node", nodeId);
-  return { wires, ...(joined?.ok && joined.unmeasured ? { unmeasured: true } : {}) };
+  return {
+    wires,
+    ...(joined?.ok && joined.unmeasured ? { unmeasured: true } : {}),
+    ...(joined && !joined.ok && wires ? { severed: true } : {}),
+  };
 }
 
 /**

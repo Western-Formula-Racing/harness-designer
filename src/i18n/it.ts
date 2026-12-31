@@ -843,6 +843,8 @@ export const it = {
     "Scrivi una Lunghezza nelle tabelle cavità per ogni tratto in {name}: fino ad allora non ha misura di taglio. Le lunghezze date per la giunta sono solo quelle dei rami",
   "toast.can.rejoined":
     "La dorsale è di nuovo unita, ma le lunghezze scritte per i suoi tratti non ne danno una per il filo intero e sono state tolte: scrivila nella colonna Lunghezza",
+  "toast.can.severed":
+    "La dorsale non si è potuta riunire, perché non è chiaro quali fili lo fossero. Tutti i fili della giunta sono stati scollegati e le lunghezze scritte per loro tolte: {n}",
   "validate.lengthText": "{pin}: “{text}” in Lunghezza non è una lunghezza",
   "validate.lengthEnds": "{from} → {to}: i due capi hanno lunghezze diverse, quindi il filo non ne ha",
   "validate.lengthJoint":

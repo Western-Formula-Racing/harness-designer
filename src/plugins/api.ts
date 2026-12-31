@@ -129,7 +129,8 @@ export interface PluginEvents {
   selection: { selection: Selection | null };
   /**
    * The document was replaced: file opened, new, or sample. `lengths` is there
-   * only when wire lengths were moved out of Notes into the Length column.
+   * only when Notes held something like a wire length as an older drawing was
+   * opened, with what became of each: `moved` may be 0.
    */
   load: { doc: HarnessDoc; lengths?: MovedLengths };
 }
