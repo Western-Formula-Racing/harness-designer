@@ -58,6 +58,18 @@ export function canLine(name: string): { conductor: CanConductor; bus: string } 
   return { conductor: m[2]!.startsWith("h") ? "H" : "L", bus: text.replace(CAN_WORD, `can${m[1] ?? ""}`) };
 }
 
+/**
+ * Where on a bus the end of a wire is. H and L may each end at a splice of its
+ * own: `BUS_CAN_H_SPL` and `BUS_CAN_L_SPL` are one place.
+ */
+export function canPlaces(doc: HarnessDoc): (endpoint: string) => string {
+  const plain = new Set(doc.nodes.filter((n) => n.style === "splice").map((n) => n.name.trim()));
+  return (endpoint) => {
+    const name = endpointConnector(endpoint);
+    return (plain.has(name) && canLine(name)?.bus) || name;
+  };
+}
+
 /** The H and L wires of a bus that run together through a branch. */
 export interface CanTrunk {
   /** each wire from the same end to the same end, as the tables write them */
@@ -72,12 +84,7 @@ export interface CanTrunk {
 export function canTrunks(doc: HarnessDoc, segmentId: string): CanTrunk[] {
   const seg = findSegment(doc, segmentId);
   if (!seg) return [];
-  const plain = new Set(doc.nodes.filter((n) => n.style === "splice").map((n) => n.name.trim()));
-  // H and L may each end at a splice of its own: `BUS_CAN_H_SPL` and `BUS_CAN_L_SPL` are one place
-  const placeOf = (endpoint: string): string => {
-    const name = endpointConnector(endpoint);
-    return (plain.has(name) && canLine(name)?.bus) || name;
-  };
+  const placeOf = canPlaces(doc);
 
   const waiting = new Map<string, { conductor: CanConductor; ends: readonly [string, string] }[]>();
   const out: CanTrunk[] = [];
@@ -107,7 +114,9 @@ export function canTrunks(doc: HarnessDoc, segmentId: string): CanTrunk[] {
   return out;
 }
 
-const lineOf = (wire: WireRow): ReturnType<typeof canLine> => canLine(wire.net ?? "") ?? canLine(wire.func);
+/** Which wire of a bus a wire is, by its net or, in a drawing with no nets, by what it does. */
+export const lineOf = (wire: WireRow): ReturnType<typeof canLine> =>
+  canLine(wire.net ?? "") ?? canLine(wire.func);
 
 /** The pins of a connector that are named as a CAN pair, by their net or what they do. */
 export function canPins(doc: HarnessDoc, connector: string): Partial<Record<CanConductor, string>> {

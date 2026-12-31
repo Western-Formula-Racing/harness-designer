@@ -1,4 +1,5 @@
 import { findNode, isSpliceNode } from "@/core/doc";
+import { canBusItems, canBusItemsOfNet } from "../canbus";
 import { deleteConnectorFlow } from "./connector";
 import type { MenuItem } from "../menu";
 import type { SchematicMenuTarget } from "../schematic";
@@ -19,6 +20,7 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
     ? [
         { header: t("menu.netHeader", { net }) },
         { label: t("menu.netHighlight"), run: () => app.focusNet(net) },
+        ...canBusItemsOfNet(app, net),
         { separator: true },
       ]
     : [];
@@ -27,6 +29,7 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
   return [
     ...netItems,
     { header: target.name },
+    ...(node && !net ? canBusItems(app, node.id) : []),
     {
       label: t(splice ? "menu.deleteSplice" : "menu.deleteConnector"),
       danger: true,

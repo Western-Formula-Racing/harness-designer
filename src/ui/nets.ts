@@ -8,6 +8,7 @@
 import type { AppContext, ConfirmOptions } from "@/app/context";
 import { wireColorKey } from "@/core/colors";
 import { cloneDoc, findTable } from "@/core/doc";
+import { canLine } from "@/core/cansplice";
 import { tableColumns } from "@/core/cavity";
 import { chainOrder, connectNet } from "@/core/netconnect";
 import type { ConnectResult } from "@/core/netconnect";
@@ -39,6 +40,7 @@ import { searchList } from "@/core/picksearch";
 import { otherSizePins, resetNetSize, setNetSize } from "@/core/filldefaults";
 import type { HarnessDoc, NetJoin } from "@/core/types";
 import { sizesFor, unitLabel, wireUnitOf } from "@/core/wiresize";
+import { canBusItemsOfNet, openCanBusOfNet } from "./canbus";
 import { openColorPicker, swatch } from "./colorpicker";
 import { datalist, iconButton, line, nameField, select, smallButton, suggested } from "./controls";
 import type { MenuItem } from "./menu";
@@ -118,6 +120,7 @@ export function netMenuItems(app: AppContext, tableId: string, row: number): Men
   const items: MenuItem[] = [
     { header: t("menu.netHeader", { net: net.name }) },
     { label: t("menu.netHighlight"), run: () => app.focusNet(net.name) },
+    ...canBusItemsOfNet(app, net.name),
   ];
   if (net.color && cols.color !== undefined) {
     const { color } = cols;
@@ -436,6 +439,8 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
         }),
       );
     }
+    if (canLine(net.name))
+      actions.append(smallButton(t("nets.canBus"), () => openCanBusOfNet(app, net.name)));
     card.append(actions);
   }
   return card;
