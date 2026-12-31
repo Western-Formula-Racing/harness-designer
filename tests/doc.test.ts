@@ -7,7 +7,6 @@ import {
   findSegment,
   findTable,
   mateOf,
-  nextName,
   unmateConnector,
   nodeForTable,
   tableForNode,
@@ -18,6 +17,7 @@ import {
   addBend,
   mateConnectors,
   mergeNodes,
+  nextName,
   removeBend,
   renameNode,
   splitSegment,
@@ -834,6 +834,146 @@ describe("columns and names", () => {
     });
     expect(nextName(doc, "C")).toBe("C3");
     expect(nextName(doc, "W")).toBe("W1");
+  });
+});
+
+/* ---------------- a name that is still in use ---------------- */
+
+const connector = (id: string, name: string) => ({ id, x: 0, y: 0, kind: "connector", name });
+const pinout = (id: string, title: string, rows: string[][], node?: string) => ({
+  id,
+  x: 0,
+  y: 0,
+  kind: "table",
+  title,
+  head: CAV_HEAD,
+  rows,
+  ...(node ? { node } : {}),
+});
+
+describe("a new connector does not take over what is left of another", () => {
+  const deleted = (): HarnessDoc => {
+    const doc = normalizeDoc({
+      nodes: [connector("a", "C1"), connector("b", "C2")],
+      tables: [
+        pinout("ta", "C1", [["1", "C2.1", "rosso", ""]], "a"),
+        pinout("tb", "C2 · Presa", [["1", "C1.1", "rosso", ""]], "b"),
+      ],
+    });
+    deleteEntity(doc, "node", "b");
+    return doc;
+  };
+
+  it("when the deleted one left its table on the sheet", () => {
+    const doc = deleted();
+    const name = nextName(doc, "C");
+    expect(name).toBe("C3");
+    doc.nodes.push({ id: "new", x: 0, y: 0, kind: "connector", name, style: "plug", refs: "" });
+    expect(tableForNode(doc, "new")).toBeUndefined();
+    expect(nodeForTable(doc, findTable(doc, "tb")!)).toBeUndefined();
+  });
+
+  it("when only the wires that went to it still say its name", () => {
+    const doc = deleted();
+    deleteEntity(doc, "table", "tb");
+    expect(nextName(doc, "C")).toBe("C3");
+  });
+
+  it("when it is the name of a table that is not a pin-out, or differs only in case", () => {
+    const doc = normalizeDoc({
+      nodes: [connector("a", "c1")],
+      tables: [{ ...pinout("t", "C2 notes", []), head: ["Note"] }],
+    });
+    expect(nextName(doc, "C")).toBe("C3");
+  });
+});
+
+describe("two connectors of one name, in an older file", () => {
+  const twins = (): HarnessDoc =>
+    normalizeDoc({
+      nodes: [connector("one", "C5"), connector("two", "C5"), connector("a", "C1")],
+      tables: [
+        pinout(
+          "t1",
+          "C5",
+          [
+            ["1", "C1.1", "", ""],
+            ["2", "", "", ""],
+          ],
+          "one",
+        ),
+        pinout(
+          "t2",
+          "C5",
+          [
+            ["1", "C1.2", "", ""],
+            ["2", "", "", ""],
+          ],
+          "two",
+        ),
+        pinout(
+          "ta",
+          "C1",
+          [
+            ["1", "C5.1", "", ""],
+            ["2", "C5.1", "", ""],
+            ["3", "C5.2", "", ""],
+          ],
+          "a",
+        ),
+      ],
+    });
+  const to = (doc: HarnessDoc): (string | undefined)[] => findTable(doc, "ta")!.rows.map((r) => r[1]);
+
+  it("renaming one takes its own wire along and leaves the other's", () => {
+    const doc = twins();
+    expect(renameNode(doc, findNode(doc, "two")!, "C8")).toBe(1);
+    expect(to(doc)).toEqual(["C5.1", "C8.1", "C5.2"]);
+    expect(findTable(doc, "t1")!.title).toBe("C5");
+    expect(findTable(doc, "t2")!.title).toBe("C8");
+  });
+
+  it("and the same for the first of them", () => {
+    const doc = twins();
+    renameNode(doc, findNode(doc, "one")!, "C8");
+    expect(to(doc)).toEqual(["C8.1", "C5.1", "C5.2"]);
+  });
+
+  it("renaming the one without a table moves nothing of the one that has it", () => {
+    const doc = twins();
+    deleteEntity(doc, "table", "t2");
+    doc.schematic = { C5: { x: 1, y: 2 } };
+    doc.nets = [{ name: "N", color: "", join: "separate", from: "C5.1", order: ["C5"] }];
+    const before = JSON.stringify([doc.tables, doc.nets, doc.schematic]);
+    expect(tableForNode(doc, "two")).toBeUndefined();
+    expect(renameNode(doc, findNode(doc, "two")!, "C8")).toBe(0);
+    expect(JSON.stringify([doc.tables, doc.nets, doc.schematic])).toBe(before);
+  });
+
+  it("a wire that both of them claim stays where it is", () => {
+    const doc = twins();
+    findTable(doc, "t1")!.rows[0]![1] = "C1.2";
+    expect(renameNode(doc, findNode(doc, "two")!, "C8")).toBe(0);
+    expect(to(doc)).toEqual(["C5.1", "C5.1", "C5.2"]);
+  });
+
+  it("a wire between two pins of the renamed one goes along at both ends", () => {
+    const doc = twins();
+    findTable(doc, "t2")!.rows = [
+      ["1", "C5.2", "", ""],
+      ["2", "C5.1", "", ""],
+    ];
+    expect(renameNode(doc, findNode(doc, "two")!, "C8")).toBe(2);
+    expect(findTable(doc, "t2")!.rows.map((r) => r[1])).toEqual(["C8.2", "C8.1"]);
+    expect(findTable(doc, "t1")!.rows[0]![1]).toBe("C1.1");
+  });
+
+  it("a table known only by its title belongs to one of them", () => {
+    const doc = twins();
+    deleteEntity(doc, "table", "t2");
+    delete findTable(doc, "t1")!.node;
+    expect(tableForNode(doc, "one")?.id).toBe("t1");
+    expect(tableForNode(doc, "two")).toBeUndefined();
   });
 });
 

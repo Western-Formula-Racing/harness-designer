@@ -9,12 +9,11 @@ import {
   isCanSplice,
   isTerminalNode,
   mateOf,
-  nextName,
   unmateConnector,
   nodeForTable,
   tableForNode,
 } from "@/core/doc";
-import { mateConnectors, mergeNodes, spliceNode } from "@/core/graphedit";
+import { mateConnectors, mergeNodes, nextName, spliceNode } from "@/core/graphedit";
 import { isAutoLinkEnabled, isCavityTable } from "@/core/cavity";
 import { isCollapsed } from "@/core/collapse";
 import { renameConnector } from "@/core/renameconnector";

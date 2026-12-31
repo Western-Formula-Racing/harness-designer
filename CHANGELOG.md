@@ -147,6 +147,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **A new connector no longer takes over a deleted one.** The name of a connector whose table or wires are still on the sheet
+  is not given out again, by Insert, paste, a mate or a splice, so its old table and wires do not end up on the new one.
+- **Renaming one of two connectors with the same name**, in an older file, no longer moves the wires, the table or the schematic
+  box of the other. Only the wires its own table confirms go along.
 - **A cable spliced twice gets its own name back** when the splices are deleted, in any order.
 - **Suggested wires no longer join two nodes of a CAN bus past its splice.** On a net with a CAN splice, only a free place
   in a splice is suggested.

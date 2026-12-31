@@ -26,6 +26,7 @@
 import { nodeForTable } from "./doc";
 import { isCavityTable, tableColumns } from "./cavity";
 import { snapTo } from "./geometry";
+import { namesInUse } from "./graphedit";
 import { uid } from "./ids";
 import { copyModule, findModule } from "./modules";
 import { dropLength } from "./wirelengths";
@@ -118,14 +119,12 @@ export function pasteClipping(doc: HarnessDoc, clip: Clipping, at: Point, snap: 
   // Names already spoken for, tables included: a table titled `C9` is read as
   // C9's pin-outs whether or not a connector of that name has been drawn yet,
   // so handing `C9` to a copy would quietly join the two.
-  const taken = new Set<string>();
-  for (const n of doc.nodes) if (n.name.trim()) taken.add(n.name.trim());
-  for (const t of doc.tables) if (t.title?.trim()) taken.add(t.title.trim());
+  const taken = namesInUse(doc);
   const freeName = (like: string): string => {
     const prefix = /^[A-Za-z]+/.exec(like.trim())?.[0] ?? "C";
     let i = 1;
-    while (taken.has(prefix + i)) i++;
-    taken.add(prefix + i);
+    while (taken.has(`${prefix}${i}`.toLowerCase())) i++;
+    taken.add(`${prefix}${i}`.toLowerCase());
     return prefix + i;
   };
 
