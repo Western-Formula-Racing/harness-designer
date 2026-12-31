@@ -846,6 +846,10 @@ export const en = {
     "{from} → {to} goes through mated connectors, so it is two wires and the length typed for it is not used. Give each side a wire of its own, to its half of the pair",
   "validate.lengthBranches": "{from} → {to}: the length is {typed}, but its branches add up to {branches}",
   "validate.lengthCable": "Cable {name}: its wires have different lengths",
+  "validate.lengthSheet":
+    "“{title}” on the sheet is out of date: its lengths are not the ones the wires are cut to now. Insert the wire list again to update it",
+  "validate.lengthSheetOther":
+    "“{title}” on the sheet is out of date: its lengths are not the ones the wires are cut to now. Delete it, and insert the wire list again",
   "toast.netAssigned": "{net}: {n} connected pins updated",
   "toast.netCleared": "Net removed from {n} connected pins",
   "toast.netJoined": "Put on {net}, but it is wired to {other}. Check the wire or the net.",

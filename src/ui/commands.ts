@@ -27,6 +27,7 @@ import { pointerAt } from "@/ui/pointer";
 import { uid } from "@/core/ids";
 import { cavityTable, notesTable, revisionsTable, titleBlock, routedWireList } from "@/core/factories";
 import { sampleDoc } from "@/core/sample";
+import { wireListOnSheet } from "@/core/sheetlist";
 import { LayeredRegistry } from "@/core/registry";
 import type { WireUnit } from "@/core/types";
 import { validateDoc } from "@/core/validate";
@@ -227,8 +228,7 @@ function refreshWireList(app: AppContext): void {
     return;
   }
   const rows = wireListRows(wires, cables);
-  const title = t("table.title.wirelist");
-  const existing = app.doc.tables.find((tb) => tb.kind === "table" && tb.title === title);
+  const existing = wireListOnSheet(t, app.doc);
 
   if (existing) {
     const id = existing.id;
@@ -240,6 +240,7 @@ function refreshWireList(app: AppContext): void {
     }, "wirelist");
     app.store.select({ type: "table", id });
   } else {
+    const title = t("table.title.wirelist");
     insertTable(app, { id: uid("t"), x: 0, y: 0, kind: "table", title, head, rows });
   }
   app.toast.show(t("toast.wirelistUpdated", { n: wires.length }));

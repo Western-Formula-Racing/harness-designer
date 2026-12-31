@@ -25,6 +25,7 @@ import { CUT_FROM_BRANCHES } from "./cutsource";
 import { formatLengthMm, parseCutLengthMm, sameMm } from "./length";
 import { endpointConnector, routeWires, type RoutedWire } from "./routing";
 import { scaleState } from "./scale";
+import { outdatedWireLists, wireListOnSheet } from "./sheetlist";
 import { checkWireEnds } from "./wireends";
 import { wireColorKey } from "./colors";
 import { wireKey } from "./wirekey";
@@ -619,6 +620,23 @@ const wireLengths: ValidationRule = {
   },
 };
 
+/** A wire list on the sheet that somebody would cut the wires wrong from. */
+const sheetWireList: ValidationRule = {
+  id: "sheet-wire-list",
+  run({ doc, t, routes = routeWires(doc), cables = cableStates(doc, routes) }) {
+    const refreshed = wireListOnSheet(t, doc);
+    return outdatedWireLists(t, doc, routes, cables).map((table) => ({
+      rule: "sheet-wire-list",
+      severity: "warning" as const,
+      // inserting it again leaves a second list, or one in the other language, as it is
+      message: t(table === refreshed ? "validate.lengthSheet" : "validate.lengthSheetOther", {
+        title: table.title ?? "",
+      }),
+      target: { type: "table" as const, id: table.id },
+    }));
+  },
+};
+
 /** A wire between attached connectors with no branch path between them. */
 const wireRouting: ValidationRule = {
   id: "wire-routing",
@@ -920,6 +938,7 @@ export const builtinRules: ValidationRule[] = [
   cables,
   wireRouting,
   wireLengths,
+  sheetWireList,
   scaleLoops,
   jointCavities,
   housings,

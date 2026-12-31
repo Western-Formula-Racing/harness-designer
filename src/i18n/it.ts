@@ -858,6 +858,10 @@ export const it = {
     "{from} → {to} passa per dei connettori accoppiati, quindi sono due fili e la lunghezza scritta non viene usata. Dai a ogni lato un filo suo, fino alla sua metà della coppia",
   "validate.lengthBranches": "{from} → {to}: la lunghezza è {typed}, ma i suoi rami sommano {branches}",
   "validate.lengthCable": "Cavo {name}: i suoi fili hanno lunghezze diverse",
+  "validate.lengthSheet":
+    "“{title}” sul foglio non è aggiornata: le sue lunghezze non sono quelle a cui si tagliano ora i fili. Inserisci di nuovo la distinta fili per aggiornarla",
+  "validate.lengthSheetOther":
+    "“{title}” sul foglio non è aggiornata: le sue lunghezze non sono quelle a cui si tagliano ora i fili. Eliminala e inserisci di nuovo la distinta fili",
   "toast.netAssigned": "{net}: {n} pin collegati aggiornati",
   "toast.netCleared": "Rete tolta da {n} pin collegati",
   "toast.netJoined": "Messo su {net}, ma è collegato a {other}. Controlla il filo o la rete.",

@@ -285,10 +285,14 @@ export interface CutLength {
  * made are cut with it, whichever of them its length was typed for. In one that
  * cannot, as in no cable at all, each wire has a length of its own.
  */
-export function cutLengths(doc: HarnessDoc, routes: readonly RoutedWire[]): Map<number, CutLength> {
+export function cutLengths(
+  doc: HarnessDoc,
+  routes: readonly RoutedWire[],
+  cables: readonly CableState[] = cableStates(doc, routes),
+): Map<number, CutLength> {
   const typed = ({ wire }: RoutedWire): boolean => typeof wire.typedMm === "number";
   const out = new Map(routes.map((r) => [r.wire.index, { mm: r.lengthMm, typed: typed(r) }]));
-  for (const { wires, ends, lengthMm } of cableStates(doc, routes)) {
+  for (const { wires, ends, lengthMm } of cables) {
     if (!ends) continue;
     const cut = { mm: lengthMm, typed: wires.some(typed) };
     for (const { wire } of wires) out.set(wire.index, cut);
