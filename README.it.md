@@ -379,8 +379,8 @@ messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a 
 
 - quelle dei fili verso uno splice, che erano di tutto il percorso
 - quelle su cui i due capi non concordano, nelle Note o nella Lunghezza
-- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, `1,200`, un numero sotto 10, una riga senza cavità o
-  un filo attraverso una coppia accoppiata
+- quelle che non sono chiaramente la lunghezza di un filo, come `~990`, `1,200`, un numero sotto 10, una riga senza cavità,
+  un filo attraverso una coppia accoppiata o un connettore con lo stesso nome di un altro
 
 L'apertura sposta le tabelle per far posto alla colonna e dice quante stanno ancora su qualcosa. Il file viene scritto solo alla
 prima modifica o al salvataggio. Un disegno senza lunghezze nelle Note riceve la colonna da **Inserisci → Colonna Lunghezza in ogni tabella cavità**.

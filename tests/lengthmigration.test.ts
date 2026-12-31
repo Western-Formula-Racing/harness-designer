@@ -17,7 +17,7 @@ import { createFileSession } from "@/io/filesession";
 import { DOC_KEY } from "@/io/storage";
 import { Renderer } from "@/render/renderer";
 import { addLengthColumns, movedLengthsMessage } from "@/ui/lengths";
-import { widenAfter } from "@/ui/separate";
+import { widenerFor } from "@/ui/separate";
 import { FakeElement, fakeDocument } from "./fakedom";
 
 vi.mock("@/io/filelink", async (original) => ({
@@ -284,13 +284,18 @@ describe("what is left in Notes", () => {
       ["S 1", "S 1.2", ""],
       ["S/1", "S/1 → W1", ""],
       ["S 1", "s 1", ""],
+      ["S1", "S1->W1.1", ""],
+      ["S1", "S1 --> W1", ""],
+      ["S.1", "S.1", "H"],
     ] as const) {
       const doc = old({ A: [["1", to, pin, "970"]] }, [splice(name)]);
       expect([to, moveNotesToLength(doc)]).toEqual([to, counts({ spliced: 1 })]);
       expect(at(doc, "A")).toEqual(["", "970"]);
     }
-    const other = old({ A: [["1", "S10", "1", "970"]] }, [splice("S1")]);
-    expect(moveNotesToLength(other)).toEqual(counts({ moved: 1 }));
+    for (const name of ["S10", "S1-B"]) {
+      const other = old({ A: [["1", name, "1", "970"]] }, [splice("S1")]);
+      expect(moveNotesToLength(other)).toEqual(counts({ moved: 1 }));
+    }
   });
 
   it("is counted once for a wire to a splice with a note in both tables", () => {
@@ -327,6 +332,49 @@ describe("what is left in Notes", () => {
     }
     for (const text of ["970", "10", "1.25 m", "38.5 in"])
       expect(moveNotesToLength(old({ A: [["1", "B", "1", text]] }))).toEqual(counts({ moved: 1 }));
+  });
+
+  it("is a length the pin at the other end contradicts, though its row does not say where the wire goes", () => {
+    for (const back of ["", "A"])
+      for (const [notes, length] of [
+        ["790", ""],
+        ["", "790"],
+        ["cut-to-790mm", ""],
+      ] as const) {
+        const doc = old({
+          A: [["1", "B", "1", "500"]],
+          B: { length: true, rows: [["1", back, "", notes, length]] },
+        });
+        expect(moveNotesToLength(doc)).toEqual(counts({ differ: 1 }));
+        expect(at(doc, "A")).toEqual(["", "500"]);
+        expect(at(doc, "B")).toEqual([length, notes]);
+      }
+    // with nothing against it the length is moved, and not to a pin that says nothing of the wire
+    const doc = old({ A: [["1", "B", "1", "500"]], B: [["1", "", "", "0.5 m"]] });
+    expect(moveNotesToLength(doc)).toEqual(counts({ moved: 1 }));
+    expect([at(doc, "A"), at(doc, "B")]).toEqual([
+      ["500", ""],
+      ["", "0.5 m"],
+    ]);
+  });
+
+  it("is a length whose other end is typed in another case, or with a space, and says another", () => {
+    const doc = old({ A: [["1", "b", "1", "970"]], B: [["1", "A ", "1", "790"]] });
+    expect(moveNotesToLength(doc)).toEqual(counts({ differ: 1 }));
+    expect([at(doc, "A"), at(doc, "B")]).toEqual([
+      ["", "970"],
+      ["", "790"],
+    ]);
+  });
+
+  it("is that of a connector with the name of another, since nobody can tell whose it is", () => {
+    const spare = { id: "nZ", x: 0, y: 0, kind: "connector", name: "a" };
+    const doc = old({ A: [["1", "B", "1", "970"]], B: [["1", "A", "1"]] }, [spare]);
+    expect(moveNotesToLength(doc)).toEqual(counts({ unclear: 1 }));
+    expect([at(doc, "A"), at(doc, "B")]).toEqual([
+      ["", "970"],
+      ["", ""],
+    ]);
   });
 
   it("is not what says nothing of a length", () => {
@@ -421,6 +469,26 @@ describe("where a length goes", () => {
   });
 });
 
+it("leaves the last drawing, and all that goes with it, when one cannot be converted", () => {
+  const { store, told } = window_();
+  store.load(whole());
+  store.edit((doc) => void (doc.meta.title = "mine"));
+  const mine = store.doc;
+  store.select({ type: "table", id: "tA" });
+  store.setWidener(() => {
+    throw new Error("no room");
+  });
+  for (const resetHistory of [true, false]) {
+    expect(() => store.load(old({ C: [["1", "D", "1", "500"]] }), { resetHistory })).toThrow("no room");
+    expect(store.doc).toBe(mine);
+    expect(store.selection).toEqual({ type: "table", id: "tA" });
+  }
+  expect(told).toHaveLength(1);
+  store.undo();
+  expect(store.doc.meta.title).not.toBe("mine");
+  expect(store.canUndo).toBe(false);
+});
+
 describe("the room for the new columns", () => {
   beforeEach(() => {
     vi.stubGlobal("document", fakeDocument);
@@ -430,10 +498,11 @@ describe("the room for the new columns", () => {
   /** A store that can measure as the one in the window does. */
   const sheet = () => {
     const store = new Store();
-    const svg = new FakeElement("svg") as unknown as SVGSVGElement;
+    const page = { x: 0, y: 0, left: 0, top: 0, width: 800, height: 600 };
+    const svg = Object.assign(new FakeElement("svg"), { getBoundingClientRect: () => page });
     const world = new FakeElement("g") as unknown as SVGGElement;
-    const renderer = new Renderer({ store, t, svg, world });
-    store.setWidener((doc, change) => widenAfter(doc, renderer, store.snapEnabled, change).stuck.length);
+    const renderer = new Renderer({ store, t, svg: svg as unknown as SVGSVGElement, world });
+    store.setWidener(widenerFor(renderer, store));
     const box = (name: string) => renderer.entityBBox({ type: "table", id: `t${name}` })!;
     store.load(whole(), { keepNotes: true });
     return { store, renderer, box, width: box("A").w };
@@ -503,6 +572,26 @@ describe("the room for the new columns", () => {
       if (x === "A") expect(place(store, "B")).toEqual([b, 0]);
       expect(place(store, "A")).not.toEqual([0, 0]);
     }
+  });
+
+  it("counts the wires suggested in grey, which are on the tables from the first drawing on", () => {
+    const { store, renderer, box } = sheet();
+    const far = "SENSOR_POWER_SUPPLY";
+    const doc = old({ A: [["1", "B", "1", "500"]], B: [["1", "A", "1"]], [far]: [["1", "", ""]] });
+    for (const table of doc.tables) {
+      table.head!.push("Net");
+      table.rows.forEach((row) => row.push(""));
+    }
+    findTable(doc, "tA")!.rows.push(["2", "", "", "", "X"]);
+    findTable(doc, `t${far}`)!.rows[0]![4] = "X";
+    doc.nets = [{ name: "X", color: "red", join: "splice" }];
+    findTable(doc, `t${far}`)!.x = 3000;
+    store.load(copy({ ...doc, lengthsMoved: true }));
+    renderer.redrawNow();
+    findTable(doc, "tB")!.x = Math.ceil(box("A").w) + 12;
+    store.load(copy(doc));
+    renderer.redrawNow();
+    expect(box("A").x + box("A").w).toBeLessThanOrEqual(box("B").x);
   });
 
   it("is not looked for beside a slanting branch, only on it", () => {

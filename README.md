@@ -440,8 +440,8 @@ message says how many. These stay in Notes and are counted in the message, to be
 
 - those of wires to a splice, which were the whole run
 - those where the two ends disagree, in Notes or in Length
-- those that are not clearly the length of one wire, such as `~990`, `1,200`, a number under 10, a row with no cavity or a
-  wire across a mated pair
+- those that are not clearly the length of one wire, such as `~990`, `1,200`, a number under 10, a row with no cavity, a wire
+  across a mated pair or a connector with the same name as another
 
 Opening moves tables aside for the new column and says how many still lie on something. The file itself is written only at the
 first edit or save. A drawing with none in Notes gets the column from **Insert → Length column in every cavity table**.

@@ -5,8 +5,8 @@ import { hasTypeLine, isPictureOnly } from "@/core/connectorpins";
 import { connectorType } from "@/core/connectortypes";
 import type { PinInfo } from "@/core/pininfo";
 import type { RowSuggestions } from "@/core/wiresuggest";
-import { suggestionCount } from "@/core/wiresuggest";
-import type { DocMeta, Table } from "@/core/types";
+import { suggestedWires, suggestionCount } from "@/core/wiresuggest";
+import type { DocMeta, HarnessDoc, Table } from "@/core/types";
 import { t as translate } from "@/i18n";
 import type { Translate } from "@/i18n";
 import { drawFace, faceHeight, pictureWidth, typeLabel } from "./connectorface";
@@ -49,6 +49,12 @@ const suggested = new WeakMap<Table, RowSuggestions>();
 export function setSuggestions(table: Table, rows: RowSuggestions | undefined): void {
   if (rows) suggested.set(table, rows);
   else suggested.delete(table);
+}
+
+/** Tells the tables of a drawing what is suggested for them, for one that is measured before it is first drawn. */
+export function suggestAll(doc: HarnessDoc): void {
+  const offers = suggestedWires(doc);
+  for (const table of doc.tables) setSuggestions(table, offers.get(table.id));
 }
 
 /** What a cell with nothing in it says of the wire suggested there. */

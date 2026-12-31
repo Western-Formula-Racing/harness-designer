@@ -48,7 +48,7 @@ import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
 import { collapse, expand } from "./ui/collapse";
 import { movedLengthsMessage } from "./ui/lengths";
-import { widenAfter } from "./ui/separate";
+import { widenerFor } from "./ui/separate";
 import { pickFrom } from "./ui/catalog";
 import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
@@ -105,7 +105,7 @@ const schematic = new SchematicRenderer({
   zoomLabel: schematicZoom,
 });
 // a drawing from before there were Length columns is given them as it is opened
-store.setWidener((doc, change) => widenAfter(doc, renderer, store.snapEnabled, change).stuck.length);
+store.setWidener(widenerFor(renderer, store));
 const dialogs = createDialogs(t);
 const toast = createToasts(toastHost);
 const commands = createCommandRegistry();

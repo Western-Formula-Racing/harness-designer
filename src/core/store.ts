@@ -242,19 +242,27 @@ export class Store {
     // the contact an older file fills its tables with, which is no longer a default
     const contact = (input as { defaults?: { termination?: unknown } } | null)?.defaults?.termination;
     dropTerminations(next, typeof contact === "string" ? contact : "");
+    const previous = this.doc;
+    this.doc = next;
+    let converted: ReturnType<Store["moveLengths"]> = {};
+    try {
+      if (!options.keepNotes) converted = this.moveLengths();
+    } catch (error) {
+      // whoever asked still has the last drawing, and its file: this one must not be saved there
+      this.doc = previous;
+      throw error;
+    }
     if (options.resetHistory !== false) {
       this.undoStack = [];
       this.redoStack = [];
       this.undoBytes = 0;
       this.dropped = 0;
     } else {
-      this.pushHistory(JSON.stringify(this.doc));
+      this.pushHistory(JSON.stringify(previous));
     }
-    this.doc = next;
     this.selection = null;
     this.also = [];
     this.liveSnapshot = null;
-    const converted = options.keepNotes ? {} : this.moveLengths();
     this.persist?.(this.doc);
     this.emit("load", { doc: next, ...(options.reason ? { reason: options.reason } : {}), ...converted });
     this.emit("selection", { selection: null });

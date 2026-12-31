@@ -12,6 +12,7 @@ import {
   isAutoLinkEnabled,
   isBlankCell,
   isCavityTable,
+  resolveDest,
   setCell,
   tableColumns,
   type CavityTable,
@@ -77,31 +78,41 @@ function noteMm(text: string): number | null {
 }
 
 /** A number and the word after it. One that belongs to a name, as in `S1`, `C1.12` or `DR-25`, is not one. */
-const NUMBER = /(?<![\w#-]|\d[.,])(\d+(?:[.,]\d+)*)\s*([^\s\d.,;)]*[²2]?)/g;
-const OTHER_UNIT = /^(?:[mk]?[avw]|awg|ga|[mk]?(?:ohms?|Ω)|[mk]?hz|mm[²2]|nm|°.*|%)$/i;
+const NUMBER = /(?<![\w#]|\w-|\d[.,])(\d+(?:[.,]\d+)*)\s*([^\s\d.,;)]*[²2]?)/g;
+/** One with a unit of length is, whatever is before it: `L700mm`, `cut-to-700 mm`. */
+const MEASURE = /\d\s*(?:[mc]?m|ft|in)(?![\w²])/i;
+const OTHER_UNIT = /^(?:[mk]?[avw](?:[ad]c)?|awg|ga|[mk]?(?:ohms?|Ω)|[mk]?hz|mm[²2]|nm|°.*|%)$/i;
 
 /** Whether a note may be about the length of the wire, if not in a way that can be read: `approx 830`. */
 const mayBeLength = (text: string): boolean =>
   parseLengthMm(text) !== null ||
+  MEASURE.test(text) ||
   [...text.matchAll(NUMBER)].some(
     ([, number = "", unit = ""]) =>
       !OTHER_UNIT.test(unit) &&
       (number.replace(/\D/g, "").length > 1 || (!!unit && parseLengthMm(number + unit) !== null)),
   );
 
+/** A pin or a name as it is compared: one may be typed in another case, or with a space too many. */
+const plain = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\.\s*/g, ".");
+
 /**
  * Finds which of the nodes a text names, by itself or with more after it: `S 1`,
- * `C1.2`, `S/1 → W1`. Names are free text, so they are looked for whole.
+ * `C1.2`, `S/1 → W1`, `S1->W1`. Names are free text, so they are looked for whole.
  */
 function nodeFinder(nodes: readonly HNode[]): (text: string) => HNode | undefined {
   const byName = nodes
-    .map((node) => ({ node, name: node.name.trim().toLowerCase() }))
+    .map((node) => ({ node, name: plain(node.name) }))
     .filter(({ name }) => name)
     .sort((a, b) => b.name.length - a.name.length);
   return (text) => {
-    const lower = text.trim().toLowerCase();
-    return byName.find(({ name }) => lower.startsWith(name) && !/^[\w+-]/.test(lower.slice(name.length)))
-      ?.node;
+    const said = plain(text);
+    const goesOn = (name: string): boolean => /^(?:[\w+]|-(?!-*>))/.test(said.slice(name.length));
+    return byName.find(({ name }) => said.startsWith(name) && !goesOn(name))?.node;
   };
 }
 
@@ -127,7 +138,8 @@ export interface MovedLengths {
  * the note of a wire to a splice, which was the whole run up to the connector
  * past it and would have the piece cut too long; two ends that say different
  * things, in Notes or in Length; the wire of a mated pair, whose far end is
- * another wire; a row with no cavity; and a number that can be read two ways.
+ * another wire; a row with no cavity, or a connector with the name of another;
+ * and a number that can be read two ways.
  *
  * Every cavity table gets the column if there was anything to look at. Returns
  * null, with the drawing untouched, when there was not.
@@ -135,27 +147,48 @@ export interface MovedLengths {
 export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
   interface Wire {
     splice: boolean;
-    /** the connectors at its ends, or null when its row has no cavity */
+    /** the connectors at its ends, or null when it is not certain which pins those are */
     ends: [string, string] | null;
+    /** the notes to be moved, which are those of tables still without lengths */
     notes: { row: string[]; col: number; text: string; linked: boolean }[];
     /** what each end gives as the length, null where it is not clear */
     given: (number | null)[];
-    /** one of the notes is in a table still without lengths */
-    pending: boolean;
   }
   const nodeAt = nodeFinder(doc.nodes);
   const spliceAt = nodeFinder(doc.nodes.filter(isSpliceNode));
+  const bearers = new Map<string, number>();
+  for (const { name } of doc.nodes) bearers.set(plain(name), (bearers.get(plain(name)) ?? 0) + 1);
+  const isShared = (name: string): boolean => (bearers.get(plain(name)) ?? 0) > 1;
 
-  /** One key for a wire from either end, though the end at a splice may be written with no cavity. */
+  /** The pins whose rows send a wire to a pin, by that pin. */
+  const arrivals = new Map<string, Set<string>>();
+  for (const { table, cols, owner } of cavityTables(doc))
+    for (const row of table.rows) {
+      const dest = resolveDest(row, cols);
+      const cavity = cell(row, cols.cavity);
+      if (!dest || isBlankCell(cavity)) continue;
+      const at = plain(`${dest.connector}.${dest.cavity}`);
+      arrivals.set(at, (arrivals.get(at) ?? new Set()).add(plain(`${owner}.${cavity}`)));
+    }
+
+  /** One key for a wire from either end, though one end may not say where it goes, or not to which pin. */
   const wireOf = ({ table, cols, owner }: CavityTable, row: string[], index: number) => {
     const to = destLabel(row, cols);
     // rows with no cavity are not the two ends of anything
-    const from = `${owner}.${cell(row, cols.cavity) || `#${index}`}`;
+    const from = plain(`${owner}.${cell(row, cols.cavity) || `#${index}`}`);
     const near = spliceAt(owner) ?? spliceAt(table.title ?? "");
-    const far = spliceAt(to);
-    const key =
-      !near === !far ? wireKey(from, to) : near ? `${to}|${near.name}` : `${from}|${far?.name ?? ""}`;
-    return { to, key, splice: !!(near ?? far) };
+    const far = spliceAt(to) ?? spliceAt(cell(row, cols.dest));
+    if (near ?? far) {
+      const key =
+        near && far ? wireKey(from, plain(to)) : near ? `${plain(to)}|${near.name}` : `${from}|${far!.name}`;
+      return { to, key, splice: true, vague: false };
+    }
+    const vague = !resolveDest(row, cols);
+    const others = vague
+      ? [...(arrivals.get(from) ?? [])].filter((pin) => !to || pin.startsWith(`${plain(to)}.`))
+      : [];
+    const other = others.length === 1 ? others[0]! : to;
+    return { to: other, key: wireKey(from, plain(other)), splice: false, vague };
   };
 
   const wires = new Map<string, Wire>();
@@ -171,23 +204,26 @@ export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
       if (!to || (!noted && isBlankCell(typed))) return;
       let wire = wires.get(key);
       if (!wire) {
-        const ends: Wire["ends"] = isBlankCell(cell(row, cols.cavity))
-          ? null
-          : [owner.trim(), nodeAt(to)?.name.trim() ?? ""];
-        wires.set(key, (wire = { splice, ends, notes: [], given: [], pending: false }));
+        const far = nodeAt(to)?.name ?? "";
+        const certain = !isBlankCell(cell(row, cols.cavity)) && !isShared(owner) && !isShared(far);
+        wires.set(
+          key,
+          (wire = { splice, ends: certain ? [owner.trim(), far.trim()] : null, notes: [], given: [] }),
+        );
       }
       if (!isBlankCell(typed)) wire.given.push(parseCutLengthMm(typed));
       if (!noted) return;
       wire.given.push(noteMm(text));
-      wire.notes.push({ row, col, text, linked: isAutoLinkEnabled(table) });
-      if (pending) wire.pending = true;
+      // a row that says nothing of a wire has its note read, and keeps it
+      if (pending && destLabel(row, cols))
+        wire.notes.push({ row, col, text, linked: isAutoLinkEnabled(table) });
     });
   }
 
   const out: MovedLengths = { moved: 0, spliced: 0, differ: 0, unclear: 0 };
   const agreed = new Map<string, Wire>();
   for (const [key, wire] of wires) {
-    if (!wire.pending) continue;
+    if (!wire.notes.length) continue;
     const clear = wire.given.filter((mm) => mm !== null);
     if (wire.splice) out.spliced++;
     else if (!wire.ends || !clear.length || crossesJoint(doc, ...wire.ends)) out.unclear++;
@@ -206,12 +242,13 @@ export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
     const { length } = ct.cols;
     if (length === undefined) continue;
     ct.table.rows.forEach((row, index) => {
-      const notes = agreed.get(wireOf(ct, row, index).key)?.notes;
+      const { key, vague } = wireOf(ct, row, index);
+      const notes = agreed.get(key)?.notes;
       if (!notes || !isBlankCell(cell(row, length))) return;
-      // the other end of the wire is given it as well, as when it is typed
+      // the other end of the wire is given it as well, as when it is typed, if it says that it is that
       const note =
         notes.find((n) => n.row === row) ??
-        (isAutoLinkEnabled(ct.table) ? notes.find((n) => n.linked) : undefined);
+        (!vague && isAutoLinkEnabled(ct.table) ? notes.find((n) => n.linked) : undefined);
       if (note) setCell(row, length, note.text);
     });
   }

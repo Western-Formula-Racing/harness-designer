@@ -21,7 +21,9 @@ import { moveModule, pluggedInto } from "@/core/modules";
 import { OVERLAP_GAP, freeSpot, overlaps, overlapsAny, separate } from "@/core/overlap";
 import type { Item } from "@/core/overlap";
 import { buildSchematic } from "@/core/schematic";
+import type { Store, Widener } from "@/core/store";
 import type { HarnessDoc, Point, Rect } from "@/core/types";
+import { suggestAll } from "@/render/tables";
 import { showsBoard, showsSchematic } from "./viewmode";
 
 /** Clear space left round a box in the schematic: the wires run in it. */
@@ -481,6 +483,14 @@ export function widenAfter(
     return doc.tables.filter((t) => widthOf(t.id) > (before.get(t.id) ?? Infinity)).map((t) => t.id);
   });
 }
+
+/** What `Store` makes room with as it converts a drawing that has just been read. */
+export const widenerFor =
+  (renderer: RendererApi, store: Store): Widener =>
+  (doc, change) => {
+    suggestAll(doc);
+    return widenAfter(doc, renderer, store.snapEnabled, change).stuck.length;
+  };
 
 /** A table that was moved to make room, and where it was. */
 export interface Moved {
