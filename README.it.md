@@ -376,6 +376,10 @@ e Verifica lo segnala.
 - **Importare un CSV** tiene le lunghezze che contiene, e toglie quella all'altro capo di ogni filo che manda altrove o che non ha
   più. Eliminare o rinominare la colonna della cavità, Verso o PIN toglie le lunghezze non più sicure. Un messaggio lo dice. Senza
   la colonna Lunghezza una tabella non dice nulla, e vale la lunghezza all'altro capo.
+- **Eliminare** un connettore o una tabella toglie le lunghezze che per questo non sono più sicure, ed eliminare uno splice quelle
+  misurate fino a lì. Un messaggio lo dice quando il filo c'è ancora.
+- Una **distinta fili sul foglio** tiene le lunghezze che aveva quando è stata inserita. La Verifica avvisa quando non sono più
+  quelle a cui si tagliano i fili: inseriscila di nuovo per aggiornarla.
 
 **Lunghezze nelle Note.** Passano da sole alla nuova colonna la prima volta che si apre il disegno, una volta sola, e un
 messaggio dice quante. Restano nelle Note, contate nel messaggio, da scrivere a mano:

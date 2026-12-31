@@ -294,8 +294,8 @@ A CAN bus is one trunk with short branches to its nodes. To add a node, cut into
 - **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
   `CAN1-3`, of the same kind. A grounded shield is carried through the splice.
 - **Delete** a CAN splice and the trunk is joined again, with its node disconnected. The joined wire is as long as its two
-  pieces when both are known. Otherwise a length typed for one is cleared, and a message says so. With more than one node on
-  it, all its wires are disconnected.
+  pieces when both are known. Otherwise a length typed for one is cleared, and a message says so. If only one piece was in a
+  cable, the whole wire is in that cable. With more than one node on it, all its wires are disconnected.
 - **Connect** and **Rewire…** leave a net with CAN splices alone, since they would bring all of it to one point.
 - **Suggested wires** on such a net go only to a free place in a CAN splice, never from one node to another.
 - What is on `H` and `L` of a CAN splice cannot be dragged from one to the other.
@@ -438,6 +438,10 @@ millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length
 - **Importing a CSV** keeps the lengths in it, and clears the one at the other end of each wire it sends elsewhere or leaves out.
   Deleting or renaming the cavity, To or PIN column clears the lengths that are no longer sure. A message says so. Without its
   Length column a table has no say, and the length at the other end counts.
+- **Deleting** a connector or a table clears the lengths that are no longer sure because of it, and deleting a splice those
+  measured to it. A message says so when the wire is still there.
+- A **wire list on the sheet** keeps the lengths it was inserted with. Check warns when they are no longer the ones the wires
+  are cut to: insert the wire list again to update it.
 
 **Drawings with lengths in Notes.** They move to Length by themselves the first time the drawing is opened, once, and a
 message says how many. These stay in Notes and are counted in the message, to be entered by hand:

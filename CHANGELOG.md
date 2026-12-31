@@ -29,7 +29,11 @@ All notable changes to this project are documented here. The format follows
 - **Add mate** gives the other half a Length column even when the first connector has none. The lengths are not copied.
 - **Plugins:** `lengthMm` is the typed cut length and `branchMm` the sum of the branches. `load` says which lengths were moved out
   of Notes. The text key `book.length` is now `table.head.wireLength`.
-- **Deleting a CAN splice says when the bus was cut**, where the trunk could not be joined again.
+- **Check says when a wire list on the sheet is out of date**: when its lengths are not the ones the wires are cut to now, as in
+  one inserted by an earlier version with the sums of the branches. Insert the wire list again to update it.
+- **Deleting a CAN splice says when the bus was cut**, where the trunk could not be joined again. It keeps the cable of the trunk,
+  whichever side of the splice it was on.
+- **A wire dragged onto a splice or a pin that its other end already has a wire to is refused.** The two became one without a word.
 - **View a whole CAN bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through, or press _View bus_ in
   Nets, to see the trunk with all its splices and nodes in one window, with lengths, cables and every wire pin by pin. What is
   missing or not joined is in red, and a click on a splice or connector goes to it on the sheet.
