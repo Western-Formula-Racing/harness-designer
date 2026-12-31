@@ -50,48 +50,66 @@ export function openCanBusOfNet(app: AppContext, net: string): void {
 export function openCanBus(app: AppContext, key?: string): void {
   const { t } = app;
   const buses = canBuses(app.doc);
-  let bus = buses.find((b) => b.key === key) ?? buses[0];
+  const bus = buses.find((b) => b.key === key) ?? buses[0];
   if (!bus) {
     app.toast.show(t("toast.noCanBus"));
     return;
   }
+  let shown = bus.key;
   let picked = "";
+  let redraw = (): void => {};
+  // others can change a shared drawing while the window is open
+  const unfollow = app.store.on("doc", () => redraw());
   void openDialog<boolean>({
     title: t("canBus.title"),
     className: "dialog--canbus",
     confirmLabel: t("canBus.close"),
     fillBody: (body, close) => {
       body.classList.add("nets");
-      const content = div("canbus");
-      const show = (next: CanBus): void => {
-        bus = next;
-        content.replaceChildren(
-          ...render(app, next, (node) => {
+      redraw = () => {
+        const focused = body.contains(document.activeElement);
+        const now = canBuses(app.doc);
+        const current = now.find((b) => b.key === shown) ?? now[0];
+        if (!current) {
+          body.replaceChildren(words("p", "canbus__warn", t("toast.noCanBus")));
+          return;
+        }
+        shown = current.key;
+        const which =
+          now.length > 1
+            ? select(
+                now.map((b) => ({ value: b.key, label: titleOf(b) })),
+                shown,
+                t("canBus.which"),
+                (value) => {
+                  shown = value;
+                  redraw();
+                },
+              )
+            : null;
+        const content = div("canbus");
+        content.append(
+          ...render(app, current, (node) => {
             picked = node;
             close();
           }),
         );
+        const next = [
+          which ? line(t("canBus.which"), which) : words("p", "canbus__which", titleOf(current)),
+          content,
+        ];
+        // redrawn for nothing it would lose its place, and close the list of buses
+        if (next.every((el, i) => el.isEqualNode(body.children[i] ?? null))) return;
+        body.replaceChildren(...next);
+        if (focused) which?.focus();
       };
-      if (buses.length > 1)
-        body.append(
-          line(
-            t("canBus.which"),
-            select(
-              buses.map((b) => ({ value: b.key, label: titleOf(b) })),
-              bus!.key,
-              t("canBus.which"),
-              (value) => show(buses.find((b) => b.key === value)!),
-            ),
-          ),
-        );
-      else body.append(words("p", "canbus__which", titleOf(bus!)));
-      body.append(content);
-      show(bus!);
+      redraw();
       return null;
     },
     confirmValue: () => true,
     cancelValue: () => false,
   }).then(() => {
+    unfollow();
     if (picked) reveal(app, picked);
   });
 }

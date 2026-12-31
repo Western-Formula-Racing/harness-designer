@@ -59,6 +59,7 @@ export function insertTable(app: AppContext, table: Table): void {
   app.store.edit((doc) => {
     far = placeTable(app, doc, table);
   }, "insert");
+  if (app.store.refused) return;
   app.store.select({ type: "table", id: table.id });
   if (far) tellPlacedFar(app, table.id);
 }
@@ -81,9 +82,9 @@ function waitingSpot(app: AppContext, doc: HarnessDoc): Point {
 
 /**
  * Makes a connector with its pin table, joined to nothing: written first and
- * laid out later. Returns the id of the table.
+ * laid out later. Returns the id of the table, or null when it was not taken.
  */
-export function addConnector(app: AppContext): string {
+export function addConnector(app: AppContext): string | null {
   let id = "";
   app.store.edit((doc) => {
     const snap = app.store.snapEnabled;
@@ -108,7 +109,7 @@ export function addConnector(app: AppContext): string {
     placeTable(app, doc, table);
     id = table.id;
   }, "add-connector");
-  return id;
+  return app.store.refused ? null : id;
 }
 
 /**

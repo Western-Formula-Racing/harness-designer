@@ -451,6 +451,7 @@ export const it = {
   /* ---------------- plugin ---------------- */
   "plugins.title": "Plugin",
   "plugins.installed": "Installati",
+  "plugins.builtinsOnly": "In un progetto condiviso funzionano solo i plugin di serie.",
   "plugins.none": "Nessun plugin installato.",
   "plugins.addFromUrl": "Aggiungi da URL…",
   "plugins.addFromFile": "Aggiungi da file…",
@@ -546,6 +547,21 @@ export const it = {
   "toast.pinMovedMate": "{name} ora è sul pin {pin}, e {mate} si è spostato con lui",
   "toast.rewire.splice": "{from} e {to} unite con il nuovo splice {splice}",
   "toast.branchSplit": "Il ramo da {len} è stato diviso: scrivi la lunghezza dei due pezzi",
+  "edit.lost.gone": "Quello in cui stavi scrivendo non c'è più nel disegno.",
+  "edit.lost.columns": "Le colonne di questa tabella sono cambiate.",
+  "edit.lost.pin": "Questa riga ora è un altro pin.",
+  "edit.changed": "Qualcuno ha scritto “{text}” qui.",
+  "edit.emptied": "Qualcuno ha svuotato questo campo.",
+  "edit.again": "Quello che hai scritto è ancora nel campo: Invio lo scrive, Esc lo lascia perdere.",
+  "edit.kept": "Quello che hai scritto è ancora nel campo: copialo se ti serve e premi Esc.",
+  "edit.first": "Quello che hai scritto prima è ancora nel suo campo: premi lì Invio o Esc.",
+  "edit.nothing": "Non è stato scritto nulla.",
+  "toast.drawingMoved":
+    "Qualcuno ha cambiato il disegno sotto il puntatore, quindi non è stato fatto nulla. Riprova.",
+  "toast.windowPaused":
+    "Le modifiche sono in pausa. Quello che hai già fatto resta in questa finestra: vai avanti quando il collegamento torna.",
+  "toast.windowKept":
+    "Quello che hai fatto è ancora in questa finestra. Riguardalo e premi Fatto per metterlo nel disegno com'è adesso.",
   "toast.drawingChanged":
     "Il disegno è cambiato mentre la domanda era aperta, quindi non è stato fatto nulla. Riprova.",
   "toast.rewire.moved": "Filo {from} spostato su {to}",

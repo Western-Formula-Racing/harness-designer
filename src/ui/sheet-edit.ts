@@ -24,7 +24,7 @@ import {
 } from "@/core/cavity";
 import { fixedType } from "@/core/fixedpins";
 import { lerpPoint } from "@/core/geometry";
-import type { HarnessDoc, Point, Rect, Selection, Table } from "@/core/types";
+import type { HarnessDoc, HNode, Point, Rect, Selection, Table } from "@/core/types";
 import { typeLabel } from "@/render/connectorface";
 import { HEAD_ROW, ROW_H, TITLE_ROW, TYPE_ROW, cellAt, cellRect, titleBlockLayout } from "@/render/tables";
 import { textWidth } from "@/render/svg";
@@ -36,11 +36,15 @@ import { assignConnectorType } from "./connectortype";
 import { openModule } from "./moduleWindow";
 import { assignNetTo, assignNewNet } from "./nets";
 import { cellView } from "./cellview";
-import { openColorPicker } from "./colorpicker";
-import { openInlineEditor } from "./inline-edit";
+import { closeColorPicker, openColorPicker } from "./colorpicker";
+import { holdCell, holdRows, holdText, readCell, rowOf, writeHeld } from "./heldtext";
+import type { HeldCell, HeldText } from "./heldtext";
+import { closeInlineEditor, isInlineEditing, openInlineEditor } from "./inline-edit";
+import type { NextField } from "./inline-edit";
 import { connectorOfRow, openWirePinMenu, openWireToMenu, unwireRow } from "./wireto";
 import { openMenu } from "./menu";
 import { renameFromInput } from "./rename";
+import type { EditOptions } from "@/core/store";
 import type { MenuItem, MenuSearch } from "./menu";
 
 /**
@@ -92,6 +96,14 @@ export function editTargetFrom(element: Element | null): EditTarget | null {
 /** Opens the editor suited to the given element. Returns false if it cannot be edited here. */
 export function editOnSheet(app: AppContext, target: EditTarget): boolean {
   const { selection } = target;
+  if (app.store.shared) {
+    // a text that was refused is not left behind for another
+    closeInlineEditor();
+    if (isInlineEditing()) {
+      app.toast.error(app.t("edit.first"));
+      return false;
+    }
+  }
   // among the tables it is the cell that is picked, and not a thing on the sheet that Delete would take away
   if (cellView() && selection.type === "table") return editTable(app, selection.id, target.row, target.col);
   app.store.select(selection);
@@ -137,6 +149,15 @@ export function editOnSheet(app: AppContext, target: EditTarget): boolean {
 }
 
 /* ---------------- tables ---------------- */
+
+/** Edits a cell from an entry of a menu: the one the menu was opened on, wherever it is once the entry is picked. */
+export function editCellItem(app: AppContext, id: string, row: number, col: number): () => void {
+  const held = holdCell(app, id, row, col);
+  return () => {
+    const at = rowOf(app, held);
+    if (at !== null) editOnSheet(app, { selection: { type: "table", id }, row: at, col });
+  };
+}
 
 function editTable(app: AppContext, id: string, row?: number, col?: number): boolean {
   const table = findTable(app.store.doc, id);
@@ -201,10 +222,8 @@ function editTable(app: AppContext, id: string, row?: number, col?: number): boo
 
   // where the wire goes is picked: the connector, and then its pin
   if (row >= 0 && isCavityTable(table) && (col === columns.dest || col === columns.destPin)) {
-    const type = (): void => {
-      const fresh = findTable(app.store.doc, id);
-      if (fresh) editCellText(app, fresh, row, col, rect);
-    };
+    const held = holdCell(app, id, row, col);
+    const type = (): void => typeInstead(app, held, rect);
     const at = { tableId: id, row, at: underCell(app, id, row, col, rect), type };
     const to = col === columns.destPin ? connectorOfRow(app.doc, id, row) : "";
     if ((to && openWirePinMenu(app, at, to)) || openWireToMenu(app, at)) return true;
@@ -229,21 +248,30 @@ function underCell(app: AppContext, id: string, row: number, col: number, rect: 
 function editConnectorName(app: AppContext, table: Table): boolean {
   const { id } = table;
   const node = nodeForTable(app.store.doc, table);
+  const held = node ? holdName(app, node) : holdCell(app, id, TITLE_ROW, 0);
   openInlineEditor({
     rect: NOWHERE,
     place: () => cellView()?.rectOf(id, TITLE_ROW, 0) ?? null,
-    value: node ? node.name : (table.title ?? ""),
+    value: held.was,
     onCommit: (value, next) => {
+      const write = (): boolean => {
+        if (!node) return commitTitle(app, id, value);
+        // the title is all there is of the connector here, so it is not left without one
+        return !value.trim() || commitName(app, node.id, value);
+      };
+      if (!writeHeld(app, held, value, write, true)) return false;
       if (next !== "none") cellView()?.goTo(id, 0, 0);
-      if (!node) {
-        commitCell(app, id, TITLE_ROW, 0, value);
-        return;
-      }
-      // the title is all there is of the connector here, so it is not left without one
-      if (value.trim()) renameFromInput(app, node.id, value);
     },
   });
   return true;
+}
+
+const holdName = (app: AppContext, node: HNode): HeldText =>
+  holdText(() => findNode(app.store.doc, node.id)?.name);
+
+function commitName(app: AppContext, id: string, name: string): boolean {
+  renameFromInput(app, id, name);
+  return !app.store.refused;
 }
 
 /** Empties a cell, the way its own list would: a net or a wire goes from everywhere it is written. */
@@ -268,58 +296,101 @@ export function clearCell(app: AppContext, id: string, row: number, col: number)
 function editCellText(app: AppContext, table: Table, row: number, col: number, rect: Rect): boolean {
   const id = table.id;
   const cells = cellView();
+  const held = holdCell(app, id, row, col);
+  /** what a box of the cell is where it is now */
+  const at = <T>(box: (row: number) => T | null): T | null => {
+    const now = held.row();
+    return typeof now === "number" ? box(now) : null;
+  };
   openInlineEditor({
     rect,
-    ...(cells ? { place: () => cells.rectOf(id, row, col) } : {}),
-    value: readCell(table, row, col),
+    follow: () =>
+      at((now) => {
+        const fresh = findTable(app.doc, id);
+        return fresh ? cellRect(fresh, now, col) : null;
+      }),
+    ...(cells ? { place: () => at((now) => cells.rectOf(id, now, col)) } : {}),
+    value: held.was,
     fontSize: row === TITLE_ROW ? 12 : 11,
     align: row === TITLE_ROW ? "center" : "left",
     onCommit: (value, next) => {
-      commitCell(app, id, row, col, value);
-      const step = nextCell(app.store.doc, id, row, col, next);
-      if (!step) return;
-      // on the sheet the next cell opens by itself; among the tables the keyboard goes on from it
-      if (cells) cells.goTo(id, step.row, step.col);
-      else editTable(app, id, step.row, step.col);
+      if (!commitHeld(app, held, value, true)) return false;
+      return () => {
+        const step = at((now) => nextCell(app.store.doc, id, now, col, next));
+        if (!step) return;
+        // on the sheet the next cell opens by itself; among the tables the keyboard goes on from it
+        if (cells) cells.goTo(id, step.row, step.col);
+        else editTable(app, id, step.row, step.col);
+      };
     },
   });
   return true;
 }
 
-const readCell = (table: Table, row: number, col: number): string => {
-  if (row === TITLE_ROW) return table.title ?? "";
-  if (row === HEAD_ROW) return table.head?.[col] ?? "";
-  return table.rows[row]?.[col] ?? "";
-};
+/** Opens the cell a list was opened from to be typed in, where it is by now. */
+function typeInstead(app: AppContext, held: HeldCell, rect: Rect): void {
+  const row = rowOf(app, held);
+  const table = findTable(app.store.doc, held.tableId);
+  if (row === null || !table) return;
+  const box = app.store.shared ? (cellRect(table, row, held.col) ?? rect) : rect;
+  editCellText(app, table, row, held.col, box);
+}
 
-function commitCell(app: AppContext, id: string, row: number, col: number, value: string): void {
+/** Writes a cell that was opened a while ago, in a field (`typed`) or by picking. False when it was not written. */
+const commitHeld = (app: AppContext, held: HeldCell, value: string, typed: boolean): boolean =>
+  writeHeld(
+    app,
+    held,
+    value,
+    () => {
+      const row = held.row();
+      return typeof row === "number" && commitCell(app, held.tableId, row, held.col, value);
+    },
+    typed,
+  );
+
+/** The row, the heading or the title is the one that was meant: whoever kept it has found it again. */
+const ANCHORED: EditOptions = { anchored: true };
+
+/** Writes a cell of the drawing as it is now. False when a shared project refused it. */
+function commitCell(app: AppContext, id: string, row: number, col: number, value: string): boolean {
   if (row === TITLE_ROW) return commitTitle(app, id, value);
   if (row === HEAD_ROW) {
     let heading: CellWrite = {};
-    app.store.edit((doc) => {
-      heading = writeHeading(doc, id, col, value);
-    }, "cell");
+    app.store.edit(
+      (doc) => {
+        heading = writeHeading(doc, id, col, value);
+      },
+      "cell",
+      ANCHORED,
+    );
+    if (app.store.refused) return false;
     const table = findTable(app.store.doc, id);
     if (heading.refused && table) tellFixed(app, table, "columns");
     if (heading.unmeasured) app.toast.show(app.t("toast.lengthsCleared"));
-    return;
+    return true;
   }
 
   let written: CellWrite = {};
-  const changed = app.store.edit((doc) => {
-    written = writeCell(doc, id, row, col, value);
-  }, "cell");
+  const changed = app.store.edit(
+    (doc) => {
+      written = writeCell(doc, id, row, col, value);
+    },
+    "cell",
+    ANCHORED,
+  );
+  if (app.store.refused) return false;
   if (written.refused === "pins") {
     const table = findTable(app.store.doc, id);
     if (table) tellFixed(app, table, "pins");
-    return;
+    return true;
   }
   if (written.refused) {
     const key = written.refused === "taken" ? "catalog.nameTaken" : "catalog.nameRequired";
     app.toast.error(app.t(key, { name: value.trim() }));
-    return;
+    return true;
   }
-  if (!changed) return;
+  if (!changed) return true;
   if (written.unmeasured) {
     const table = findTable(app.store.doc, id);
     const out = !table?.rows[row] || isFreeRow(table.rows[row], tableColumns(table));
@@ -327,6 +398,7 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
   }
   if (written.link) tellLinked(app, written.link);
   warnIfNetsJoined(app, id, row);
+  return true;
 }
 
 /** Says why the pins of a connector, or the columns that hold them, were left as they are: its type fixes them. */
@@ -338,19 +410,24 @@ export function tellFixed(app: AppContext, table: Table, what: "pins" | "columns
 }
 
 /** Two tables never share a name, and a connector's table keeps the connector's. */
-function commitTitle(app: AppContext, id: string, value: string): void {
+function commitTitle(app: AppContext, id: string, value: string): boolean {
   const table = findTable(app.store.doc, id);
-  if (!table || value === (table.title ?? "")) return;
+  if (!table || value === (table.title ?? "")) return true;
   const refused = titleProblem(app.store.doc, table, value);
   if (refused) {
     const name = nodeForTable(app.store.doc, table)?.name ?? "";
     app.toast.error(app.t(refused === "taken" ? "toast.titleTaken" : "toast.titleUnlinked", { name }));
-    return;
+    return true;
   }
-  app.store.edit((doc) => {
-    const target = findTable(doc, id);
-    if (target) target.title = value;
-  }, "cell");
+  app.store.edit(
+    (doc) => {
+      const target = findTable(doc, id);
+      if (target) target.title = value;
+    },
+    "cell",
+    ANCHORED,
+  );
+  return !app.store.refused;
 }
 
 /** The two ends of the wire a row holds, as the tables write them, or null when it holds none. */
@@ -399,7 +476,7 @@ function nextCell(
   id: string,
   row: number,
   col: number,
-  step: "none" | "forward" | "back" | "up" | "down",
+  step: NextField,
 ): { row: number; col: number } | null {
   if (step === "none") return null;
   const table = findTable(doc, id);
@@ -452,9 +529,10 @@ function openChoiceMenu(
     search?: MenuSearch;
   },
 ): void {
-  const now = readCell(table, row, col).trim();
+  const held = holdCell(app, table.id, row, col);
+  const now = held.was.trim();
   const holds = options.holds ?? ((choice: Choice, written: string): boolean => written === choice.value);
-  const pick = options.pick ?? ((value: string): void => commitCell(app, table.id, row, col, value));
+  const pick = options.pick ?? ((value: string): void => void commitHeld(app, held, value, false));
   const items: MenuItem[] = [{ header: options.header }];
   for (const choice of options.choices) {
     items.push({
@@ -472,8 +550,7 @@ function openChoiceMenu(
         options.pickOther();
         return;
       }
-      const fresh = findTable(app.store.doc, table.id);
-      if (fresh) editCellText(app, fresh, row, col, rect);
+      typeInstead(app, held, rect);
     },
   });
   items.push({
@@ -511,6 +588,7 @@ const netSearch: MenuSearch = { query: "" };
 /** The nets of the drawing, each with its colour, and a way to make another. */
 function openNetMenu(app: AppContext, table: Table, row: number, col: number, rect: Rect): void {
   const { t } = app;
+  const still = holdRows(app, table.id);
   openChoiceMenu(app, table, row, col, rect, {
     header: t("menu.netPick"),
     choices: netsByName(app.doc).map((net) => ({
@@ -520,17 +598,20 @@ function openNetMenu(app: AppContext, table: Table, row: number, col: number, re
     })),
     other: t("menu.netNew"),
     clear: t("menu.netClear"),
-    pick: (name) => assignNetTo(app, table.id, row, name),
-    pickOther: () => void assignNewNet(app, table.id, row),
+    pick: (name) => void (still() && assignNetTo(app, table.id, row, name)),
+    pickOther: () => void (still() && assignNewNet(app, table.id, row)),
     holds: (choice, written) => netKey(choice.value) === netKey(written),
     search: netSearch,
   });
 }
 
 function openColorPickerOnSheet(app: AppContext, table: Table, row: number, col: number): void {
+  const held = holdCell(app, table.id, row, col);
   openColorPicker({
-    value: readCell(table, row, col),
-    onPick: (value) => commitCell(app, table.id, row, col, value),
+    value: held.was,
+    onPick: (value) => {
+      if (!commitHeld(app, held, value, false)) closeColorPicker();
+    },
   });
 }
 
@@ -558,12 +639,10 @@ function titleFieldAt(app: AppContext, table: Table, point: Point): number {
   return y < ROW_H * 2 ? TITLE_FIELDS.indexOf("title") : TITLE_FIELDS.indexOf("description");
 }
 
-function editTitleBlock(app: AppContext, table: Table, index: number): boolean {
-  const meta = app.store.doc.meta;
-  const layout = titleBlockLayout(meta, app.t);
-  const field = TITLE_FIELDS[Math.max(0, Math.min(TITLE_FIELDS.length - 1, index))] ?? "title";
-
-  const rects: Record<TitleField, Rect> = {
+/** Where the fields of a title block are on the sheet. */
+function titleRects(app: AppContext, table: Table): Record<TitleField, Rect> {
+  const layout = titleBlockLayout(app.store.doc.meta, app.t);
+  return {
     title: { x: table.x + 2, y: table.y + 10, w: layout.X1 - 4, h: ROW_H },
     description: { x: table.x + 2, y: table.y + ROW_H * 2 + 10, w: layout.X1 - 4, h: ROW_H },
     partNumber: { x: table.x + layout.X1 + 2, y: table.y + 8, w: layout.X2 - layout.X1 - 4, h: ROW_H },
@@ -586,22 +665,32 @@ function editTitleBlock(app: AppContext, table: Table, index: number): boolean {
       h: ROW_H,
     },
   };
+}
+
+function editTitleBlock(app: AppContext, table: Table, index: number): boolean {
+  const field = TITLE_FIELDS[Math.max(0, Math.min(TITLE_FIELDS.length - 1, index))] ?? "title";
+  const held = holdText(() => app.store.doc.meta[field]);
 
   openInlineEditor({
-    rect: rects[field],
-    value: meta[field],
+    rect: titleRects(app, table)[field],
+    follow: () => {
+      const fresh = findTable(app.store.doc, table.id);
+      return fresh ? titleRects(app, fresh)[field] : null;
+    },
+    value: held.was,
     fontSize: field === "title" || field === "company" ? 13 : 11,
     onCommit: (value, next) => {
-      app.store.edit((doc) => {
-        doc.meta[field] = value;
-      }, "meta");
-      if (next === "forward" || next === "down") {
-        const i = TITLE_FIELDS.indexOf(field);
-        if (i < TITLE_FIELDS.length - 1) editTitleBlock(app, table, i + 1);
-      } else if (next === "back" || next === "up") {
-        const i = TITLE_FIELDS.indexOf(field);
-        if (i > 0) editTitleBlock(app, table, i - 1);
-      }
+      const write = (): boolean => {
+        app.store.edit((doc) => {
+          doc.meta[field] = value;
+        }, "meta");
+        return !app.store.refused;
+      };
+      if (!writeHeld(app, held, value, write, true)) return false;
+      const i = TITLE_FIELDS.indexOf(field);
+      if ((next === "forward" || next === "down") && i < TITLE_FIELDS.length - 1)
+        return () => void editTitleBlock(app, table, i + 1);
+      if ((next === "back" || next === "up") && i > 0) return () => void editTitleBlock(app, table, i - 1);
     },
   });
   return true;
@@ -610,54 +699,75 @@ function editTitleBlock(app: AppContext, table: Table, index: number): boolean {
 /* ---------------- labels, branches, nodes ---------------- */
 
 function editInline(app: AppContext, id: string): boolean {
-  const doc = app.store.doc;
-  const inline = findInline(doc, id);
-  if (!inline) return false;
-  const segment = findSegment(doc, inline.seg);
-  const ends = segment ? segmentEnds(doc, segment) : null;
-  if (!ends) return false;
+  const { store } = app;
+  const box = (): Rect | null => {
+    const inline = findInline(store.doc, id);
+    const segment = inline && findSegment(store.doc, inline.seg);
+    const ends = segment ? segmentEnds(store.doc, segment) : null;
+    if (!inline || !ends) return null;
+    const point = lerpPoint(ends[0], ends[1], inline.t);
+    const width = Math.max(60, textWidth(inline.text, 11, true) + 24);
+    return { x: point.x - width / 2, y: point.y - 9, w: width, h: 18 };
+  };
+  const rect = box();
+  if (!rect) return false;
 
-  const point = lerpPoint(ends[0], ends[1], inline.t);
-  const width = Math.max(60, textWidth(inline.text, 11, true) + 24);
+  const held = holdText(() => findInline(store.doc, id)?.text);
   const write = (value: string): void => {
-    app.store.beginLive();
-    app.store.live((d) => {
+    store.beginLive();
+    store.live((d) => {
       const it = findInline(d, id);
       if (it) it.text = value;
     }, "live");
   };
   openInlineEditor({
-    rect: { x: point.x - width / 2, y: point.y - 9, w: width, h: 18 },
-    value: inline.text,
+    rect,
+    follow: box,
+    value: held.was,
     align: "center",
-    // the label follows the keys, and all the typing is one undo step
-    onInput: write,
+    // the label follows the keys, and all the typing is one undo step. Among several people it is
+    // written at the end: half a word is nobody else's business, and meanwhile they write too
+    ...(store.shared ? {} : { onInput: write }),
     onCommit: (value) => {
-      write(value);
-      app.store.endLive("inline");
+      const end = (): boolean => {
+        write(value);
+        store.endLive("inline");
+        return !store.refused;
+      };
+      if (!writeHeld(app, held, value, end, true)) return false;
     },
-    onCancel: () => app.store.cancelLive(),
+    onCancel: () => store.cancelLive(),
   });
   return true;
 }
 
 function editSegment(app: AppContext, id: string): boolean {
-  const doc = app.store.doc;
-  const segment = findSegment(doc, id);
-  const ends = segment ? segmentEnds(doc, segment) : null;
-  if (!segment || !ends) return false;
+  const box = (): Rect | null => {
+    const segment = findSegment(app.store.doc, id);
+    const ends = segment ? segmentEnds(app.store.doc, segment) : null;
+    if (!ends) return null;
+    const middle = lerpPoint(ends[0], ends[1], 0.5);
+    return { x: middle.x - 45, y: middle.y - 22, w: 90, h: 16 };
+  };
+  const rect = box();
+  if (!rect) return false;
 
-  const middle = lerpPoint(ends[0], ends[1], 0.5);
+  const held = holdText(() => findSegment(app.store.doc, id)?.len);
   openInlineEditor({
-    rect: { x: middle.x - 45, y: middle.y - 22, w: 90, h: 16 },
-    value: segment.len,
+    rect,
+    follow: box,
+    value: held.was,
     align: "center",
     fontSize: 12,
     onCommit: (value) => {
-      app.store.edit((d) => {
-        const s = findSegment(d, id);
-        if (s) s.len = value.trim();
-      }, "segment");
+      const write = (): boolean => {
+        app.store.edit((d) => {
+          const s = findSegment(d, id);
+          if (s) s.len = value.trim();
+        }, "segment");
+        return !app.store.refused;
+      };
+      if (!writeHeld(app, held, value, write, true)) return false;
     },
   });
   return true;
@@ -667,14 +777,22 @@ function editNode(app: AppContext, id: string): boolean {
   const node = findNode(app.store.doc, id);
   if (!node) return false;
 
-  const width = Math.max(70, textWidth(node.name, 12.5, true) + 30);
+  const box = (it: HNode): Rect => {
+    const width = Math.max(70, textWidth(it.name, 12.5, true) + 30);
+    return { x: it.x - width / 2, y: it.y - 34, w: width, h: 18 };
+  };
+  const held = holdName(app, node);
   openInlineEditor({
-    rect: { x: node.x - width / 2, y: node.y - 34, w: width, h: 18 },
-    value: node.name,
+    rect: box(node),
+    follow: () => {
+      const fresh = findNode(app.store.doc, id);
+      return fresh ? box(fresh) : null;
+    },
+    value: held.was,
     align: "center",
     fontSize: 12.5,
     onCommit: (value) => {
-      renameFromInput(app, id, value);
+      if (!writeHeld(app, held, value, () => commitName(app, id, value), true)) return false;
     },
   });
   return true;

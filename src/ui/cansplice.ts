@@ -111,6 +111,7 @@ async function ask(
       if (node && table) Object.assign(table, { x: node.x, y: node.y + 40 });
       settleNewTable(doc, app.renderer, snap, result.made.table);
     }, "can-splice");
+    if (app.store.refused) return;
     // the edit is a callback, so the compiler does not see that it wrote the result
     const done = result as CanOutcome;
     if (!done.ok) {

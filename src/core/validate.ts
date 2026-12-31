@@ -3,7 +3,15 @@ import { cableMismatches, cableStates, type CableState } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
-import { findNode, isCanSplice, nodeForTable, tableForNode, titleMatchesName } from "./doc";
+import {
+  findNode,
+  isCanSplice,
+  nodeForTable,
+  notesIn,
+  notesTable,
+  tableForNode,
+  titleMatchesName,
+} from "./doc";
 import {
   cavityTables,
   cell,
@@ -66,14 +74,12 @@ const noteReferences: ValidationRule = {
   id: "note-references",
   run({ doc, t }) {
     const issues: Issue[] = [];
-    const notesTable = doc.tables.find(
-      (tb) => tb.kind === "table" && /^(note|notes)\b/i.test(tb.title ?? ""),
-    );
-    if (!notesTable) return issues;
-    const known = new Set(notesTable.rows.map((r) => String(r[0] ?? "").trim()));
+    const notes = notesTable(doc);
+    if (!notes) return issues;
+    const known = new Set(notes.rows.map((r) => String(r[0] ?? "").trim()));
 
     const check = (refs: string, what: string, target: Issue["target"]): void => {
-      for (const num of refs.match(/\d+/g) ?? []) {
+      for (const num of notesIn(refs)) {
         if (!known.has(num)) {
           issues.push({
             rule: "note-references",

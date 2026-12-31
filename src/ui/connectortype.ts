@@ -35,6 +35,7 @@ function resizing(
   app.store.edit((doc) => {
     moved = growTable(doc, app.renderer, app.store.snapEnabled, tableId, () => change(doc));
   }, reason);
+  if (app.store.refused) return [];
   if (moved.length) {
     const names = moved.map(({ id }) => findTable(app.doc, id)?.title || app.t("props.table.title"));
     app.toast.show(app.t("toast.connectorMoved", { names: names.join(", ") }));
@@ -130,8 +131,13 @@ export async function assignConnectorType(app: AppContext, tableId: string): Pro
   const asked = JSON.stringify(now);
   const rename = await askAboutPins(app, now, type);
   // what was agreed to is what the question said, and nothing that has changed since
-  if (rename === null || JSON.stringify(findTable(app.doc, tableId)) !== asked) return;
+  if (rename === null) return;
+  if (JSON.stringify(findTable(app.doc, tableId)) !== asked) {
+    app.toast.error(t("toast.drawingChanged"));
+    return;
+  }
   resizing(app, tableId, (doc) => void setConnectorType(doc, tableId, type.id, rename), "connector-type");
+  if (app.store.refused) return;
   app.toast.show(
     t("toast.connectorType", { name: nameOf(app, now), type: typeLabel(type, t), n: type.labels.length }),
   );

@@ -2,6 +2,7 @@ import "./styles/app.css";
 
 import { APP_VERSION } from "./app/version";
 import type { AppContext, SidebarSection } from "./app/context";
+import { page } from "./app/page";
 import { Store } from "./core/store";
 import { findTable } from "./core/doc";
 import { tableColumns } from "./core/cavity";
@@ -118,29 +119,36 @@ initViewMode(views);
 const PANEL = { report: "report", plugins: "plugins", guide: "guide", pluginGuide: "plugin-guide" } as const;
 let lastIssues: Issue[] | undefined;
 
-const file = createFileSession({
-  store,
-  toast,
-  dialogs,
-  t,
-  openWithoutLink: () => fileInput.click(),
-  linkChanged: () => autosave.save(),
-  pickSave: async (names) => {
-    const choice = await pickFrom(app, {
-      title: t("saves.open"),
-      items: names.map((name) => ({ key: name, name: name.replace(/\.json$/i, ""), detail: "" })),
-      current: file.name ?? "",
-      clearable: false,
-      newLabel: t("saves.elsewhere"),
+const { project } = page;
+
+/** The file and the browser copy of a drawing that is this person's alone; a project has neither. */
+const own = project
+  ? null
+  : createFileSession({
+      store,
+      toast,
+      dialogs,
+      t,
+      openWithoutLink: () => fileInput.click(),
+      linkChanged: () => autosave?.save(),
+      pickSave: async (names) => {
+        const choice = await pickFrom(app, {
+          title: t("saves.open"),
+          items: names.map((name) => ({ key: name, name: name.replace(/\.json$/i, ""), detail: "" })),
+          current: own?.name ?? "",
+          clearable: false,
+          newLabel: t("saves.elsewhere"),
+        });
+        if (choice?.type === "pick") return { name: choice.key };
+        return choice?.type === "new" ? "elsewhere" : null;
+      },
     });
-    if (choice?.type === "pick") return { name: choice.key };
-    return choice?.type === "new" ? "elsewhere" : null;
-  },
-});
+const file = (project?.file ?? own)!;
 
 const app: AppContext = {
   store,
   file,
+  ...(project ? { project } : {}),
   renderer,
   schematic,
   t,
@@ -266,45 +274,54 @@ const app: AppContext = {
   },
 };
 
+const builtinPlugin = (name: string): string =>
+  new URL(`${import.meta.env.BASE_URL}plugins/${name}`, document.baseURI).href;
+
 app.plugins = createPluginHost({
   getApp: () => app,
   builtins: [
-    { kind: "builtin", value: new URL("./plugins/metraggi.js", document.baseURI).href },
-    { kind: "builtin", value: new URL("./plugins/connettore-tondo.js", document.baseURI).href },
+    { kind: "builtin", value: builtinPlugin("metraggi.js") },
+    { kind: "builtin", value: builtinPlugin("connettore-tondo.js") },
   ],
+  // a plugin acts as whoever loads it, which in a project is on everybody's drawing
+  builtinsOnly: project !== undefined,
 });
 
 /* ---------------- autosave ---------------- */
 
 let storageWarned = false;
 
-const autosave = createAutosave({
-  storage: { get: safeGet, set: safeSet, remove: safeRemove },
-  doc: () => store.doc,
-  link: () => file.link(),
-  safe: () => file.safe(),
-  // the other tabs share the same storage, so they have to be told the
-  // latest autosave is no longer theirs
-  onSaved: announceDocSaved,
-  onFailed: (result) => {
-    if (storageWarned) return;
-    storageWarned = true;
-    toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
-  },
-});
+const autosave =
+  own &&
+  createAutosave({
+    storage: { get: safeGet, set: safeSet, remove: safeRemove },
+    doc: () => store.doc,
+    link: () => own.link(),
+    safe: () => own.safe(),
+    // the other tabs share the same storage, so they have to be told the
+    // latest autosave is no longer theirs
+    onSaved: announceDocSaved,
+    onFailed: (result) => {
+      if (storageWarned) return;
+      storageWarned = true;
+      toast.error(t(result === "quota" ? "toast.storageFull" : "toast.storageOff"));
+    },
+  });
 
-store.setPersister(() => {
-  // the file on disk, when one is linked, is where the work really lives; the
-  // browser's own copy below stays as the safety net for a drawing with no file
-  file.queueAutosave();
-  autosave.queue();
-});
+if (own && autosave) {
+  store.setPersister(() => {
+    // the file on disk, when one is linked, is where the work really lives; the
+    // browser's own copy below stays as the safety net for a drawing with no file
+    own.queueAutosave();
+    autosave.queue();
+  });
 
-// a page that is closed or put away may never get to the end of the delay
-window.addEventListener("pagehide", () => autosave.flush());
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") autosave.flush();
-});
+  // a page that is closed or put away may never get to the end of the delay
+  window.addEventListener("pagehide", () => autosave.flush());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") autosave.flush();
+  });
+}
 
 /* ---------------- event wiring ---------------- */
 
@@ -579,18 +596,18 @@ attachSchematicInteraction({
 fileInput.addEventListener("change", () => {
   const picked = fileInput.files?.[0];
   fileInput.value = "";
-  if (!picked) return;
+  if (!picked || !own) return;
   readDocFile(picked)
     .then((parsed) => {
       if (isConfig(parsed)) throw new Error(t("config.notDrawing"));
       // this route cannot give back a file to write to: nothing stays linked
-      file.detach();
+      own.detach();
       // normalizeDoc takes any structure, so an incomplete document can no
       // longer leave the application in an unrecoverable state
       // the fit is the business of the load listener, which knows which of the
       // two views is on screen and can fit one that is not yet
       store.load(parsed, { reason: "open" });
-      file.openedAs(picked.name);
+      own.openedAs(picked.name);
       toast.show(t("toast.opened"));
     })
     .catch((err: unknown) => {
@@ -609,20 +626,24 @@ window.addEventListener("wheel", () => closeInlineEditor(), { passive: true });
 
 /* ---------------- multiple tabs ---------------- */
 
-watchOtherTabs(() => toast.show(t("toast.otherTab")));
+if (own) watchOtherTabs(() => toast.show(t("toast.otherTab")));
 
 /* ---------------- startup ---------------- */
 
-// a drawing left open under a key another build used is carried over rather
-// than silently abandoned
-adoptAutosaveFrom(["harness.doc.v2", "harnessDoc"]);
-const restored = autosave.restore();
-// the sample is nobody's work: like the Sample command, it starts clean
-if (!restored.doc) file.detach();
-store.load(restored.doc ?? sampleDoc(t), { reason: "init" });
-if (restored.unreadable) toast.error(t("toast.autosaveUnreadable", { key: UNREADABLE_KEY }));
-void file.restore(restored.link, restored.safe);
+if (own && autosave) {
+  // a drawing left open under a key another build used is carried over rather
+  // than silently abandoned
+  adoptAutosaveFrom(["harness.doc.v2", "harnessDoc"]);
+  const restored = autosave.restore();
+  // the sample is nobody's work: like the Sample command, it starts clean
+  if (!restored.doc) own.detach();
+  store.load(restored.doc ?? sampleDoc(t), { reason: "init" });
+  if (restored.unreadable) toast.error(t("toast.autosaveUnreadable", { key: UNREADABLE_KEY }));
+  void own.restore(restored.link, restored.safe);
+}
+project?.open(store);
 app.refreshUi();
+project?.attach(app);
 requestAnimationFrame(fitViewsIfNeeded);
 
 void app.plugins.loadAll().then(() => app.refreshUi());
@@ -674,7 +695,7 @@ function offerUpdate(registration: ServiceWorkerRegistration): void {
 
 // opened from file:// (the single-file copy) there is nothing to cache, and
 // service workers are not even allowed on that protocol
-if ("serviceWorker" in navigator && import.meta.env.PROD && location.protocol !== "file:") {
+if (own && "serviceWorker" in navigator && import.meta.env.PROD && location.protocol !== "file:") {
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register(new URL("sw.js", document.baseURI).href)

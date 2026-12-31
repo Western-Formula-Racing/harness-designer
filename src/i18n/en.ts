@@ -447,6 +447,7 @@ export const en = {
   /* ---------------- plugins ---------------- */
   "plugins.title": "Plugins",
   "plugins.installed": "Installed",
+  "plugins.builtinsOnly": "In a shared project only the built-in plugins work.",
   "plugins.none": "No plugins installed.",
   "plugins.addFromUrl": "Add from URL…",
   "plugins.addFromFile": "Add from file…",
@@ -541,6 +542,20 @@ export const en = {
   "toast.pinMovedMate": "{name} is now on pin {pin}, and {mate} moved with it",
   "toast.rewire.splice": "{from} and {to} joined through the new splice {splice}",
   "toast.branchSplit": "The {len} branch was split: type the length of the two pieces",
+  "edit.lost.gone": "What you were writing in is not in the drawing any more.",
+  "edit.lost.columns": "The columns of this table have changed.",
+  "edit.lost.pin": "This row is another pin now.",
+  "edit.changed": "Somebody has written “{text}” here.",
+  "edit.emptied": "Somebody has emptied this.",
+  "edit.again": "What you typed is still in the field: Enter writes it, Esc gives it up.",
+  "edit.kept": "What you typed is still in the field: copy it if you need it, and press Esc.",
+  "edit.first": "What you typed before is still in its field: press Enter or Esc there first.",
+  "edit.nothing": "Nothing was written.",
+  "toast.drawingMoved": "Somebody changed the drawing under the pointer, so nothing was done. Try again.",
+  "toast.windowPaused":
+    "Editing is paused. What you have done stays in this window: go on when the connection is back.",
+  "toast.windowKept":
+    "What you did is still in this window. Look at it again, and press Done to put it in the drawing as it is now.",
   "toast.drawingChanged": "The drawing changed while the question was open, so nothing was done. Try again.",
   "toast.rewire.moved": "Wire {from} moved to {to}",
   "toast.rewire.made": "Connected {from} to {to}",

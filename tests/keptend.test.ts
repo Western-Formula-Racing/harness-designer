@@ -184,24 +184,21 @@ describe("a wire dropped where the details differ", () => {
     "does nothing to a drawing changed meanwhile, answered %s",
     async (answer) => {
       const store = setUp();
-      const error = vi.fn();
       const choose = (): Promise<typeof answer> => {
         store.edit((doc) => void (doc.segments[0]!.len = "900 mm"));
         return Promise.resolve(answer);
       };
       const app = {
         t,
-        get doc() {
-          return store.doc;
-        },
         dialogs: { choose },
-        toast: { error },
       } as unknown as AppContext;
-      dropEnd(store, ["A.1", "B.1"], ["C", 0], (conflict, splice) => askWireDetails(app, conflict, splice));
+      const notify = dropEnd(store, ["A.1", "B.1"], ["C", 0], (conflict, splice) =>
+        askWireDetails(app, conflict, splice),
+      );
       await settled();
       expect(goes(store.doc, "A")).toEqual(["B.1"]);
       // cancelled, there is nothing to say
-      expect(error.mock.calls).toEqual(answer ? [[t("toast.drawingChanged")]] : []);
+      expect(notify.mock.calls).toEqual(answer ? [[t("toast.drawingChanged"), "error"]] : []);
     },
   );
 });

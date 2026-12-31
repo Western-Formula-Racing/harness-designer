@@ -78,8 +78,15 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     x: number;
     y: number;
     live: boolean;
+    letGo: () => void;
   } | null = null;
   let target: PinSpot | null = null;
+  /**
+   * Somebody else has changed the drawing since the target was marked, and the
+   * pointer has or has not moved since. A hand that is still means the pin it
+   * was on, and not the one that has come under it.
+   */
+  let changed: "no" | "still" | "moved" = "no";
   let at = { x: 0, y: 0 };
   let frame = 0;
   let marker: HTMLElement | null = null;
@@ -91,6 +98,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
   let labelSize = { width: 0, height: 0 };
 
   const stop = (): void => {
+    held?.letGo();
     held = null;
     target = null;
     cancelAnimationFrame(frame);
@@ -127,12 +135,27 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     labelSize = { width: label.offsetWidth, height: label.offsetHeight };
   };
 
+  /** A pin after the view was drawn again. One that is not to be seen any more is shown by nothing. */
+  const shownAgain = (spot: PinSpot): PinSpot => {
+    if (spot.shownBy.every((el) => el.isConnected)) return spot;
+    for (const el of host.querySelectorAll("[data-pin], [data-row]")) {
+      const now = opts.spotOf(el);
+      if (now?.table === spot.table && now.pin === spot.pin) return now;
+    }
+    return { ...spot, shownBy: [] };
+  };
+
   const show = (): void => {
     if (!held || !marker || !label) return;
-    const el = document.elementFromPoint(at.x, at.y);
-    const spot = el && host.contains(el) ? opts.spotOf(el) : null;
-    target = spot?.table === held.from.table ? spot : null;
-    const elsewhere = !!spot && !target;
+    let elsewhere = false;
+    if (changed === "still") target = target && shownAgain(target);
+    else {
+      const el = document.elementFromPoint(at.x, at.y);
+      const spot = el && host.contains(el) ? opts.spotOf(el) : null;
+      target = spot?.table === held.from.table ? spot : null;
+      elsewhere = !!spot && !target;
+      changed = "no";
+    }
     const boxes = target?.shownBy.map((node) => node.getBoundingClientRect()) ?? [];
     marker.hidden = !boxes.length;
     if (boxes.length) {
@@ -182,6 +205,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
       x: ev.clientX,
       y: ev.clientY,
       live: false,
+      letGo: app.store.hold(),
     };
   };
 
@@ -193,6 +217,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
       return;
     }
     at = { x: ev.clientX, y: ev.clientY };
+    if (changed === "still") changed = "moved";
     if (held.live) return;
     if (Math.abs(at.x - held.x) < DRAG_THRESHOLD_PX && Math.abs(at.y - held.y) < DRAG_THRESHOLD_PX) return;
     held.live = true;
@@ -210,7 +235,8 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     if (!held || held.pointerId !== ev.pointerId) return;
     if (held.live) {
       at = { x: ev.clientX, y: ev.clientY };
-      show();
+      // until the view has marked another pin after a change, the last one marked is the one that is meant
+      if (changed === "no") show();
     }
     const { from, name, live } = held;
     const to = live ? target : null;
@@ -221,7 +247,7 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
       moved = movePin(doc, from.table, from.pin, to.pin);
     }, "move-pin");
     const done = moved as MovedPin | null;
-    if (!done) return;
+    if (!done || app.store.refused) return;
     opts.onMoved?.(from.table, to.pin);
     app.toast.show(
       done.mate
@@ -249,6 +275,17 @@ export function attachPinDrag(app: AppContext, host: HTMLElement | SVGElement, o
     described = null;
     // an undo or an edit may leave something else on the pin than what was picked up
     const table = findTable(app.doc, held.from.table);
-    if (!table || pinContent(app.doc, table, held.from.pin) !== held.content) stop();
+    const same = !!table && pinContent(app.doc, table, held.from.pin) === held.content;
+    if (reason !== "outside") {
+      if (!same) stop();
+      return;
+    }
+    changed = "still";
+    const { cavity } = table ? tableColumns(table) : {};
+    const to = target;
+    if (same && (!to || table.rows.some((row) => cell(row, cavity) === to.pin))) return;
+    const { live } = held;
+    stop();
+    if (live) app.toast.error(t("toast.drawingMoved"));
   });
 }

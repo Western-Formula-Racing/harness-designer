@@ -9,6 +9,7 @@
  */
 import type { ChooseOptions, ConfirmOptions, DialogsApi, DialogSection, PromptOptions } from "@/app/context";
 import type { Translate } from "@/i18n";
+import { forgetHold, hold } from "./holds";
 
 const FOCUSABLE_SELECTOR = [
   "button:not([disabled])",
@@ -40,6 +41,12 @@ export interface DialogConfig<T> {
    * something to click on.
    */
   fillBody(body: HTMLElement, submit: () => void): HTMLElement | null;
+  /**
+   * Does what the window is for before it closes. False leaves it open: what was
+   * done in it could not be taken. After `renew` it is about the drawing as it is
+   * by then, and no longer as it was when the window opened.
+   */
+  finish?(renew: () => void): boolean;
   confirmValue(): T;
   cancelValue(): T;
 }
@@ -64,6 +71,8 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const seq = ++idSeed;
     openDialogs++;
+    // the answer is about the drawing the question was put on
+    let letGo = hold();
 
     const backdrop = document.createElement("div");
     backdrop.className = "backdrop";
@@ -82,7 +91,7 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     const body = document.createElement("div");
     body.className = "dialog__body";
     body.id = `dialog-body-${seq}`;
-    const initialFocus = config.fillBody(body, () => close(config.confirmValue()));
+    const initialFocus = config.fillBody(body, () => confirm());
     // The body describes the window only when it is prose: if it holds a
     // field, that field's label is already the useful part and repeating it is
     // just noise.
@@ -100,7 +109,18 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
       openDialogs = Math.max(0, openDialogs - 1);
       backdrop.remove();
       if (previous && previous.isConnected) previous.focus();
+      letGo();
       resolve(value);
+    };
+
+    const renew = (): void => {
+      letGo();
+      forgetHold();
+      letGo = hold();
+    };
+    const confirm = (): void => {
+      if (closed || config.finish?.(renew) === false) return;
+      close(config.confirmValue());
     };
 
     let cancel: HTMLButtonElement | null = null;
@@ -127,7 +147,7 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
     confirmButton.type = "button";
     confirmButton.className = config.danger ? "btn btn--danger" : "btn btn--primary";
     confirmButton.textContent = config.confirmLabel;
-    confirmButton.addEventListener("click", () => close(config.confirmValue()));
+    confirmButton.addEventListener("click", confirm);
     actions.append(confirmButton);
 
     dialog.addEventListener("keydown", (ev: KeyboardEvent) => {
@@ -143,7 +163,7 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
         const target = ev.target;
         if (target instanceof HTMLButtonElement || target instanceof HTMLTextAreaElement) return;
         ev.preventDefault();
-        close(config.confirmValue());
+        confirm();
         return;
       }
       if (ev.key === "Tab") {

@@ -75,6 +75,7 @@ export function addNetColumns(app: AppContext): void {
       addNetColumn(doc, app.t("table.head.net")),
     ).widened.length;
   }, "net-column");
+  if (app.store.refused) return;
   app.toast.show(app.t(n ? "toast.netColumnAdded" : "toast.netColumnNone", { n }));
 }
 
@@ -90,6 +91,7 @@ export function assignNetTo(app: AppContext, tableId: string, row: number, name:
     }
     result = assignNet(doc, tableId, row, name);
   }, "net");
+  if (app.store.refused) return;
   if (result.joinedTo.length) {
     app.toast.error(app.t("toast.netJoined", { net: name, other: result.joinedTo.join(", ") }));
   } else if (result.pins > 1) {
@@ -167,6 +169,15 @@ function report(app: AppContext, name: string, result: ConnectResult): void {
   app.toast.show(parts.join(" "), parts.length > 2 || result.left > 1 ? { duration: 9000 } : {});
 }
 
+/** What a question about wiring a net is about: what would be done, and the pins and the wires it is done to. */
+function aboutWiring(doc: HarnessDoc, name: string, rewire: boolean): string {
+  const graph = buildNetGraph(doc);
+  const pins = netState(doc, name, graph)?.pins.map((pin) => pin.id) ?? [];
+  const joined = new Set(pins.map((id) => graph.rootOf(id)));
+  const wires = graph.wires.filter((wire) => joined.has(graph.rootOf(wire.a)));
+  return JSON.stringify([connectNet(cloneDoc(doc), name, rewire), pins, wires]);
+}
+
 /**
  * Wires what is missing on a net. It is tried on a copy first: when the wires
  * already there would have to go, or a new splice is put on the sheet, the
@@ -223,15 +234,19 @@ export async function connectNetFlow(app: AppContext, name: string, afresh = fal
     };
   }
   if (question) {
-    const asked = JSON.stringify(app.doc);
+    const asked = aboutWiring(app.doc, name, rewire);
     if (!(await app.dialogs.confirm(question))) return;
-    // what was agreed to is what the question said: on a drawing changed since, it is asked again
-    if (JSON.stringify(app.doc) !== asked) return connectNetFlow(app, name, afresh);
+    // what was agreed to is what the question said: when that has changed since, it is asked again
+    if (aboutWiring(app.doc, name, rewire) !== asked) {
+      app.toast.error(t("toast.drawingChanged"));
+      return connectNetFlow(app, name, afresh);
+    }
   }
   let result: ConnectResult | undefined;
   app.store.edit((doc) => {
     result = connectNet(doc, name, rewire);
   }, "connect-net");
+  if (app.store.refused) return;
   app.focusNet(name);
   // the schematic arranges itself by what is wired to what, so new wires can
   // move it right out of the window
@@ -306,6 +321,7 @@ function renderNet(app: AppContext, state: NetState, graph: NetGraph): HTMLEleme
     app.store.edit((doc) => {
       problem = renameNet(doc, net.name, next);
     }, "net-rename");
+    if (app.store.refused) return false;
     if (problem) app.toast.error(t(`toast.netName.${problem as RenameProblem}`, { name: next.trim() }));
     else if (lit) app.focusNet(next);
     return !problem;
@@ -509,6 +525,7 @@ function render(app: AppContext, body: HTMLElement): void {
     }
     const first = !app.doc.nets?.length;
     const type = asNetType(draft.type);
+    const wanted = { ...draft, name };
     // taken before the edit, which draws the panel again and keeps what is typed
     input.value = "";
     draft = { name: "", type: "" };
@@ -522,6 +539,13 @@ function render(app: AppContext, body: HTMLElement): void {
         widenTables(doc, app.renderer, app.store.snapEnabled, () => addNetColumn(doc, t("table.head.net")));
       }
     }, "net-add");
+    if (app.store.refused) {
+      const field = document.querySelector<HTMLInputElement>("#nets-new");
+      draft = wanted;
+      if (field) field.value = wanted.name;
+      refreshPanel(PANEL_ID);
+      return;
+    }
     document.getElementById("nets-new")?.focus();
     document
       .querySelector(`.netcard[aria-label="${CSS.escape(name)}"]`)
@@ -601,6 +625,7 @@ function searchField(
   const input = document.createElement("input");
   input.type = "text";
   input.id = "nets-search";
+  input.dataset["search"] = "";
   input.autocomplete = "off";
   input.spellcheck = false;
   input.placeholder = t("nets.search");

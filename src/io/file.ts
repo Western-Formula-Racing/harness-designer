@@ -85,10 +85,10 @@ export function downloadBlob(blob: Blob, filename: string): void {
  */
 export const serializeDoc = (doc: HarnessDoc): string => JSON.stringify(doc, null, 1);
 
-/** Saves the document as a `.json` download. */
-export function saveDocToFile(doc: HarnessDoc): void {
+/** Saves the document as a `.json` download, called after its title block unless a name is given. */
+export function saveDocToFile(doc: HarnessDoc, name?: string): void {
   const blob = new Blob([serializeDoc(doc)], { type: "application/json;charset=utf-8" });
-  downloadBlob(blob, documentFileName(doc, "json"));
+  downloadBlob(blob, name === undefined ? documentFileName(doc, "json") : fileNameOf(name, "json"));
 }
 
 /**

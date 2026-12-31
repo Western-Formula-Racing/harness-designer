@@ -21,6 +21,7 @@ import { onLocaleChange } from "@/i18n";
 import type { Translate } from "@/i18n";
 import { notePointer } from "./pointer";
 import { settleSheetDrop } from "./separate";
+import { showsBoard } from "./viewmode";
 
 /** Node snap radius, in screen pixels, converted through the zoom. */
 const SNAP_RADIUS_PX = 14;
@@ -97,6 +98,8 @@ export function attachInteraction(opts: {
   let drag: DragState | null = null;
   let pan: PanState | null = null;
   let pinch: PinchState | null = null;
+  /** what is done with the pointers that are down is about the drawing as it was when the first went down */
+  let letGo = (): void => {};
   /** a press that is a click until the pointer moves */
   let click: { target: Selection | null; ev: PointerEvent } | null = null;
 
@@ -190,6 +193,7 @@ export function attachInteraction(opts: {
   const branchStep = (world: Point): void => {
     const nearId = renderer.nodeNear(world, snapRadius());
     let targetId = nearId;
+    const wasNew = branchNew;
     store.edit((doc) => {
       if (!targetId) {
         const created = createJunction(doc, snap(world.x), snap(world.y));
@@ -200,6 +204,11 @@ export function attachInteraction(opts: {
       }
       if (branchPrev && branchPrev !== targetId) connectNodes(doc, branchPrev, targetId);
     }, "branch");
+    if (store.refused) {
+      // no node was made to go on from
+      branchNew = wasNew;
+      return;
+    }
     if (!targetId) return;
     branchPrev = targetId;
     renderer.branchPreviewTo = world;
@@ -223,6 +232,7 @@ export function attachInteraction(opts: {
     }
     pinch = null;
     pointers.clear();
+    letGo();
   };
 
   const pinchGeometry = (): PinchState | null => {
@@ -279,6 +289,8 @@ export function attachInteraction(opts: {
     // an edit in progress is closed before acting on the sheet
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body) active.blur();
+    letGo();
+    letGo = store.hold();
 
     // The double click is recognized here rather than through the browser's
     // `dblclick`: the sheet is redrawn between the two clicks, so `dblclick`
@@ -453,22 +465,28 @@ export function attachInteraction(opts: {
   /**
    * What a drop means for a module: a connector let go of over a socket goes into
    * it, and one pulled out of its socket is out. True when it went in, and has no
-   * place of its own to be found.
+   * place of its own to be found. `shown` is the socket that was marked for it.
    */
-  const settlePlug = (id: string): boolean => {
-    const over = plugUnder(id);
+  const settlePlug = (
+    id: string,
+    shown: RendererApi["plugTarget"],
+    say: (message: string) => void,
+  ): boolean => {
+    let over = plugUnder(id);
+    // in a shared project another may have come under the pointer since
+    if (store.shared && over?.socket.id !== shown?.place.socket.id) over = undefined;
     const was = pluggedInto(store.doc, id);
     if (over?.fit === "yes") {
       store.live((doc) => void plugIn(doc, id, over.module.id, over.socket.id), "move");
       if (was?.socket !== over.socket) {
-        opts.notify?.(t("toast.plugged", { name: nameOf(id), module: over.module.name }));
+        say(t("toast.plugged", { name: nameOf(id), module: over.module.name }));
       }
       return true;
     }
-    if (over) opts.notify?.(t("module.wrongType"));
+    if (over) say(t("module.wrongType"));
     if (was) {
       store.live((doc) => void unplug(doc, id), "move");
-      opts.notify?.(t("toast.unplugged", { name: nameOf(id), module: was.module.name }));
+      say(t("toast.unplugged", { name: nameOf(id), module: was.module.name }));
     }
     return false;
   };
@@ -528,23 +546,29 @@ export function attachInteraction(opts: {
     if (pointers.size < 2) pinch = null;
     if (pan && pan.pointerId === ev.pointerId) pan = null;
     if (drag && drag.pointerId === ev.pointerId) {
+      const shown = renderer.plugTarget;
       renderer.plugTarget = null;
       if (drag.live) {
         if (aborted) store.cancelLive();
         else {
+          const said: string[] = [];
           // a drop on top of something is nudged to the nearest free place, in the same undo step
-          const pluggedIn = drag.kind === "node" && settlePlug(drag.id);
+          const pluggedIn =
+            drag.kind === "node" && settlePlug(drag.id, shown, (message) => said.push(message));
           if (
             !pluggedIn &&
             (drag.kind === "node" || drag.kind === "table" || drag.kind === "module") &&
             settleSheetDrop({ store, renderer }, drag.kind, drag.id, ev.shiftKey) === "far"
           )
-            opts.notify?.(t("toast.dropFar"));
+            said.push(t("toast.dropFar"));
           store.endLive("moved");
+          // what a drop did is said once it is done, and not when it was refused
+          if (!store.refused) for (const message of said) opts.notify?.(message);
         }
       }
       drag = null;
     }
+    if (!pointers.size) letGo();
     releaseCapture(ev.pointerId);
   };
 
@@ -625,6 +649,33 @@ export function attachInteraction(opts: {
     cancelGestures();
   });
 
+  /** Whether what is being dragged is still there. A bend has no name, only the place it was picked up at. */
+  const stillThere = ({ kind, id, bend, fx, fy, live }: DragState): boolean => {
+    if (kind === "node") return !!findNode(store.doc, id);
+    if (kind === "table") return !!findTable(store.doc, id);
+    if (kind === "module") return !!findModule(store.doc, id);
+    if (kind === "inline") return !!findInline(store.doc, id);
+    const point = findSegment(store.doc, id)?.points?.[bend ?? -1];
+    return !!point && (live || (point.x === fx && point.y === fy));
+  };
+
+  const offDoc = store.on("doc", ({ reason }) => {
+    if (reason !== "outside") return;
+    // at once: a press meanwhile would be on something that is another thing, or somewhere else, by now
+    if (showsBoard()) renderer.redrawNow();
+    if (branchPrev && !findNode(store.doc, branchPrev)) {
+      branchPrev = null;
+      branchNew = null;
+      renderer.branchPreviewTo = null;
+      opts.notify?.(t("toast.drawingMoved"));
+    }
+    if (drag && !stillThere(drag)) {
+      const { live } = drag;
+      cancelGestures();
+      if (live) opts.notify?.(t("toast.drawingMoved"));
+    }
+  });
+
   const offLocale = onLocaleChange(syncTool);
 
   /* ---------------- collegamento ---------------- */
@@ -662,6 +713,7 @@ export function attachInteraction(opts: {
     document.removeEventListener("pointercancel", onPointerCancel);
     offTool();
     offLoad();
+    offDoc();
     offLocale();
     cancelGestures();
   };

@@ -196,8 +196,10 @@ function errorText(err: unknown): string {
 export function createPluginHost(opts: {
   getApp: () => AppContext;
   builtins: PluginSource[];
+  /** no other is loaded or can be installed */
+  builtinsOnly?: boolean;
 }): PluginHostApi {
-  const { getApp, builtins } = opts;
+  const { getApp, builtins, builtinsOnly = false } = opts;
   /** Insertion order is the order shown in the panel. */
   const entries = new Map<string, Entry>();
 
@@ -680,6 +682,7 @@ export function createPluginHost(opts: {
     }
     for (const s of stored) {
       if (s.source.kind === "builtin") continue; // già coperto dall'elenco di serie
+      if (builtinsOnly) continue;
       if (entries.has(s.id)) continue;
       entries.set(s.id, makeEntry(s.source, s));
     }
@@ -695,6 +698,7 @@ export function createPluginHost(opts: {
   }
 
   async function install(source: PluginSource): Promise<PluginRecord> {
+    if (builtinsOnly) throw new Error(translate("plugins.builtinsOnly"));
     // reinstalling the same source replaces the existing entry
     const previous = entries.get(provisionalId(source));
     if (previous) {

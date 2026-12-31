@@ -11,6 +11,7 @@ export function collapse(app: AppContext, tableId: string): void {
     const table = findTable(doc, tableId);
     if (table) collapseTable(doc, table);
   }, "collapse");
+  if (app.store.refused) return;
   // what is selected has to be something to be seen
   app.store.select(null);
 }
@@ -27,6 +28,7 @@ export function expand(app: AppContext, tableId: string): void {
     expandTable(doc, table);
     far = settleNewTable(doc, app.renderer, app.store.snapEnabled, tableId) === "far";
   }, "collapse");
+  if (app.store.refused) return;
   app.store.select({ type: "table", id: tableId });
   if (far) tellPlacedFar(app, tableId);
 }

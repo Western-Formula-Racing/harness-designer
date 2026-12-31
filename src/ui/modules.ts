@@ -45,7 +45,8 @@ export async function insertModule(app: AppContext): Promise<void> {
   const box = app.renderer.entityBBox({ type: "module", id: module.id });
   if (box) app.renderer.centerOn(box);
   if (from) store.endLive("module");
-  else openModule(app, module.id);
+  // a project that takes no edits just now has no module to open, and is waiting for the end of this one
+  else if (!openModule(app, module.id)) store.cancelLive();
 }
 
 /** Turns a module a quarter clockwise, clear of what it would then lie on, in one undo step. */

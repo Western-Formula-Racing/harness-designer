@@ -92,6 +92,7 @@ function bendItems(app: AppContext, id: string, world: Point): MenuItem[] {
 
   const near = (seg.points ?? []).findIndex((p) => Math.hypot(p.x - world.x, p.y - world.y) <= BEND_REACH);
   if (near >= 0) {
+    const { x, y } = seg.points![near]!;
     return [
       {
         label: app.t("menu.removeBend"),
@@ -100,7 +101,9 @@ function bendItems(app: AppContext, id: string, world: Point): MenuItem[] {
             app,
             (doc) => {
               const target = findSegment(doc, id);
-              if (target) removeBend(target, near);
+              // the bend that was pressed, whatever its number is by now
+              const at = target?.points?.findIndex((p) => p.x === x && p.y === y) ?? -1;
+              if (target) removeBend(target, at);
             },
             "remove-bend",
           ),

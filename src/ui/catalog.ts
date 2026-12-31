@@ -30,6 +30,7 @@ import { catalogTable } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { searchList } from "@/core/picksearch";
 import type { HarnessDoc, Table } from "@/core/types";
+import type { Translate } from "@/i18n";
 import { symbolsWithRole } from "@/render/connectors";
 import { openDialog } from "./dialogs";
 import { insertTable, placeTable, tellPlacedFar, viewCenter } from "./insert";
@@ -37,9 +38,9 @@ import { insertTable, placeTable, tellPlacedFar, viewCenter } from "./insert";
 /* ============================ the tables themselves ============================ */
 
 /** The entries a new catalogue starts with: every symbol the program has for it. */
-function seedsFor(app: AppContext, kind: CatalogKind) {
+function seedsFor(t: Translate, kind: CatalogKind) {
   const role = kind === "housings" ? "housing" : "termination";
-  return symbolsWithRole(role).map((symbol) => ({ name: app.t(symbol.labelKey), symbol: symbol.id }));
+  return symbolsWithRole(role).map((symbol) => ({ name: t(symbol.labelKey), symbol: symbol.id }));
 }
 
 /** Puts the housing table on the sheet, or shows the one that is already there. */
@@ -50,12 +51,12 @@ export function insertHousings(app: AppContext): void {
     app.toast.show(app.t("toast.housingsExist"));
     return;
   }
-  startingCatalogs(app).forEach((table) => insertTable(app, table));
+  startingCatalogs(app.t).forEach((table) => insertTable(app, table));
 }
 
 /** The housing table a new drawing starts with. */
-export const startingCatalogs = (app: AppContext): Table[] => [
-  catalogTable(app.t, "housings", 0, 0, seedsFor(app, "housings")),
+export const startingCatalogs = (t: Translate): Table[] => [
+  catalogTable(t, "housings", 0, 0, seedsFor(t, "housings")),
 ];
 
 /* ============================ choosing ============================ */
@@ -384,6 +385,7 @@ export async function createEntry(app: AppContext, kind: CatalogKind): Promise<s
   app.store.edit((doc) => {
     far = putEntry(app, doc, kind, entry);
   }, "catalog-add");
+  if (app.store.refused) return null;
   sayIfFar(app, far, kind);
   return entry.name;
 }
@@ -431,6 +433,7 @@ export async function assignHousing(app: AppContext, tableId: string): Promise<v
     cavities = housingCavities(doc, name) ?? 0;
     if (cavities) fitted = fitCavityRows(target, cavities);
   }, "housing");
+  if (app.store.refused) return;
   sayIfFar(app, far, "housings");
   const who = nameOf(app, table);
   if (fitted.added) app.toast.show(app.t("toast.cavitiesAdded", { n: fitted.added }));
@@ -528,6 +531,7 @@ export async function deleteCatalogFlow(app: AppContext, tableId: string): Promi
     for (const row of target.rows) unassignEntry(doc, target.kind, row[0] ?? "");
     deleteEntity(doc, "table", tableId);
   }, "delete");
+  if (app.store.refused) return false;
   const selection = app.store.selection;
   if (selection?.type === "table" && selection.id === tableId) app.store.select(null);
   return true;

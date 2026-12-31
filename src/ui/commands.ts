@@ -238,10 +238,12 @@ function refreshWireList(app: AppContext): void {
       target.head = head;
       target.rows = rows;
     }, "wirelist");
+    if (app.store.refused) return;
     app.store.select({ type: "table", id });
   } else {
     const title = t("table.title.wirelist");
     insertTable(app, { id: uid("t"), x: 0, y: 0, kind: "table", title, head, rows });
+    if (app.store.refused) return;
   }
   app.toast.show(t("toast.wirelistUpdated", { n: wires.length }));
 }
@@ -330,6 +332,9 @@ async function replaceDocument(
   if (ok) next();
 }
 
+/** A project is never replaced by another drawing: these begin one of one's own. */
+const ownDrawing = (app: AppContext): boolean => !app.project;
+
 /* ============================ built-in commands ============================ */
 
 /**
@@ -345,17 +350,19 @@ export function registerBuiltinCommands(app: AppContext): void {
     {
       id: "doc.new",
       titleKey: "cmd.new",
+      enabled: ownDrawing,
       // a new drawing starts with the two catalogues its connectors are made from
       run: (a) =>
         replaceDocument(a, "dialog.new.title", "dialog.new.body", () => {
           // a new drawing is not the linked file: left linked, the next autosave would empty it
           a.file.detach();
-          a.store.load({ ...emptyDoc(), tables: startingCatalogs(a) });
+          a.store.load({ ...emptyDoc(), tables: startingCatalogs(a.t) });
         }),
     },
     {
       id: "doc.sample",
       titleKey: "cmd.sample",
+      enabled: ownDrawing,
       run: (a) =>
         replaceDocument(a, "dialog.sample.title", "dialog.sample.body", () => {
           a.file.detach();
@@ -366,6 +373,7 @@ export function registerBuiltinCommands(app: AppContext): void {
       id: "doc.open",
       titleKey: "cmd.open",
       shortcut: "Ctrl+O",
+      enabled: ownDrawing,
       run: (a) => a.file.open(),
     },
     {
@@ -405,6 +413,7 @@ export function registerBuiltinCommands(app: AppContext): void {
       titleKey: "cmd.separate",
       run: (a) => {
         const n = separateOverlaps(a);
+        if (a.store.refused) return;
         a.toast.show(n ? a.t("toast.separated", { n }) : a.t("toast.separatedNone"));
       },
     },
@@ -496,6 +505,7 @@ export function registerBuiltinCommands(app: AppContext): void {
         }
         let removed: Removed = { wires: 0 };
         a.store.edit((doc) => void (removed = deleteFromSheet(doc, sel.type, sel.id)), "delete");
+        if (a.store.refused) return;
         a.store.select(null);
         tellRemoved(a, removed);
       },
@@ -596,6 +606,7 @@ export function registerBuiltinCommands(app: AppContext): void {
         const moved = a.store.edit((doc) => {
           delete doc.schematic;
         }, "schematic-reset");
+        if (a.store.refused) return;
         a.toast.show(a.t(moved ? "toast.schematicReset" : "toast.schematicPlaced"));
       },
     },
@@ -617,6 +628,7 @@ export function registerBuiltinCommands(app: AppContext): void {
             else if (result.status === "conflict") conflicts++;
           }
         }, "autolink");
+        if (a.store.refused) return;
         a.refreshProps();
         if (conflicts) a.toast.error(a.t("toast.autoLinkConflicts", { n: conflicts }));
         else a.toast.show(a.t("toast.autoLinkAll", { n: linked }));
@@ -700,8 +712,9 @@ export function registerBuiltinCommands(app: AppContext): void {
       titleKey: "cmd.insertCavity",
       run: (a) => {
         // among the tables a pin-out is a connector, and the new one is gone to
-        if (showsTables()) tableView()?.goTo(addConnector(a), 0, 0);
-        else insertTable(a, cavityTable(a.t, 0, 0, undefined, a.doc.wireUnit));
+        if (!showsTables()) return insertTable(a, cavityTable(a.t, 0, 0, undefined, a.doc.wireUnit));
+        const id = addConnector(a);
+        if (id) tableView()?.goTo(id, 0, 0);
       },
     },
     {

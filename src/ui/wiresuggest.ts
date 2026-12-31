@@ -20,6 +20,7 @@ export function pickSuggestion(app: AppContext, { table: id, row }: { table: str
     app.store.edit((doc) => {
       done = takeSuggestions(doc, id);
     }, "rewire");
+    if (app.store.refused) return;
     if (done.made) app.toast.show(app.t("toast.suggest.made", { n: done.made }));
     if (done.differ) app.toast.show(app.t("toast.suggest.differ", { n: done.differ }));
     return;

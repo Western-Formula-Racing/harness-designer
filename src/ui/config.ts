@@ -158,6 +158,7 @@ async function readIn(app: AppContext, config: HarnessConfig, file: string): Pro
     return;
   }
   editDefaults(app, (doc) => applyConfig(doc, config, replace), "config");
+  if (app.store.refused) return;
   app.refreshProps();
   app.toast.show(t("config.imported", { name: config.name || file }));
 }

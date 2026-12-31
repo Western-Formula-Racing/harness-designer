@@ -67,6 +67,7 @@ export function mateItems(app: AppContext, id: string): MenuItem[] {
 function addMateFlow(app: AppContext, id: string): void {
   const own = findNode(app.doc, id)?.name || app.t("validate.nodeUnnamed");
   const made = addMate(app, id);
+  if (app.store.refused) return;
   if (!made) {
     app.toast.error(app.t("toast.mateRefused"));
     return;
@@ -262,7 +263,9 @@ function selectedNodes(app: AppContext, id: string): string[] {
  * joint is between two ends, and says so rather than doing nothing.
  */
 function mateFlow(app: AppContext, a: string, b: string): void {
-  if (!editDoc(app, (doc) => void mateConnectors(doc, a, b), "mate")) {
+  const mated = editDoc(app, (doc) => void mateConnectors(doc, a, b), "mate");
+  if (app.store.refused) return;
+  if (!mated) {
     app.toast.error(app.t("toast.mateRefused"));
     return;
   }
@@ -286,7 +289,7 @@ function mergeSelectedNodes(app: AppContext, ids: readonly string[], intoId: str
     },
     "merge-nodes",
   );
-  if (!merged) return;
+  if (!merged || app.store.refused) return;
   // the group is gone, and what is left is the one node it became
   app.store.select({ type: "node", id: intoId });
   app.toast.show(app.t("toast.nodesMerged", { n: merged + 1 }));
@@ -506,6 +509,7 @@ export async function deleteConnectorFlow(
   if (!ok) return;
   let removed: Removed = { wires: 0 };
   editDoc(app, (doc) => void (removed = deleteConnector(doc, name, nodeId)), "delete-connector");
+  if (app.store.refused) return;
   app.store.select(null);
   app.schematic.focusedWire = null;
   app.schematic.requestRedraw();
