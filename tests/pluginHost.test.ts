@@ -266,7 +266,7 @@ describe("activating and disabling", () => {
 
     env.app.store.load(wired("Notes", "970", "970"));
     env.app.store.load(wired("Length (mm)", "970", "970"));
-    expect(loads).toEqual([{ moved: 1, spliced: 0, differ: 0 }, undefined]);
+    expect(loads).toEqual([{ moved: 1, spliced: 0, differ: 0, unclear: 0 }, undefined]);
     expect(routes()).toEqual([{ to: "B.1", typed: 970, lengthMm: 970, branchMm: 1000 }]);
 
     api.edit((doc) => void (doc.tables[0]!.rows[0]![1] = "B.2"));

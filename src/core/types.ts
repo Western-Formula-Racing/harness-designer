@@ -201,6 +201,13 @@ export interface HarnessDoc {
    */
   square?: boolean;
   /**
+   * The lengths kept in Notes have been looked for, and moved to Length where
+   * that was safe. Absent in a drawing from before there was a Length column,
+   * which is gone through once as it is opened: a number written in Notes after
+   * that is a note.
+   */
+  lengthsMoved?: boolean;
+  /**
    * The unit wire sizes are written in: the Section column is headed with it
    * and holds bare numbers in it. Absent in a drawing that has never been given
    * one, whose sizes are then read from how its column is headed.

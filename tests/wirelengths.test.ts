@@ -309,7 +309,7 @@ describe("lengths that were kept in Notes", () => {
         ["2", "", "A", "2"],
       ],
     });
-    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 0, differ: 0 });
+    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 0, differ: 0, unclear: 0 });
     expect([lengthAt(doc, "A"), lengthAt(doc, "B")]).toEqual(["970", "970"]);
     expect([0, 1, 2].map((r) => notesAt(doc, "A", r))).toEqual(["", "keep this", "12"]);
     expect(doc.tables.every((x) => tableColumns(x).length !== undefined)).toBe(true);
@@ -318,7 +318,7 @@ describe("lengths that were kept in Notes", () => {
 
   it("stay there for a wire to a splice, which was the whole run", () => {
     const doc = old({ A: [["1", "", "S1", "", "", "970"]], B: [["2", "", "C", "1", "", "300 mm"]] });
-    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 1, differ: 0 });
+    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 1, differ: 0, unclear: 0 });
     expect([lengthAt(doc, "A"), notesAt(doc, "A")]).toEqual(["", "970"]);
   });
 
@@ -327,10 +327,10 @@ describe("lengths that were kept in Notes", () => {
       A: [["1", "", "B", "1", "", "970"]],
       B: [
         ["1", "", "A", "1", "", "790"],
-        ["2", "", "C", "1", "", "5"],
+        ["2", "", "C", "1", "", "50"],
       ],
     });
-    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 0, differ: 1 });
+    expect(moveNotesToLength(doc)).toEqual({ moved: 1, spliced: 0, differ: 1, unclear: 0 });
     expect([notesAt(doc, "A"), notesAt(doc, "B"), lengthAt(doc, "A")]).toEqual(["970", "790", ""]);
   });
 

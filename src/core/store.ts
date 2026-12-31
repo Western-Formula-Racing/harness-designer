@@ -17,8 +17,20 @@ export interface StoreEvents {
   /** settings that are not part of the document (snap, language…) */
   settings: Record<string, never>;
   /** the document was replaced (file opened, new, sample) */
-  load: { doc: HarnessDoc; reason?: string; lengths?: MovedLengths };
+  load: {
+    doc: HarnessDoc;
+    reason?: string;
+    /** what became of the lengths it had in Notes, when it had any and was not gone through yet */
+    lengths?: MovedLengths;
+    /** how many tables the columns that took made wider and left lying on something */
+    stuck?: number;
+    /** the drawing as it was before that, which is how its file and the last page know it */
+    before?: HarnessDoc;
+  };
 }
+
+/** Makes a change to a drawing and room for the tables it widens; returns how many are left lying on something. */
+export type Widener = (doc: HarnessDoc, change: () => void) => number;
 
 type Listener<K extends keyof StoreEvents> = (payload: StoreEvents[K]) => void;
 
@@ -54,10 +66,19 @@ export class Store {
   private liveSnapshot: string | null = null;
   private listeners = new Map<keyof StoreEvents, Set<Listener<never>>>();
   private persist: ((doc: HarnessDoc) => void) | null = null;
+  private widen: Widener | null = null;
 
   /** Wires up the autosave function, injected by the I/O layer. */
   setPersister(fn: (doc: HarnessDoc) => void): void {
     this.persist = fn;
+  }
+
+  /**
+   * Wires up what makes room for the tables a change makes wider. It is injected
+   * by the UI, since only the renderer knows how wide a table is.
+   */
+  setWidener(fn: Widener): void {
+    this.widen = fn;
   }
 
   /* ---------------- events ---------------- */
@@ -211,14 +232,16 @@ export class Store {
 
   /* ---------------- document ---------------- */
 
-  /** Replaces the document: file opened, new, or sample. */
-  load(input: unknown, options: { resetHistory?: boolean; reason?: string } = {}): void {
+  /**
+   * Replaces the document: file opened, new, or sample. With `keepNotes` the
+   * lengths of an older drawing stay in Notes, for a copy that is only drawn.
+   */
+  load(input: unknown, options: { resetHistory?: boolean; reason?: string; keepNotes?: boolean } = {}): void {
     const next = normalizeDoc(input);
     dropEmptyTypeColumns(next);
     // the contact an older file fills its tables with, which is no longer a default
     const contact = (input as { defaults?: { termination?: unknown } } | null)?.defaults?.termination;
     dropTerminations(next, typeof contact === "string" ? contact : "");
-    const lengths = moveNotesToLength(next);
     if (options.resetHistory !== false) {
       this.undoStack = [];
       this.redoStack = [];
@@ -231,14 +254,28 @@ export class Store {
     this.selection = null;
     this.also = [];
     this.liveSnapshot = null;
+    const converted = options.keepNotes ? {} : this.moveLengths();
     this.persist?.(this.doc);
-    this.emit("load", {
-      doc: next,
-      ...(options.reason ? { reason: options.reason } : {}),
-      ...(lengths ? { lengths } : {}),
-    });
+    this.emit("load", { doc: next, ...(options.reason ? { reason: options.reason } : {}), ...converted });
     this.emit("selection", { selection: null });
     this.emit("doc", { reason: options.reason ?? "load" });
+  }
+
+  /** Moves the lengths an older drawing keeps in Notes, once. It is part of opening it, and no undo step. */
+  private moveLengths(): Pick<StoreEvents["load"], "lengths" | "stuck" | "before"> {
+    const { doc } = this;
+    if (doc.lengthsMoved) return {};
+    const before = cloneDoc(doc);
+    delete before.lengthsMoved;
+    const found: Pick<StoreEvents["load"], "lengths" | "stuck"> = {};
+    const move = (): void => {
+      const lengths = moveNotesToLength(doc);
+      if (lengths) found.lengths = lengths;
+    };
+    if (this.widen) found.stuck = this.widen(doc, move);
+    else move();
+    doc.lengthsMoved = true;
+    return { before, ...found };
   }
 
   snapshot(): HarnessDoc {

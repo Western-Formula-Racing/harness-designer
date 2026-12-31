@@ -834,6 +834,9 @@ export const it = {
   "toast.lengthsSpliced":
     "Lasciate nelle Note, perché vanno a uno splice e la Lunghezza arriva solo allo splice: {n}.",
   "toast.lengthsDiffer": "Lasciate nelle Note, perché i due capi del filo non concordano: {n}.",
+  "toast.lengthsUnclear":
+    "Lasciate nelle Note, perché non sono chiaramente la lunghezza di un solo filo: {n}.",
+  "toast.tablesStuck": "Tabelle più larghe che ora stanno sopra qualcosa, da spostare a mano: {n}.",
   "toast.lengthDropped": "Il filo ora va altrove, quindi la sua lunghezza è stata tolta",
   "toast.can.unmeasured": "La lunghezza scritta per il filo intero è stata tolta",
   "toast.can.noLength":

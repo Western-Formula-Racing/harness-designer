@@ -72,7 +72,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   let safeText = serializeDoc(store.doc);
   /** the drawing was let go of for another, which is about to be loaded and is not work yet */
   let replacing = false;
-  store.on("load", () => {
+  /** the drawing as it was read, when opening it changed it: that is what the last page knew it by */
+  let asRead: string | undefined;
+  store.on("load", ({ before }) => {
+    asRead = before && serializeDoc(before);
     if (replacing) safeText = serializeDoc(store.doc);
     replacing = false;
   });
@@ -94,6 +97,8 @@ export function createFileSession(options: FileSessionOptions): FileSession {
   let placeOf: FileHandleLike | null = null;
   /** the file of the last page is still being looked for, and the drawing is still the one it belongs to */
   let restoring = true;
+  /** what to answer for `safe` meanwhile: only when opening the drawing the last page called safe has changed it */
+  let vouched: string | undefined;
 
   const keepPlace = async (kind: FileLink["kind"]): Promise<void> => {
     const handle = disk.linked?.handle;
@@ -290,13 +295,15 @@ export function createFileSession(options: FileSessionOptions): FileSession {
       return { ...place, seen: disk.isStale ? "" : linked.seen };
     },
 
-    safe: () => (restoring ? undefined : fingerprint(safeText)),
+    safe: () => (restoring ? vouched : fingerprint(safeText)),
 
     async restore(link: FileLink | null, safe = ""): Promise<void> {
       // as the page left it: an edit made while the file is looked for is in no file
       const text = serializeDoc(store.doc);
-      const print = fingerprint(text);
-      if (!link && print === safe) safeText = text;
+      const print = fingerprint(asRead ?? text);
+      const known = print === safe || print === link?.seen;
+      if (known && asRead !== undefined) vouched = fingerprint(text);
+      if (!link && known) safeText = text;
       try {
         const handle = link && (await followLink(link));
         // the drawing may have been replaced, or given another file, at every wait
@@ -308,7 +315,10 @@ export function createFileSession(options: FileSessionOptions): FileSession {
         placeOf = handle;
         await disk.restore(handle, link.seen, () => restoring);
         if (disk.linked?.handle !== handle) return;
-        if (!disk.isStale && (print === safe || print === link.seen)) safeText = text;
+        if (disk.isStale || !known) return;
+        safeText = text;
+        // what opening it changed is not an edit, and the file is not written for it
+        disk.markLoaded(text);
       } catch {
         /* the drawing is on screen all the same, with no file */
       } finally {

@@ -158,7 +158,7 @@ async function facePicture(app: AppContext, table: Table): Promise<DrawnPicture 
  */
 function openDiagram(app: AppContext): Promise<DrawnPicture> {
   const store = new Store();
-  store.load(sizeLast(app.doc));
+  store.load(sizeLast(app.doc), { keepNotes: true });
   const svg = el("svg");
   const renderer = new Renderer({ store, t: app.t, svg, world: el("g", {}, svg) });
   for (const table of store.doc.tables) delete table.connector?.only;

@@ -823,6 +823,8 @@ export const en = {
   "toast.lengthsSpliced":
     "Left in Notes, because they go to a splice and Length is only as far as the splice: {n}.",
   "toast.lengthsDiffer": "Left in Notes, because the two ends of the wire disagree: {n}.",
+  "toast.lengthsUnclear": "Left in Notes, because they are not clearly the length of one wire: {n}.",
+  "toast.tablesStuck": "Wider tables that now lie on something, to be moved by hand: {n}.",
   "toast.lengthDropped": "The wire goes somewhere else now, so its length was cleared",
   "toast.can.unmeasured": "The length typed for the whole wire was cleared",
   "toast.can.noLength":

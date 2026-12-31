@@ -40,6 +40,8 @@ export function normalizeDoc(input: unknown): HarnessDoc {
   // a file that does not mention it was drawn before this existed, and squaring
   // it off on open would rearrange a drawing nobody asked to rearrange
   doc.square = raw.square === true;
+  // the same for its lengths, which `Store.load` then looks for in Notes
+  doc.lengthsMoved = raw.lengthsMoved === true;
   if (raw.wireUnit === "mm2" || raw.wireUnit === "awg") doc.wireUnit = raw.wireUnit;
   const defaults = normalizeDefaults(raw.defaults);
   if (defaults) doc.defaults = defaults;

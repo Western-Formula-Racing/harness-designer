@@ -9,16 +9,18 @@ import {
   cell,
   destLabel,
   insertColumn,
+  isAutoLinkEnabled,
   isBlankCell,
   isCavityTable,
   setCell,
   tableColumns,
+  type CavityTable,
   type TableColumns,
 } from "./cavity";
 import { isSpliceNode } from "./doc";
-import { parseCutLengthMm, sameMm } from "./length";
-import { endpointConnector } from "./routing";
-import type { HarnessDoc, Table } from "./types";
+import { parseCutLengthMm, parseLengthMm, sameMm } from "./length";
+import { crossesJoint } from "./routing";
+import type { HarnessDoc, HNode, Table } from "./types";
 import { wireKey } from "./wirekey";
 
 /** Whether two cells give one length: `1.2 m` is `1200`. Text that is no length is compared as it is. */
@@ -54,74 +56,160 @@ export function addLengthColumn(doc: HarnessDoc, heading: (table: Table) => stri
 const NOTES_HEAD = /^notes?$/i;
 const ITALIAN_HEAD = /^(cavità|rete|colore|sezione|verso)$/i;
 
-/** In the language of the table it is for: a file is opened the same way whoever opens it. */
+/**
+ * In the language of the table it is for: a file is opened the same way whoever
+ * opens it. Written out here because `t` only speaks the language of the screen.
+ */
 const headingFor = (table: Table): string =>
   table.head?.some((h) => ITALIAN_HEAD.test(h.trim())) ? "Lunghezza (mm)" : "Length (mm)";
 
+/** Below this a number in Notes is that of a note: no wire is so short. */
+const SHORTEST_MM = 10;
+
+/** The length a note gives in millimetres, or null when it does not clearly give one. */
+function noteMm(text: string): number | null {
+  const mm = parseCutLengthMm(text);
+  return mm !== null && mm >= SHORTEST_MM ? mm : null;
+}
+
+/** A number and the word after it. One that belongs to a name, as in `S1`, `C1.12` or `DR-25`, is not one. */
+const NUMBER = /(?<![\w#-]|\d[.,])(\d+(?:[.,]\d+)*)\s*([^\s\d.,;)]*[²2]?)/g;
+const OTHER_UNIT = /^(?:[mk]?[avw]|awg|ga|[mk]?(?:ohms?|Ω)|[mk]?hz|mm[²2]|nm|°.*|%)$/i;
+
+/** Whether a note may be about the length of the wire, if not in a way that can be read: `approx 830`. */
+const mayBeLength = (text: string): boolean =>
+  parseLengthMm(text) !== null ||
+  [...text.matchAll(NUMBER)].some(
+    ([, number = "", unit = ""]) =>
+      !OTHER_UNIT.test(unit) &&
+      (number.replace(/\D/g, "").length > 1 || (!!unit && parseLengthMm(number + unit) !== null)),
+  );
+
+/**
+ * Finds which of the nodes a text names, by itself or with more after it: `S 1`,
+ * `C1.2`, `S/1 → W1`. Names are free text, so they are looked for whole.
+ */
+function nodeFinder(nodes: readonly HNode[]): (text: string) => HNode | undefined {
+  const byName = nodes
+    .map((node) => ({ node, name: node.name.trim().toLowerCase() }))
+    .filter(({ name }) => name)
+    .sort((a, b) => b.name.length - a.name.length);
+  return (text) => {
+    const lower = text.trim().toLowerCase();
+    return byName.find(({ name }) => lower.startsWith(name) && !/^[\w+-]/.test(lower.slice(name.length)))
+      ?.node;
+  };
+}
+
+/** How many wires had something like a length in Notes, by what became of it. */
 export interface MovedLengths {
-  /** wires that got their length from Notes */
+  /** got their length from Notes */
   moved: number;
-  /** wires to a splice, whose note is left alone */
+  /** go to a splice, so the note is left alone */
   spliced: number;
-  /** wires whose two ends had different numbers in Notes, left alone too */
+  /** are given different lengths at their two ends, left alone too */
   differ: number;
+  /** have a note that is not clearly the length of that one wire, and keep it */
+  unclear: number;
 }
 
 /**
  * Takes the lengths out of Notes, where they were kept before there was a
- * column for them. Only a table with no Length column is looked at, so it is
- * done once, and a number written in Notes afterwards stays there.
+ * column for them. `Store.load` has it done once for each drawing. A table with
+ * lengths of its own keeps its Notes, as whoever typed them knew of the column.
  *
- * The note of a wire to a splice was the length of the whole run, up to the
- * connector past the splice. As the length of the piece it would have it cut too
- * long, so it stays in Notes for somebody to look at. Returns null when there
- * was nothing to move.
+ * What is moved is what a wire is cut to from then on, so anything that is not
+ * plainly the length of that one wire stays for somebody to look at. That is
+ * the note of a wire to a splice, which was the whole run up to the connector
+ * past it and would have the piece cut too long; two ends that say different
+ * things, in Notes or in Length; the wire of a mated pair, whose far end is
+ * another wire; a row with no cavity; and a number that can be read two ways.
+ *
+ * Every cavity table gets the column if there was anything to look at. Returns
+ * null, with the drawing untouched, when there was not.
  */
 export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
-  const splices = new Set(doc.nodes.filter(isSpliceNode).map((n) => n.name.trim()));
-  interface Note {
-    row: string[];
-    col: number;
-    table: Table;
-    text: string;
+  interface Wire {
+    splice: boolean;
+    /** the connectors at its ends, or null when its row has no cavity */
+    ends: [string, string] | null;
+    notes: { row: string[]; col: number; text: string; linked: boolean }[];
+    /** what each end gives as the length, null where it is not clear */
+    given: (number | null)[];
+    /** one of the notes is in a table still without lengths */
+    pending: boolean;
   }
-  const wires = new Map<string, Note[]>();
-  const out: MovedLengths = { moved: 0, spliced: 0, differ: 0 };
-  for (const { table, cols, owner } of cavityTables(doc)) {
+  const nodeAt = nodeFinder(doc.nodes);
+  const spliceAt = nodeFinder(doc.nodes.filter(isSpliceNode));
+
+  /** One key for a wire from either end, though the end at a splice may be written with no cavity. */
+  const wireOf = ({ table, cols, owner }: CavityTable, row: string[], index: number) => {
+    const to = destLabel(row, cols);
+    // rows with no cavity are not the two ends of anything
+    const from = `${owner}.${cell(row, cols.cavity) || `#${index}`}`;
+    const near = spliceAt(owner) ?? spliceAt(table.title ?? "");
+    const far = spliceAt(to);
+    const key =
+      !near === !far ? wireKey(from, to) : near ? `${to}|${near.name}` : `${from}|${far?.name ?? ""}`;
+    return { to, key, splice: !!(near ?? far) };
+  };
+
+  const wires = new Map<string, Wire>();
+  for (const ct of cavityTables(doc)) {
+    const { table, cols, owner } = ct;
     const col = (table.head ?? []).findIndex((h) => NOTES_HEAD.test(h.trim()));
-    if (cols.length !== undefined || col < 0) continue;
-    for (const row of table.rows) {
-      const text = cell(row, col);
-      const dest = destLabel(row, cols);
-      if (!dest || parseCutLengthMm(text) === null) continue;
-      if (splices.has(endpointConnector(dest)) || splices.has(owner)) {
-        out.spliced++;
-        continue;
+    const pending = table.rows.every((row) => isBlankCell(cell(row, cols.length)));
+    table.rows.forEach((row, index) => {
+      const text = col < 0 ? "" : cell(row, col);
+      const typed = cell(row, cols.length);
+      const noted = mayBeLength(text);
+      const { to, key, splice } = wireOf(ct, row, index);
+      if (!to || (!noted && isBlankCell(typed))) return;
+      let wire = wires.get(key);
+      if (!wire) {
+        const ends: Wire["ends"] = isBlankCell(cell(row, cols.cavity))
+          ? null
+          : [owner.trim(), nodeAt(to)?.name.trim() ?? ""];
+        wires.set(key, (wire = { splice, ends, notes: [], given: [], pending: false }));
       }
-      const key = wireKey(`${owner}.${cell(row, cols.cavity)}`, dest);
-      wires.set(key, [...(wires.get(key) ?? []), { row, col, table, text }]);
+      if (!isBlankCell(typed)) wire.given.push(parseCutLengthMm(typed));
+      if (!noted) return;
+      wire.given.push(noteMm(text));
+      wire.notes.push({ row, col, text, linked: isAutoLinkEnabled(table) });
+      if (pending) wire.pending = true;
+    });
+  }
+
+  const out: MovedLengths = { moved: 0, spliced: 0, differ: 0, unclear: 0 };
+  const agreed = new Map<string, Wire>();
+  for (const [key, wire] of wires) {
+    if (!wire.pending) continue;
+    const clear = wire.given.filter((mm) => mm !== null);
+    if (wire.splice) out.spliced++;
+    else if (!wire.ends || !clear.length || crossesJoint(doc, ...wire.ends)) out.unclear++;
+    else if (clear.length < wire.given.length || !sameMm(...clear)) out.differ++;
+    else {
+      out.moved++;
+      agreed.set(key, wire);
     }
   }
-  const agreed = [...wires.values()].filter((notes) =>
-    notes.every((note) => sameLength(note.text, notes[0]!.text)),
-  );
-  if (!agreed.length) return null;
-  out.moved = agreed.length;
-  out.differ = wires.size - agreed.length;
+  if (!Object.values(out).some(Boolean)) return null;
 
   // the notes are emptied before the columns move to make room
-  for (const note of agreed.flat()) note.row[note.col] = "";
+  for (const { notes } of agreed.values()) for (const { row, col } of notes) row[col] = "";
   addLengthColumn(doc, headingFor);
-  const lengthOf = new Map(agreed.flatMap((notes) => notes.map((n) => [n.row, n.text] as const)));
-  const byKey = new Map([...wires].filter(([, n]) => agreed.includes(n)).map(([k, n]) => [k, n[0]!.text]));
-  for (const { table, cols, owner } of cavityTables(doc)) {
-    if (cols.length === undefined) continue;
-    for (const row of table.rows) {
+  for (const ct of cavityTables(doc)) {
+    const { length } = ct.cols;
+    if (length === undefined) continue;
+    ct.table.rows.forEach((row, index) => {
+      const notes = agreed.get(wireOf(ct, row, index).key)?.notes;
+      if (!notes || !isBlankCell(cell(row, length))) return;
       // the other end of the wire is given it as well, as when it is typed
-      const text =
-        lengthOf.get(row) ?? byKey.get(wireKey(`${owner}.${cell(row, cols.cavity)}`, destLabel(row, cols)));
-      if (text && isBlankCell(cell(row, cols.length))) setCell(row, cols.length, text);
-    }
+      const note =
+        notes.find((n) => n.row === row) ??
+        (isAutoLinkEnabled(ct.table) ? notes.find((n) => n.linked) : undefined);
+      if (note) setCell(row, length, note.text);
+    });
   }
   return out;
 }

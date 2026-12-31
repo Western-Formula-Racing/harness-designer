@@ -47,6 +47,8 @@ import { closeAllPanels, initPanels, isPanelOpen, openPanel, refreshPanels } fro
 import { closeInlineEditor, initInlineEdit, isInlineEditing } from "./ui/inline-edit";
 import { editOnSheet, editTargetFrom } from "./ui/sheet-edit";
 import { collapse, expand } from "./ui/collapse";
+import { movedLengthsMessage } from "./ui/lengths";
+import { widenAfter } from "./ui/separate";
 import { pickFrom } from "./ui/catalog";
 import { askWireDetails } from "./ui/wireto";
 import { pinAt, toggleFace, togglePictureOnly } from "./ui/connectortype";
@@ -102,6 +104,8 @@ const schematic = new SchematicRenderer({
   world: schematicWorld,
   zoomLabel: schematicZoom,
 });
+// a drawing from before there were Length columns is given them as it is opened
+store.setWidener((doc, change) => widenAfter(doc, renderer, store.snapEnabled, change).stuck.length);
 const dialogs = createDialogs(t);
 const toast = createToasts(toastHost);
 const commands = createCommandRegistry();
@@ -376,14 +380,8 @@ store.on("doc", ({ reason }) => {
   // the check report goes stale the moment the drawing changes
   if (isPanelOpen(PANEL.report)) lastIssues = undefined;
 });
-store.on("load", ({ reason, lengths }) => {
-  if (lengths) {
-    const { moved, spliced, differ } = lengths;
-    const said = [t("toast.lengthsMoved", { n: moved })];
-    if (spliced) said.push(t("toast.lengthsSpliced", { n: spliced }));
-    if (differ) said.push(t("toast.lengthsDiffer", { n: differ }));
-    toast.show(said.join(" "), { duration: 15000 });
-  }
+store.on("load", ({ reason, lengths, stuck }) => {
+  if (lengths) toast.show(movedLengthsMessage(t, lengths, stuck), { duration: 15000 });
   closeInlineEditor();
   schematic.invalidate();
   schematic.focusedWire = null;
