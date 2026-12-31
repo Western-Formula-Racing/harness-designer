@@ -16,6 +16,7 @@ import {
   type CavityTable,
 } from "./cavity";
 import { fixedType } from "./fixedpins";
+import { fillLength, matchLength } from "./lengthrule";
 import type { HarnessDoc, Table, WireUnit } from "./types";
 
 /**
@@ -141,6 +142,20 @@ function alignField(
   return true;
 }
 
+/**
+ * What linking does about the lengths of the two ends. Unlike a colour, one is
+ * never settled by an edit of something else: ends that disagree are left for the check.
+ */
+export type LengthLink =
+  /** an end that has none takes the other's */
+  | "fill"
+  /** the length was just typed in this row: the other end gets it, or loses its own when it was emptied */
+  | "typed"
+  /** a wire that was there was sent here, so a length waiting on the pin was not typed for it */
+  | "give"
+  /** neither end is touched */
+  | "leave";
+
 const headingOf = (ct: CavityTable, col: number | undefined): string | undefined =>
   col === undefined ? undefined : ct.table.head?.[col];
 
@@ -148,7 +163,12 @@ const headingOf = (ct: CavityTable, col: number | undefined): string | undefined
  * Applies mutual linking for one row. Mutates the document, so it must be
  * called from inside a store edit.
  */
-export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number): AutoLinkResult {
+export function autoLinkRow(
+  doc: HarnessDoc,
+  tableId: string,
+  rowIndex: number,
+  lengths: LengthLink = "fill",
+): AutoLinkResult {
   const tables = cavityTables(doc);
   const source = tables.find((c) => c.table.id === tableId);
   if (!source) return { status: "no-owner" };
@@ -209,10 +229,14 @@ export function autoLinkRow(doc: HarnessDoc, tableId: string, rowIndex: number):
     updatedFields.push("section");
   }
   if (alignField(row, targetRow, source.cols.type, target.cols.type, already)) updatedFields.push("type");
-  if (alignField(row, targetRow, source.cols.length, target.cols.length, already))
-    updatedFields.push("length");
+  const [near, far] = [
+    { ct: source, row },
+    { ct: target, row: targetRow },
+  ];
+  const given = lengths === "typed" ? matchLength : fillLength;
+  if (lengths !== "leave" && given(doc, near, far)) updatedFields.push("length");
   // measured before the wire was joined up, it may have been written at the far end
-  if (!already) alignField(targetRow, row, target.cols.length, source.cols.length, false);
+  if (!already && lengths === "fill") fillLength(doc, far, near);
   // function is a description, not a physical property: never overwritten
   alignField(row, targetRow, source.cols.func, target.cols.func, false);
 

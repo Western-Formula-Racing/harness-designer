@@ -29,12 +29,16 @@ export function sameLength(a: string, b: string): boolean {
   return x !== null && y !== null ? sameMm(x, y) : a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-/** Forgets the length in a row whose wire is no longer the one that was measured. True when there was one. */
+/**
+ * Forgets the length in a row whose wire is no longer the one that was measured.
+ * True when there was one, which a dash is not.
+ */
 export function dropLength(ct: { cols: TableColumns }, row: string[]): boolean {
   const { length } = ct.cols;
-  if (length === undefined || !cell(row, length)) return false;
+  const text = cell(row, length);
+  if (length === undefined || !text) return false;
   setCell(row, length, "");
-  return true;
+  return !isBlankCell(text);
 }
 
 /**

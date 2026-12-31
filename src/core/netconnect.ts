@@ -33,6 +33,8 @@ export interface ConnectResult {
   added: number;
   /** wires taken out first, when the net was wired afresh */
   removed: number;
+  /** some of those had a length, which went with them */
+  unmeasured: boolean;
   /** splices put on the sheet, and where */
   splices: SplicePlacement[];
   /** groups of pins still not joined to each other; one or none means the net is wired */
@@ -54,6 +56,7 @@ export interface ConnectResult {
 const nothing = (): ConnectResult => ({
   added: 0,
   removed: 0,
+  unmeasured: false,
   splices: [],
   left: 0,
   blocked: false,
@@ -259,15 +262,20 @@ function placeSplice(doc: HarnessDoc, connectors: readonly string[]): SplicePlac
  * Takes out every wire between pins of the net, and to its splices. A wire to a
  * ring or some other single terminal stays: that is an end of the net and not a
  * way of joining it. So does one with something written after the splice, as in
- * `S1 → W1`, which may be said nowhere else. Returns how many wires went, and the splices they left.
+ * `S1 → W1`, which may be said nowhere else. Returns how many wires went, whether any
+ * had a length, and the splices they left.
  */
-function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splices: string[] } {
+function clearNetWires(
+  doc: HarnessDoc,
+  name: string,
+): { removed: number; unmeasured: boolean; splices: string[] } {
   const graph = buildNetGraph(doc);
   const styles = new Map(doc.nodes.map((n) => [n.name.trim(), n.style]));
   const key = netKey(name);
   const onNet = new Set(pinsOnNet(graph, name).map((p) => p.id));
   const gone = new Set<string>();
   const splices = new Set<string>();
+  let unmeasured = false;
   for (const id of onNet) {
     const pin = graph.pins.get(id)!;
     const { cols, table } = pin.ct;
@@ -287,7 +295,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       row[cols.dest] = "";
       if (cols.destPin !== undefined) row[cols.destPin] = "";
       if (cols.cable !== undefined) row[cols.cable] = "";
-      dropLength(pin.ct, row);
+      if (dropLength(pin.ct, row)) unmeasured = true;
       emptied.add(row);
     }
     // A second row was there for a second wire, and with that gone it goes too,
@@ -301,7 +309,7 @@ function clearNetWires(doc: HarnessDoc, name: string): { removed: number; splice
       if (!adds) table.rows.splice(table.rows.indexOf(row), 1);
     }
   }
-  return { removed: gone.size, splices: [...splices] };
+  return { removed: gone.size, unmeasured, splices: [...splices] };
 }
 
 /** Whether any row still sends a wire to a splice. */
@@ -509,6 +517,7 @@ function wireNet(doc: HarnessDoc, name: string, afresh: boolean): ConnectResult 
   if (afresh) {
     const cleared = clearNetWires(doc, name);
     result.removed = cleared.removed;
+    result.unmeasured = cleared.unmeasured;
     freed = cleared.splices.filter((s) => !spliceInUse(doc, s));
   }
 

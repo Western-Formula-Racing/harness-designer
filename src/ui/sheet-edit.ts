@@ -319,7 +319,11 @@ function commitCell(app: AppContext, id: string, row: number, col: number, value
     return;
   }
   if (!changed) return;
-  if (written.unmeasured) app.toast.show(app.t("toast.lengthDropped"));
+  if (written.unmeasured) {
+    const table = findTable(app.store.doc, id);
+    const out = !table?.rows[row] || isFreeRow(table.rows[row], tableColumns(table));
+    app.toast.show(app.t(out ? "toast.lengthWireOut" : "toast.lengthDropped"));
+  }
   if (written.link) tellLinked(app, written.link);
   warnIfNetsJoined(app, id, row);
 }

@@ -4,10 +4,10 @@ import { isCatalog, nameIsFree, renameEntry } from "./catalog";
 import { findTable } from "./doc";
 import { canNameCavity, keepsPinColumns } from "./fixedpins";
 import {
-  cavityTables,
   cell,
   destLabel,
   isAutoLinkEnabled,
+  isBlankCell,
   isCavityTable,
   ownerName,
   resolveDest,
@@ -15,9 +15,9 @@ import {
   setCell,
   tableColumns,
 } from "./cavity";
-import { endpointConnector } from "./routing";
-import { dropLength } from "./wirelengths";
+import { forgetFarEnd, hasWireTo, keepsLength, measuredTo } from "./lengthrule";
 import { syncDerived } from "./settle";
+import { dropLength } from "./wirelengths";
 import type { HarnessDoc, Table } from "./types";
 
 export interface CellWrite {
@@ -28,7 +28,7 @@ export interface CellWrite {
   refused?: "required" | "taken" | "pins" | "columns";
   /** what mutual linking made of the row, when it holds a wire */
   link?: AutoLinkResult;
-  /** the wire goes to another connector now, so the length it had is gone */
+  /** the wire goes to another connector now, or was taken out, so the length it had is gone */
   unmeasured?: boolean;
 }
 
@@ -41,6 +41,46 @@ export function writeHeading(doc: HarnessDoc, tableId: string, col: number, valu
   if (!keepsPinColumns(table, head)) return { refused: "columns" };
   table.head = head;
   return {};
+}
+
+/** Whether a column says which pin a wire goes from, or where it goes. */
+const saysWhere = (table: Table, col: number): boolean => {
+  const { cavity, dest, destPin } = tableColumns(table);
+  return isCavityTable(table) && (col === cavity || col === dest || col === destPin);
+};
+
+/**
+ * Writes one cell of a table row, with what that makes of the length of its wire
+ * and nothing else. A wire sent to another connector loses it, and the end that was
+ * left loses it either way, or the list would have that wire as well. `renamed`
+ * has the connectors that only got another name. True when the wire lost its length.
+ */
+export function writeText(
+  doc: HarnessDoc,
+  table: Table,
+  row: number,
+  col: number,
+  value: string,
+  renamed?: ReadonlyMap<string, string>,
+): boolean {
+  const cells = table.rows[row]!;
+  if (!saysWhere(table, col)) {
+    setCell(cells, col, value);
+    return false;
+  }
+  const cols = tableColumns(table);
+  const pin = { connector: ownerName(doc, table), cavity: cell(cells, cols.cavity) };
+  const left = resolveDest(cells, cols);
+  const [went, was] = [measuredTo(cells, cols), destLabel(cells, cols)];
+  setCell(cells, col, value);
+  const goes = measuredTo(cells, cols);
+  const moved = destLabel(cells, cols) !== was || cell(cells, cols.cavity) !== pin.cavity;
+  if (!moved || renamed?.get(went) === goes) return false;
+  // one wire written in two rows of the pin stays with the other row, and this one has a new wire
+  const twice = !!left && hasWireTo(doc, pin, left);
+  const lost = (twice || !keepsLength(went, goes)) && dropLength({ cols }, cells);
+  const forgotten = !!left && !twice && forgetFarEnd(doc, pin, left);
+  return lost || (forgotten && isBlankCell(cell(cells, cols.length)));
 }
 
 /**
@@ -75,12 +115,7 @@ export function writeCell(
   // a destination written into a row that had none makes a new wire
   const hadWire = rowHasDestination(doc, table, row);
   const cols = tableColumns(table);
-  const goesTo = (): string => endpointConnector(destLabel(cells, cols));
-  const went = goesTo();
-  if (col === cols.length && !value.trim()) clearFarLength(doc, table, cells);
-  setCell(cells, col, value);
-  const unmeasured = isCavityTable(table) && !!went && goesTo() !== went && dropLength({ cols }, cells);
-  const said = unmeasured ? { unmeasured } : {};
+  const said = writeText(doc, table, row, col, value) ? { unmeasured: true } : {};
   if (table.kind !== "table" || !isAutoLinkEnabled(table) || !rowHasDestination(doc, table, row)) return said;
 
   // empty cells take what the far end and the net say before the two ends are
@@ -88,7 +123,8 @@ export function writeCell(
   syncDerived(doc);
   if ((table.rows[row]?.[col] ?? "") === before) return said;
 
-  const link = autoLinkRow(doc, tableId, row);
+  const sent = hadWire && saysWhere(table, col);
+  const link = autoLinkRow(doc, tableId, row, col === cols.length ? "typed" : sent ? "give" : "fill");
   const made =
     link.status === "linked" ||
     link.status === "no-target-table" ||
@@ -96,17 +132,4 @@ export function writeCell(
   // only a wire made by this edit starts from the defaults
   if (!hadWire && made) applyBirthDefaults(doc, tableId, row);
   return { link, ...said };
-}
-
-/** A length taken out at one end is taken out at the other, or the wire would still have it. */
-function clearFarLength(doc: HarnessDoc, table: Table, row: string[]): void {
-  if (!isAutoLinkEnabled(table)) return;
-  const cols = tableColumns(table);
-  const dest = resolveDest(row, cols);
-  const far = dest && cavityTables(doc).find((ct) => ct.owner === dest.connector);
-  if (!far || !isAutoLinkEnabled(far.table)) return;
-  const own = `${ownerName(doc, table)}.${cell(row, cols.cavity)}`;
-  for (const other of far.table.rows)
-    if (cell(other, far.cols.cavity) === dest.cavity && destLabel(other, far.cols) === own)
-      dropLength(far, other);
 }

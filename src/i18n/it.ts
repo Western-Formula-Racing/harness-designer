@@ -525,7 +525,7 @@ export const it = {
   "cmd.replace": "Trova e sostituisci…",
   "dialog.wireDetails.title": "Le due cavità descrivono il filo in modo diverso",
   "dialog.wireDetails.body":
-    "{start} e {target} non concordano su com'è il filo. Scegli quali dati prende, oppure unile con un nuovo splice in modo che ognuna tenga i suoi.",
+    "{start} e {target} non concordano su com'è il filo. Scegli quali dati prende, oppure unile con un nuovo splice in modo che ognuna tenga i suoi. In quel caso la lunghezza di un filo che c'era già viene tolta, perché il filo finisce allo splice.",
   "dialog.wireDetails.start": "Usa i dati di {name}",
   "dialog.wireDetails.target": "Usa i dati di {name}",
   "dialog.wireDetails.spliceIf": "Se le unisci con un nuovo splice:",
@@ -838,6 +838,10 @@ export const it = {
     "Lasciate nelle Note, perché non sono chiaramente la lunghezza di un solo filo: {n}.",
   "toast.tablesStuck": "Tabelle più larghe che ora stanno sopra qualcosa, da spostare a mano: {n}.",
   "toast.lengthDropped": "Il filo ora va altrove, quindi la sua lunghezza è stata tolta",
+  "toast.lengthWireOut": "Il filo è stato tolto, e con lui la sua lunghezza",
+  "toast.lengthsRelinked":
+    "La tabella ora è di un altro connettore, quindi le lunghezze misurate da quello di prima sono state tolte",
+  "toast.netLengths": "Le lunghezze dei fili tolti sono state cancellate.",
   "toast.can.unmeasured": "La lunghezza scritta per il filo intero è stata tolta",
   "toast.can.noLength":
     "Scrivi una Lunghezza nelle tabelle cavità per ogni tratto in {name}: fino ad allora non ha misura di taglio. Le lunghezze date per la giunta sono solo quelle dei rami",

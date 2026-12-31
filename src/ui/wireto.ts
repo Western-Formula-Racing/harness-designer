@@ -7,6 +7,7 @@
 import type { AppContext } from "@/app/context";
 import { cloneDoc, findTable } from "@/core/doc";
 import { cell, destLabel, ownerName, resolveDest, tableColumns } from "@/core/cavity";
+import { writeText } from "@/core/celledit";
 import { secondWireRow } from "@/core/doublecrimp";
 import { netsAt } from "@/core/nets";
 import { connectEnds, detailsConflict, disconnectWire, moveWireEnd, parseEnd } from "@/core/rewire";
@@ -183,20 +184,26 @@ export function connectorOfRow(doc: HarnessDoc, tableId: string, row: number): s
   return resolveDest(cells, cols)?.connector ?? parseEnd(cell(cells, cols.dest))?.connector ?? "";
 }
 
-/** Text that names no place a wire could be is not a wire to be moved: it gives way to one. */
-function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): void {
+/**
+ * Text that names no place a wire could be is not a wire to be moved: it gives way to one.
+ * True when it had a length, which was that of what the text says.
+ */
+function clearText(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row">): boolean {
   const table = findTable(doc, at.tableId);
   const row = table?.rows[at.row];
-  if (!table || !row) return;
-  const cols = tableColumns(table);
-  for (const col of [cols.dest, cols.destPin]) if (col !== undefined && row.length > col) row[col] = "";
+  if (!table || !row) return false;
+  const { dest, destPin } = tableColumns(table);
+  const written = [dest, destPin].filter((col) => col !== undefined && row.length > col);
+  return written.map((col) => writeText(doc, table, at.row, col!, "")).some(Boolean);
 }
 
 /** The row a new wire is written in, ready for it: the one the list was opened from, or one for a second wire. */
-function rowToWrite(doc: HarnessDoc, at: Pick<WireCell, "tableId" | "row" | "second">): RowAt | null {
+function rowToWrite(
+  doc: HarnessDoc,
+  at: Pick<WireCell, "tableId" | "row" | "second">,
+): (RowAt & { unmeasured?: boolean }) | null {
   if (at.second) return secondWireRow(doc, at.tableId, at.row);
-  clearText(doc, at);
-  return at;
+  return { tableId: at.tableId, row: at.row, unmeasured: clearText(doc, at) };
 }
 
 /** Sends the wire of a row somewhere, or makes the one it has go there instead. */
@@ -215,7 +222,9 @@ export async function wireRow(
   const change = (doc: HarnessDoc, prefer?: Prefer): RewireOutcome => {
     if (op.kind === "move") return moveWireEnd(doc, op.ends, op.moving, to, prefer);
     const row = rowToWrite(doc, at);
-    return row ? connectEnds(doc, op.from, to, prefer, row) : { ok: false, reason: "no-end" };
+    if (!row) return { ok: false, reason: "no-end" };
+    const made = connectEnds(doc, op.from, to, prefer, row);
+    return made.ok && row.unmeasured ? { ...made, unmeasured: true } : made;
   };
 
   // tried on a copy first, so that a refusal is not preceded by a question, or followed by an undo step
@@ -227,9 +236,9 @@ export async function wireRow(
     app.toast.error(t(`toast.rewire.${outcome.reason}`, { to: taken ?? to, other }));
     return;
   }
-  // a second wire is asked about as it will be, in a row the drawing does not have yet
-  const asIs = at.second ? cloneDoc(app.doc) : app.doc;
-  const row = at.second ? secondWireRow(asIs, at.tableId, at.row) : at;
+  // a new wire is asked about as it will be, in a row the drawing may not have yet, or that has text in it now
+  const asIs = old ? app.doc : cloneDoc(app.doc);
+  const row = old ? at : rowToWrite(asIs, at);
   const conflict = row && detailsConflict(asIs, op, to, row);
   let prefer: Prefer | undefined;
   if (conflict) {
@@ -242,6 +251,7 @@ export async function wireRow(
   const joined = netsAt(app.doc, now.from);
   if (joined.length > 1) app.toast.error(t("toast.netsJoined", { list: joined.join(" + ") }));
   else app.toast.show(t(old ? "toast.rewire.moved" : "toast.rewire.made", { from: now.from, to }));
+  if (outcome.unmeasured) app.toast.show(t("toast.lengthDropped"));
 }
 
 /** Takes the wire of a row out, at both of its ends. */

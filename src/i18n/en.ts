@@ -520,7 +520,7 @@ export const en = {
   "cmd.replace": "Find and replace…",
   "dialog.wireDetails.title": "These two cavities describe the wire differently",
   "dialog.wireDetails.body":
-    "{start} and {target} do not agree on what the wire is. Pick the details it takes, or join them through a new splice so that each keeps its own.",
+    "{start} and {target} do not agree on what the wire is. Pick the details it takes, or join them through a new splice so that each keeps its own. The length of a wire that was already there is cleared then, because it ends at the splice.",
   "dialog.wireDetails.start": "Use {name}'s details",
   "dialog.wireDetails.target": "Use {name}'s details",
   "dialog.wireDetails.spliceIf": "If you join them through a new splice:",
@@ -826,6 +826,10 @@ export const en = {
   "toast.lengthsUnclear": "Left in Notes, because they are not clearly the length of one wire: {n}.",
   "toast.tablesStuck": "Wider tables that now lie on something, to be moved by hand: {n}.",
   "toast.lengthDropped": "The wire goes somewhere else now, so its length was cleared",
+  "toast.lengthWireOut": "The wire was taken out, so its length was cleared",
+  "toast.lengthsRelinked":
+    "The table belongs to another connector now, so the lengths measured from the old one were cleared",
+  "toast.netLengths": "The lengths of the wires taken out were cleared.",
   "toast.can.unmeasured": "The length typed for the whole wire was cleared",
   "toast.can.noLength":
     "Type a Length in the pin tables for each piece at {name}: until then it has no cut length. The lengths given when splicing are only those of the branches",

@@ -1,9 +1,18 @@
 import { findInline, findNode, findSegment, findTable, nodeForTable, titleProblem } from "./doc";
-import { tableColumns } from "./cavity";
-import { writeHeading } from "./celledit";
+import {
+  cavityTables,
+  cell,
+  isAutoLinkEnabled,
+  isFreeRow,
+  ownerName,
+  resolveDest,
+  tableColumns,
+} from "./cavity";
+import { writeHeading, writeText } from "./celledit";
 import { hasTypeLine } from "./connectorpins";
 import { connectorType } from "./connectortypes";
 import { canNameCavity } from "./fixedpins";
+import { endRow, matchLength } from "./lengthrule";
 import { renameConnector } from "./renameconnector";
 import type { DocMeta, HarnessDoc, Table } from "./types";
 
@@ -80,8 +89,27 @@ export function textOf(doc: HarnessDoc, target: FindTarget): string | undefined 
   }
 }
 
-/** Writes text into the target. False when the target is gone or refuses the text. */
-function setText(doc: HarnessDoc, target: FindTarget, value: string): boolean {
+/** Writes the length of a wire at its other end as well, as typing it does: it is the length of one wire. */
+function lengthAcross(doc: HarnessDoc, table: Table, row: string[]): void {
+  const tables = cavityTables(doc);
+  const ct = tables.find((c) => c.table === table);
+  const dest = ct && resolveDest(row, ct.cols);
+  if (!ct || !dest || !isAutoLinkEnabled(table)) return;
+  const far = endRow(tables, dest, { connector: ct.owner, cavity: cell(row, ct.cols.cavity) });
+  if (far && isAutoLinkEnabled(far.ct.table) && !isFreeRow(far.row, far.ct.cols))
+    matchLength(doc, { ct, row }, far);
+}
+
+/**
+ * Writes text into the target. False when the target is gone or refuses the text.
+ * `renamed` has the connectors the same replacement has given another name.
+ */
+function setText(
+  doc: HarnessDoc,
+  target: FindTarget,
+  value: string,
+  renamed?: ReadonlyMap<string, string>,
+): boolean {
   switch (target.kind) {
     case "title": {
       const table = findTable(doc, target.table);
@@ -104,8 +132,8 @@ function setText(doc: HarnessDoc, target: FindTarget, value: string): boolean {
       const row = table?.rows[target.row];
       if (!table || !row) return false;
       if (target.col === tableColumns(table).cavity && !canNameCavity(table, target.row, value)) return false;
-      while (row.length <= target.col) row.push("");
-      row[target.col] = value;
+      writeText(doc, table, target.row, target.col, value, renamed);
+      if (target.col === tableColumns(table).length) lengthAcross(doc, table, row);
       return true;
     }
     case "connector": {
@@ -178,12 +206,13 @@ export function replaceAt(
   query: string,
   replacement: string,
   options: FindOptions,
+  renamed?: ReadonlyMap<string, string>,
 ): boolean {
   const before = textOf(doc, target);
   if (before === undefined) return false;
   const after = replaceInText(before, query, replacement, options);
   if (after === before) return false;
-  return setText(doc, target, after);
+  return setText(doc, target, after, renamed);
 }
 
 export interface ReplaceResult {
@@ -221,10 +250,14 @@ const textKey = (target: FindTarget): string | null =>
  * A table title is replaced only if the table keeps a name of its own and keeps
  * its connector's: otherwise it is left as it was and counted as held.
  *
+ * A table with no node is all there is of its connector, and its title goes first
+ * too: a cell that then follows it to the new name still names the same connector.
+ *
  * A title or cell that the renames already rewrote is not replaced in again:
  * with a new name that contains the old one, `MAP.3` would go to `MAPX.3` and
- * then, still finding `MAP`, to `MAPXX.3`. They are counted instead, so the
- * number of places changed is what changed.
+ * then, still finding `MAP`, to `MAPXX.3`. Nor is a length that was written there
+ * from the other end of its wire. They are counted instead, so the number of places
+ * changed is what changed.
  */
 export function replaceAll(
   doc: HarnessDoc,
@@ -247,6 +280,14 @@ export function replaceAll(
       kept.set(before.trim(), target.node);
       result.held++;
     }
+  }
+
+  const renamed = new Map<string, string>();
+  for (const target of hits) {
+    const table = target.kind === "title" ? findTable(doc, target.table) : undefined;
+    if (!table || nodeForTable(doc, table)) continue;
+    const name = ownerName(doc, table);
+    if (replaceAt(doc, target, query, replacement, options)) renamed.set(name, ownerName(doc, table));
   }
 
   // what the renames rewrote on their way: the titles and references of the connectors
@@ -275,7 +316,11 @@ export function replaceAll(
       continue;
     }
     const before = textOf(doc, target);
-    if (replaceAt(doc, target, query, replacement, options)) result.changed++;
+    if (target.kind === "cell" && before !== now.get(key!)) {
+      result.changed++;
+      continue;
+    }
+    if (replaceAt(doc, target, query, replacement, options, renamed)) result.changed++;
     // a replacement the drawing refused is left as it was, and counted
     else if (before !== undefined && replaceInText(before, query, replacement, options) !== before) {
       result.held++;

@@ -22,6 +22,7 @@ import { catalogOf, isMultiPin, CONTACT_STYLES, namesATermination } from "@/core
 import { pluggedInto, unplug } from "@/core/modules";
 import { canMate, checkMateOf, mateChoices } from "@/core/mates";
 import { connectionCount, deleteConnector, type Removed } from "@/core/rewire";
+import { relinkTables } from "@/core/lengthrule";
 import { cavityTableFor } from "@/core/factories";
 import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
@@ -276,11 +277,20 @@ function mateFlow(app: AppContext, a: string, b: string): void {
 
 function mergeSelectedNodes(app: AppContext, ids: readonly string[], intoId: string): void {
   let merged = 0;
-  editDoc(app, (doc) => (merged = mergeNodes(doc, ids, intoId)), "merge-nodes");
+  let unmeasured = false;
+  editDoc(
+    app,
+    (doc) => {
+      // the table of a node that goes may become that of the one that stays
+      unmeasured = relinkTables(doc, doc.tables, () => (merged = mergeNodes(doc, ids, intoId)));
+    },
+    "merge-nodes",
+  );
   if (!merged) return;
   // the group is gone, and what is left is the one node it became
   app.store.select({ type: "node", id: intoId });
   app.toast.show(app.t("toast.nodesMerged", { n: merged + 1 }));
+  if (unmeasured) app.toast.show(app.t("toast.lengthsRelinked"));
 }
 
 /** Exact coordinates: dragging is almost always enough, but not for dimensioning. */
@@ -378,6 +388,7 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
 
   if (choice.type === "pick") {
     let refused = "";
+    let unmeasured = false;
     editDoc(
       app,
       (doc) => {
@@ -386,13 +397,16 @@ async function makeConnector(app: AppContext, id: string): Promise<void> {
         if (!target || !table) return;
         target.kind = "connector";
         if (target.style === "splice" || target.style === "none") target.style = "plug";
-        table.node = target.id;
         const name = /^([A-Za-z0-9_+-]+)/.exec(table.title ?? "")?.[1] ?? "";
-        if (name && renameConnector(doc, id, name).taken) refused = name;
+        unmeasured = relinkTables(doc, [table], () => {
+          table.node = target.id;
+          if (name && renameConnector(doc, id, name).taken) refused = name;
+        });
       },
       "connector",
     );
     if (refused) app.toast.error(app.t("toast.connectorNameTaken", { name: refused }));
+    if (unmeasured) app.toast.show(app.t("toast.lengthsRelinked"));
     return;
   }
 

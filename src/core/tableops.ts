@@ -6,6 +6,7 @@ import { adoptCables } from "./cables";
 import { findTable } from "./doc";
 import { cell, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import { fixedType, isOnlyRowOfPin, keepsPinColumns, rowsOfType } from "./fixedpins";
+import { relinkTables } from "./lengthrule";
 import { adoptNets } from "./nets";
 import { clearRow } from "./rewire";
 import type { HarnessDoc, Table } from "./types";
@@ -87,6 +88,19 @@ export function deleteTableColumn(doc: HarnessDoc, tableId: string, at: number):
   if (!table || !canDeleteColumn(table, at)) return;
   table.head?.splice(at, 1);
   for (const row of table.rows) row.splice(at, 1);
+}
+
+/**
+ * Makes a cavity table that of another connector, or of none. True when that cleared
+ * lengths: they were measured from the connector the table had.
+ */
+export function linkTable(doc: HarnessDoc, tableId: string, nodeId?: string): boolean {
+  const table = findTable(doc, tableId);
+  if (!table) return false;
+  return relinkTables(doc, [table], () => {
+    if (nodeId === undefined) delete table.node;
+    else table.node = nodeId;
+  });
 }
 
 /** Why a CSV was not imported into a connector whose type fixes its pins. */

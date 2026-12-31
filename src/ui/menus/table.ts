@@ -17,6 +17,7 @@ import {
   importTableRows,
   insertTableColumn,
   insertTableRow,
+  linkTable,
   moveTableRow,
 } from "@/core/tableops";
 import type { ImportRefusal } from "@/core/tableops";
@@ -317,26 +318,23 @@ function linkTableMenu(app: AppContext, id: string): void {
   const t = app.t;
   // a splice takes no cavity table
   const connectors = app.doc.nodes.filter((n) => n.kind === "connector" && !isSpliceNode(n));
+  const link = (nodeId?: string): void => {
+    let unmeasured = false;
+    editDoc(app, (doc) => {
+      unmeasured = linkTable(doc, id, nodeId);
+    });
+    if (unmeasured) app.toast.show(t("toast.lengthsRelinked"));
+  };
   const items: MenuItem[] = [
     { header: t("props.field.linkedNode") },
-    {
-      label: t("props.linkedNode.none"),
-      run: () =>
-        editDoc(app, (doc) => {
-          const table = findTable(doc, id);
-          if (table) delete table.node;
-        }),
-    },
+    { label: t("props.linkedNode.none"), run: () => link() },
   ];
   for (const node of connectors) {
     items.push({
       label: node.name || t("props.linkedNode.unnamed"),
       find: node.name || t("props.linkedNode.unnamed"),
       run: () => {
-        editDoc(app, (doc) => {
-          const table = findTable(doc, id);
-          if (table) table.node = node.id;
-        });
+        link(node.id);
         app.toast.show(t("toast.tableLinked", { name: node.name || t("props.linkedNode.unnamed") }));
       },
     });
