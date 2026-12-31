@@ -155,7 +155,10 @@ export class Link {
       case "joined":
         this.joined = true;
         this.tries = 0;
-        return events.joined(message);
+        events.joined(message);
+        // to the server this is a new line, on which nobody has said yet where they are
+        if (this.place !== null) this.where(this.place);
+        return;
       case "edit":
         this.answered(message.edit.id);
         return events.edit(message);

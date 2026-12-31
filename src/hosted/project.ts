@@ -13,6 +13,7 @@ import { t } from "@/i18n";
 import { saveDocToFile } from "@/io/file";
 import { safeGet, safeSet } from "@/io/storage";
 import type { MenuItem } from "@/ui/menu";
+import { showsBoard, showsSchematic } from "@/ui/viewmode";
 import { problemCode, type HostedApi } from "./api";
 import type { Link, LinkEvents } from "./link";
 import { createLiveBar, type LiveBar, type SaveState } from "./livebar";
@@ -46,11 +47,16 @@ const PAUSE: Partial<Record<CloseReason, PauseReason>> = {
 /** Kept in this browser, "off" once somebody does not want to see them. */
 const POINTERS_KEY = "harness.pointers";
 
-function sheetView(sheet: Sheet, drawing: string, viewport: () => Viewport): SheetView {
+function sheetView(
+  sheet: Sheet,
+  drawing: string,
+  { shown, viewport }: { shown(): boolean; viewport(): Viewport },
+): SheetView {
   const svg = document.querySelector<SVGSVGElement>(drawing)!;
   return {
     sheet,
     canvas: document.querySelector<HTMLElement>(`.canvas--${sheet}`)!,
+    shown,
     area: () => svg.getBoundingClientRect(),
     viewport,
   };
@@ -87,6 +93,8 @@ export class SharedProject implements OpenProject, SharedEdits {
   private app: AppContext | null = null;
   private pausedLine: Paused | null = null;
   private pointers: Pointers | null = null;
+  /** once nothing can be told any more */
+  private stopPointing = (): void => {};
   private pointersShown = safeGet(POINTERS_KEY) !== "off";
   /** kept for the pointers, which can only be shown once the editor is there */
   private people: readonly Presence[];
@@ -177,14 +185,17 @@ export class SharedProject implements OpenProject, SharedEdits {
   private startPointers(app: AppContext): void {
     const { link, session } = this.options;
     const sheets = [
-      sheetView("board", "#svg", () => app.store.view),
-      sheetView("schematic", "#schematicSvg", () => app.schematic.viewport),
+      sheetView("board", "#svg", { shown: showsBoard, viewport: () => app.store.view }),
+      sheetView("schematic", "#schematicSvg", {
+        shown: showsSchematic,
+        viewport: () => app.schematic.viewport,
+      }),
     ];
     this.pointers = createPointers({ sheets, session });
     this.pointers.show(this.pointersShown);
     this.pointers.setPeople(this.people);
     // copied, since only a plain object counts as `Json`
-    followPointer({ sheets, say: (place) => link.where(place && { ...place }) });
+    this.stopPointing = followPointer({ sheets, say: (place) => link.where(place && { ...place }) });
   }
 
   private showPointers(on: boolean): void {
@@ -318,6 +329,7 @@ export class SharedProject implements OpenProject, SharedEdits {
       broke: (error) => {
         console.error("[harness] an edit could not be applied:", error);
         this.live.disconnected();
+        this.stopPointing();
         this.pauseFor("broken");
       },
     };
@@ -331,6 +343,7 @@ export class SharedProject implements OpenProject, SharedEdits {
 
   private stopFor(reason: PauseReason): void {
     this.options.link.stop();
+    this.stopPointing();
     this.pauseFor(reason);
   }
 

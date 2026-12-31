@@ -229,3 +229,31 @@ describe("the connection of an open project", () => {
     expect(sockets).toHaveLength(1);
   });
 });
+
+it("says again where the pointer is on a new line, and nothing when it is nowhere", async () => {
+  vi.useFakeTimers();
+  try {
+    const { link, last, join } = setup();
+    const places = (): unknown[] =>
+      last()
+        .sent.filter(({ type }) => type === "where")
+        .map(({ where }) => where);
+    join();
+    expect(places()).toEqual([]);
+    link.where(1);
+    last().onclose?.();
+    // moved while there was no line
+    link.where(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    join();
+    expect(places()).toEqual([2]);
+    link.where(null);
+    last().onclose?.();
+    await vi.advanceTimersByTimeAsync(2000);
+    join();
+    expect(places()).toEqual([]);
+    link.stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});

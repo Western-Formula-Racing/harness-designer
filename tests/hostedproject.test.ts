@@ -162,7 +162,8 @@ const inBar = (name: string): HostedElement[] => byClass(name, project.bar as un
 function attach() {
   const pointers = { setPeople: vi.fn(), clear: vi.fn(), show: vi.fn(), destroy: vi.fn() };
   vi.mocked(createPointers).mockReset().mockReturnValue(pointers);
-  vi.mocked(followPointer).mockReset().mockReturnValue(vi.fn());
+  const stopped = vi.fn();
+  vi.mocked(followPointer).mockReset().mockReturnValue(stopped);
   const parts: Record<string, HostedElement> = {};
   for (const name of ["#views", "#svg", "#schematicSvg", ".canvas--board", ".canvas--schematic"]) {
     parts[name] = new HostedElement("div");
@@ -172,7 +173,8 @@ function attach() {
   const schematic = { viewport: { x: 1, y: 2, k: 3 } };
   project.attach({ store, schematic } as unknown as AppContext);
   const options = vi.mocked(createPointers).mock.calls[0]![0];
-  return { pointers, parts, schematic, options, follow: vi.mocked(followPointer).mock.calls[0]![0] };
+  const follow = vi.mocked(followPointer).mock.calls[0]![0];
+  return { pointers, parts, schematic, options, follow, stopped };
 }
 
 it("lays the pointers over both drawings, each with its own scroll and zoom", () => {
@@ -251,6 +253,20 @@ it("takes the pointers away whenever nothing is heard any more, and brings them 
     expect(pointers.setPeople).toHaveBeenLastCalledWith(people);
     expect(pointers.clear).not.toHaveBeenCalled();
   }
+});
+
+it("goes on listening to the mouse while the connection may come back, and only then", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  openProject();
+  const { stopped } = attach();
+  project.events.down();
+  expect(stopped).not.toHaveBeenCalled();
+  project.events.ended("signed-out");
+  expect(stopped).toHaveBeenCalled();
+  openProject();
+  const other = attach();
+  project.events.broke(new Error("no"));
+  expect(other.stopped).toHaveBeenCalled();
 });
 
 it("shows nobody when the connection was lost while the editor was starting", () => {

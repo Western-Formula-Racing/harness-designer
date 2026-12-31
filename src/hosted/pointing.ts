@@ -1,5 +1,6 @@
 /** Tells the others where the pointer of this window is. */
 import type { Point } from "@/core/types";
+import { onViewModeChange } from "@/ui/viewmode";
 import type { Place, SheetView } from "./where";
 
 export interface PointingOptions {
@@ -37,7 +38,10 @@ function placeAt({ x, y }: Point, sheets: readonly SheetView[]): Place | null {
   return null;
 }
 
-/** Over a panel or a dialog it is about that, and not about what they cover. A menu is about what it was opened on. */
+/**
+ * Over a panel or a dialog it is about that, and not about what they cover. A menu is about what it was opened on, and
+ * a drag, which goes on being heard of from the drawing, about where in the drawing it goes.
+ */
 const onWindow = (target: EventTarget | null): boolean =>
   !!(target as Partial<Element> | null)?.closest?.(".panel, .backdrop");
 
@@ -102,6 +106,11 @@ export function followPointer({ sheets, say }: PointingOptions): () => void {
     if (!ev.relatedTarget && ev.pointerType !== "touch") gone();
   };
 
+  /** Another drawing is under the mouse now, or none. One that is not shown to anybody stays that way. */
+  const offView = onViewModeChange(() => {
+    if (said) next ??= setTimeout(look, 0);
+  });
+
   const onVisibility = (): void => {
     if (document.hidden) gone();
   };
@@ -113,6 +122,7 @@ export function followPointer({ sheets, say }: PointingOptions): () => void {
 
   return () => {
     rest();
+    offView();
     window.removeEventListener("pointermove", onMove, LISTEN);
     window.removeEventListener("wheel", heard, LISTEN);
     window.removeEventListener("pointerout", onOut, LISTEN);

@@ -1,5 +1,6 @@
 /** The pointers of the others, over the drawing. */
 import type { Presence } from "@/collab/types";
+import { onViewModeChange } from "@/ui/viewmode";
 import { make } from "./parts";
 import { readPlace, type Place, type Sheet, type SheetView } from "./where";
 import { nameOf } from "./words";
@@ -137,6 +138,10 @@ export function createPointers({ sheets, session: own }: PointersOptions): Point
     }
     for (const [session, pointer] of shown) {
       if (placed.has(session) || pointer.fading !== null) continue;
+      if (!pointer.layer.view.shown()) {
+        takeOut(session);
+        continue;
+      }
       pointer.fading = 0;
       pointer.element.classList.add("is-leaving");
     }
@@ -153,9 +158,9 @@ export function createPointers({ sheets, session: own }: PointersOptions): Point
     keepGoing();
   }
 
-  /** Neither sheet says when it is zoomed or scrolled, so each frame looks, for as long as there is a pointer. */
+  /** Neither sheet says when it is zoomed or scrolled, so each frame looks, for as long as there is a pointer to see. */
   function keepGoing(): void {
-    if (shown.size) {
+    if ([...shown.values()].some(({ layer }) => layer.view.shown())) {
       frame ??= requestAnimationFrame(step);
       return;
     }
@@ -170,12 +175,22 @@ export function createPointers({ sheets, session: own }: PointersOptions): Point
     last = now;
     const share = still?.matches ? 1 : 1 - Math.exp(-passed / LAG);
     for (const [session, pointer] of shown) {
+      if (!pointer.layer.view.shown()) continue;
       if (pointer.fading !== null) pointer.fading += passed;
       if (pointer.fading !== null && pointer.fading >= FADE) takeOut(session);
       else move(pointer, share);
     }
     keepGoing();
   }
+
+  /** Those on a sheet that was not shown are where they were when it went away. */
+  const offView = onViewModeChange(() => {
+    for (const [session, pointer] of shown) {
+      if (pointer.fading === null) move(pointer, 1);
+      else takeOut(session);
+    }
+    keepGoing();
+  });
 
   return {
     setPeople,
@@ -190,6 +205,7 @@ export function createPointers({ sheets, session: own }: PointersOptions): Point
     },
     destroy: () => {
       wanted = false;
+      offView();
       empty();
       for (const { element } of layers.values()) element.remove();
     },

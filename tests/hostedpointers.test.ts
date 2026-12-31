@@ -5,6 +5,7 @@ import type { Viewport } from "@/core/types";
 import { createPointers, type Pointers } from "@/hosted/pointers";
 import type { Sheet, SheetView } from "@/hosted/where";
 import { setLocale } from "@/i18n";
+import { setViewMode, showsBoard, showsSchematic } from "@/ui/viewmode";
 import { HostedElement, asHtml, byClass, closePage, openPage, page } from "./hosteddom";
 
 const HOSTILE = '<img src=x onerror="alert(1)">';
@@ -39,6 +40,7 @@ function sheet(name: Sheet): SheetView {
   return {
     sheet: name,
     canvas: asHtml(canvas),
+    shown: name === "board" ? showsBoard : showsSchematic,
     area: () => {
       throw new Error("the layout is not to be measured");
     },
@@ -53,6 +55,7 @@ beforeEach(() => {
   asked = 0;
   now = 1000;
   calm = false;
+  setViewMode("split");
   views.board = { x: 0, y: 0, k: 1 };
   views.schematic = { x: 0, y: 0, k: 1 };
   vi.stubGlobal("requestAnimationFrame", (draw: (now: number) => void) => {
@@ -74,6 +77,7 @@ afterEach(() => {
   made.destroy();
   expect(waiting.size).toBe(0);
   expect(byClass("pointers")).toHaveLength(0);
+  setViewMode("board");
   closePage();
   setLocale("it");
 });
@@ -311,4 +315,31 @@ it("leaves nothing behind, and does not come back", () => {
   expect(byClass("pointer")).toHaveLength(0);
   expect(canvas("board").children.map((el) => el.className)).not.toContain("pointers");
   expect(waiting.size).toBe(0);
+});
+
+it("does nothing for a drawing that is not on the screen, and is right when that is shown again", () => {
+  made.setPeople([open("a", at(10, 10))]);
+  run(50);
+  setViewMode("tables");
+  expect(waiting.size).toBe(0);
+  made.setPeople([open("a", at(500, 60))]);
+  expect(waiting.size).toBe(0);
+  views.board = { x: 7, y: 0, k: 2 };
+  setViewMode("board");
+  expect(tip()).toEqual([1007, 120]);
+  expect(waiting.size).toBe(1);
+  // gone meanwhile: there is nothing to fade
+  setViewMode("schematic");
+  made.setPeople([]);
+  expect(pointers()).toHaveLength(0);
+  expect(waiting.size).toBe(0);
+});
+
+it("does not come back with a pointer that was fading when the view changed", () => {
+  made.setPeople([open("a", at(10, 10))]);
+  made.setPeople([]);
+  run(16);
+  expect(pointers()).toHaveLength(1);
+  setViewMode("schematic");
+  expect(pointers()).toHaveLength(0);
 });

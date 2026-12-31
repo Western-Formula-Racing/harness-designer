@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Viewport } from "@/core/types";
 import { followPointer } from "@/hosted/pointing";
+import { setViewMode } from "@/ui/viewmode";
 import { readPlace, type Place, type Sheet, type SheetView } from "@/hosted/where";
 import { HostedElement, asHtml, closePage, openPage, page } from "./hosteddom";
 
@@ -31,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
+  setViewMode("board");
   closePage();
 });
 
@@ -44,6 +46,7 @@ const shown = (sheet: Sheet, left: number, width: number, view: Viewport = { x: 
     sheet,
     canvas: asHtml(new HostedElement("div")),
     box: { left, top: 50, width, height: width && 550 },
+    shown: () => one.box.width > 0,
     view,
     area: vi.fn(() => one.box),
     viewport: () => one.view,
@@ -314,6 +317,23 @@ describe("nowhere", () => {
     move(100, 60);
     expect(after(69)).toEqual([]);
     expect(after(1)).toEqual([board(100, 10)]);
+  });
+
+  it("when another view is chosen under a mouse that stands still", () => {
+    const [sheet, other] = [shown("board", 0, 1000), shown("schematic", 0, 0)];
+    follow(sheet, other);
+    move(100, 150);
+    expect(after(0)).toEqual([board(100, 100)]);
+    [sheet.box.width, other.box] = [0, { ...sheet.box }];
+    setViewMode("schematic");
+    expect(after(0)).toEqual([{ sheet: "schematic", x: 100, y: 100 }]);
+    other.box.width = 0;
+    setViewMode("tables");
+    expect(after(0)).toEqual([null]);
+    // the mouse that nobody sees any more does not come back by itself
+    sheet.box.width = 1000;
+    setViewMode("board");
+    expect(after(20_000)).toEqual([]);
   });
 
   it("not when it only goes from one thing to another", () => {

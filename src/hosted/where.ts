@@ -19,6 +19,8 @@ export interface SheetView {
   readonly sheet: Sheet;
   /** what it is drawn in, and what is laid over it goes in here */
   readonly canvas: HTMLElement;
+  /** whether the view that is chosen has it */
+  shown(): boolean;
   /** where it is on the screen, without a size while it is not shown */
   area(): { left: number; top: number; width: number; height: number };
   viewport(): Viewport;
