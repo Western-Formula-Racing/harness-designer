@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { normalizeDoc } from "@/core/normalize";
-import { formatLengthMm, parseCutLengthMm, parseLengthMm } from "@/core/length";
+import { cutLengthText, formatLengthMm, parseCutLengthMm, parseLengthMm, typedLengthMm } from "@/core/length";
 import {
   findPath,
   pathLengthMm,
@@ -63,11 +63,20 @@ describe("length", () => {
     expect(parseLengthMm("1,25 m")).toBe(1250);
   });
 
-  it("does not guess whether three digits after a separator are thousands, in what a wire is cut to", () => {
-    for (const mm of ["1,200", "1.200", "12,000", "0,500", "1,200,000", "1.200.000", "1.200,5"])
-      for (const unit of ["", " mm", "mm", " MM.", " millimetri"])
-        expect(parseCutLengthMm(mm + unit), mm + unit).toBeNull();
-    // in metres they are the millimetres, as `formatLengthMm` writes them
+  it("has thousands after a comma and decimals after a point, in what a wire is cut to", () => {
+    for (const unit of ["", " mm", "mm", " MM.", " millimetri"]) {
+      for (const [text, mm] of [
+        ["1,200", 1200],
+        ["12,000", 12000],
+        ["1,200.5", 1200.5],
+        ["1.200", 1.2],
+        ["970,5", 970.5],
+      ] as const)
+        expect(typedLengthMm(text + unit), text + unit).toBe(mm);
+      for (const neither of ["0,500", "1200,500", "1,200,000", "1.200.000", "1.200,5"])
+        expect(typedLengthMm(neither + unit), neither + unit).toBeNull();
+    }
+    // in metres three digits are the millimetres, as `formatLengthMm` writes them
     for (const other of [
       "1.235 m",
       "1,235 m",
@@ -80,15 +89,50 @@ describe("length", () => {
       "TBD",
       "",
     ])
-      expect(parseCutLengthMm(other), other).toBe(parseLengthMm(other));
-    expect(parseCutLengthMm("1.235 m")).toBeCloseTo(1235);
+      expect(typedLengthMm(other), other).toBe(parseLengthMm(other));
     // a branch divided three times is written like that by the program itself
     expect(parseLengthMm("24.375 mm")).toBe(24.375);
   });
 
+  it("cuts a wire to whole millimetres, rounded up", () => {
+    for (const [text, mm] of [
+      ["970", 970],
+      ["970.0", 970],
+      ["970.01", 971],
+      ["970.5 mm", 971],
+      ["1,200.5", 1201],
+      ["1.200", 2],
+      ["0.04", 1],
+      ["0.0001", 1],
+      ["38 in", 966],
+      ["1.2005 m", 1201],
+    ] as const)
+      expect(parseCutLengthMm(text), text).toBe(mm);
+    // converted, these come to a hair more or less than the whole number they are
+    for (let mm = 1; mm <= 20_000; mm++) {
+      expect(parseCutLengthMm(`${mm / 1000} m`)).toBe(mm);
+      expect(parseCutLengthMm(`${mm / 10} cm`)).toBe(mm);
+    }
+    for (const text of ["TBD", "", "-", "0", "0,500"]) expect(parseCutLengthMm(text), text).toBeNull();
+  });
+
+  it("writes a number of millimetres whole, and leaves other units and text", () => {
+    const written = (text: string) => [text, cutLengthText(text)];
+    expect(["970.5", "1,200", "1.200", "1,200.5 mm", "970,5mm", " 970.0 "].map(written)).toEqual([
+      ["970.5", "971"],
+      ["1,200", "1200"],
+      ["1.200", "2"],
+      ["1,200.5 mm", "1201 mm"],
+      ["970,5mm", "971mm"],
+      [" 970.0 ", "970"],
+    ]);
+    for (const same of ["970", "970 mm", "1.2 m", "38.5 in", "TBD", "~970.5", "0,500", "-", ""])
+      expect(cutLengthText(same)).toBe(same);
+  });
+
   it("reads back what it writes, to the tenth of a millimetre", () => {
     for (const mm of [0.1, 97.5, 965.2, 999.9, 1000, 1000.1, 1234.5, 1234.6, 1235, 12000, 1_234_567.8])
-      expect(parseCutLengthMm(formatLengthMm(mm)), formatLengthMm(mm)).toBeCloseTo(mm, 6);
+      expect(typedLengthMm(formatLengthMm(mm)), formatLengthMm(mm)).toBeCloseTo(mm, 6);
   });
 
   it("rejects anything that is not a measurement, quietly", () => {

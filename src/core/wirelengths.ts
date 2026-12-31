@@ -19,7 +19,7 @@ import {
   type TableColumns,
 } from "./cavity";
 import { isSpliceNode } from "./doc";
-import { parseCutLengthMm, parseLengthMm, sameMm } from "./length";
+import { cutLengthText, parseCutLengthMm, parseLengthMm, sameMm, typedLengthMm } from "./length";
 import { crossesJoint } from "./routing";
 import type { HarnessDoc, HNode, Table } from "./types";
 import { wireKey } from "./wirekey";
@@ -73,8 +73,8 @@ const SHORTEST_MM = 10;
 
 /** The length a note gives in millimetres, or null when it does not clearly give one. */
 function noteMm(text: string): number | null {
-  const mm = parseCutLengthMm(text);
-  return mm !== null && mm >= SHORTEST_MM ? mm : null;
+  const mm = typedLengthMm(text);
+  return mm !== null && mm >= SHORTEST_MM ? parseCutLengthMm(text) : null;
 }
 
 /** A number and the word after it. One that belongs to a name, as in `S1`, `C1.12` or `DR-25`, is not one. */
@@ -142,7 +142,7 @@ export interface MovedLengths {
  * past it and would have the piece cut too long; two ends that say different
  * things, in Notes or in Length; the wire of a mated pair, whose far end is
  * another wire; a row with no cavity, or a connector with the name of another;
- * and a number that can be read two ways.
+ * and a number too small to be one.
  *
  * Every cavity table gets the column if there was anything to look at. Returns
  * null, with the drawing untouched, when there was not.
@@ -252,7 +252,7 @@ export function moveNotesToLength(doc: HarnessDoc): MovedLengths | null {
       const note =
         notes.find((n) => n.row === row) ??
         (!vague && isAutoLinkEnabled(ct.table) ? notes.find((n) => n.linked) : undefined);
-      if (note) setCell(row, length, note.text);
+      if (note) setCell(row, length, cutLengthText(note.text));
     });
   }
   return out;
