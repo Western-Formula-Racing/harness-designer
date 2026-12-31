@@ -49,33 +49,48 @@ function adjacency(doc: HarnessDoc): Map<string, Link[]> {
 /** Stands in for the branch a joint does not have. */
 export const JOINT = "";
 
-/** Fewest hops, breaking ties by insertion order. The path omits joints and is null if disconnected. */
+/**
+ * Fewest hops, then fewest joints, breaking ties by insertion order. The path
+ * omits joints and is null if disconnected.
+ */
 export function findPath(doc: HarnessDoc, from: string, to: string): string[] | null {
   return from === to ? [] : pathInGraph(adjacency(doc), from, to);
 }
 
+/** How a node was reached. */
+interface Step {
+  node: string;
+  seg: string;
+  hops: number;
+  joints: number;
+}
+
+/**
+ * Between two ways as short, the one with fewer joints wins: whether a wire
+ * crosses one must not depend on which of its ends is asked about first.
+ */
 function pathInGraph(graph: Map<string, Link[]>, from: string, to: string): string[] | null {
-  if (from === to) return [];
-  const cameFrom = new Map<string, { node: string; seg: string }>();
-  const seen = new Set<string>([from]);
+  const steps = new Map<string, Step>([[from, { node: from, seg: JOINT, hops: 0, joints: 0 }]]);
   const queue: string[] = [from];
 
   for (let head = 0; head < queue.length; head++) {
     const node = queue[head]!;
-    for (const link of graph.get(node) ?? []) {
-      if (seen.has(link.to)) continue;
-      seen.add(link.to);
-      cameFrom.set(link.to, { node, seg: link.seg });
-      if (link.to === to) {
-        const path: string[] = [];
-        for (let at = to; at !== from;) {
-          const step = cameFrom.get(at)!;
-          if (step.seg !== JOINT) path.push(step.seg);
-          at = step.node;
-        }
-        return path.reverse();
+    if (node === to) {
+      const path: string[] = [];
+      for (let at = to; at !== from;) {
+        const step = steps.get(at)!;
+        if (step.seg !== JOINT) path.push(step.seg);
+        at = step.node;
       }
-      queue.push(link.to);
+      return path.reverse();
+    }
+    const { hops, joints } = steps.get(node)!;
+    for (const link of graph.get(node) ?? []) {
+      const step = { node, seg: link.seg, hops: hops + 1, joints: joints + (link.seg === JOINT ? 1 : 0) };
+      const known = steps.get(link.to);
+      if (known && (known.hops < step.hops || known.joints <= step.joints)) continue;
+      steps.set(link.to, step);
+      if (!known) queue.push(link.to);
     }
   }
   return null;
@@ -191,13 +206,14 @@ export function crossesJoint(doc: HarnessDoc, from: string, to: string): boolean
 /** Missing endpoints are checked separately. Unattached nodes are normal while drafting pin-outs. */
 export function routeWires(doc: HarnessDoc): RoutedWire[] {
   const byName = namedNodes(doc);
+  // a connector with no branch may still be reached through the one it is mated with
+  const graph = adjacency(doc);
   const attached = new Set<string>();
   for (const s of doc.segments) {
     attached.add(s.a);
     attached.add(s.b);
   }
 
-  let graph: Map<string, Link[]> | undefined;
   let index: DocIndex | undefined;
   /**
    * With two lengths typed for one wire neither is to be trusted, and it has none.
@@ -210,12 +226,11 @@ export function routeWires(doc: HarnessDoc): RoutedWire[] {
   return buildWireList(doc).map((wire) => {
     const a = byName.get(endpointConnector(wire.from));
     const b = byName.get(endpointConnector(wire.to));
-    const idle = measured({ wire, path: [], branchMm: null, unreachable: false, jointed: false });
-    if (!a || !b) return idle;
-    if (!attached.has(a.id) || !attached.has(b.id)) return idle;
-
-    const path = pathInGraph((graph ??= adjacency(doc)), a.id, b.id);
-    if (!path) return measured({ wire, path: [], branchMm: null, unreachable: true, jointed: false });
+    const path = a && b && graph.has(a.id) && graph.has(b.id) ? pathInGraph(graph, a.id, b.id) : null;
+    if (!a || !b || !path) {
+      const unreachable = !!a && !!b && attached.has(a.id) && attached.has(b.id);
+      return measured({ wire, path: [], branchMm: null, unreachable, jointed: false });
+    }
     index ??= indexDoc(doc);
     // The sum across a joint would give neither wire’s cut length.
     const jointed = jumpsJoint(index, a.id, path, b.id);

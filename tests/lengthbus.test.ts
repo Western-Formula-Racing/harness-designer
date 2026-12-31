@@ -404,6 +404,50 @@ describe("a wire through a joint", () => {
     expect(cutTo(through("A", "P", ["300", "300"]))).toEqual([300]);
   });
 
+  it("is told apart where one half of the pair has no branch yet", () => {
+    for (const [a, b] of [
+      ["A", "Q"],
+      ["Q", "A"],
+      ["P", "Q"],
+    ] as const) {
+      const doc = through(a, b, ["300", "300"]);
+      doc.segments = doc.segments.filter((x) => x.id === "ap");
+      expect(crossesJoint(doc, a, b)).toBe(true);
+      expect(cutTo(doc)).toEqual([undefined]);
+      expect(routeWires(doc)[0]).toMatchObject({ jointed: true, unreachable: false });
+      doc.segments = [];
+      expect(routeWires(doc)[0]).toMatchObject({ jointed: a === "P", unreachable: false });
+    }
+  });
+
+  it("is one wire from either end when a way round the joint is as short", () => {
+    const mates: Record<string, string> = { P: "Q", Q: "P" };
+    // which way is found first from an end is down to the order the branches were drawn in
+    for (const order of [
+      ["J-X", "X-Y", "K-Y", "J-P", "Q-K"],
+      ["J-P", "Q-K", "J-X", "X-Y", "K-Y"],
+      ["J-X", "Q-K", "X-Y", "K-Y", "J-P"],
+      ["J-P", "K-Y", "X-Y", "Q-K", "J-X"],
+    ])
+      for (const [a, b] of [
+        ["C", "D"],
+        ["D", "C"],
+      ] as const) {
+        const { tables } = through(a, b, ["900", ""]);
+        const doc = normalizeDoc({
+          nodes: [..."CDJKXYPQ"].map((name, i) => ({
+            ...{ id: name, name, x: i * 100, y: 0, kind: "JKXY".includes(name) ? "junction" : "connector" },
+            ...(mates[name] ? { mate: mates[name] } : {}),
+          })),
+          segments: ["C-J", "D-K", ...order].map((id) => ({ id, a: id[0], b: id[2], len: "100 mm" })),
+          tables: tables.map((table) => ({ ...table, node: table.title })),
+        });
+        expect(crossesJoint(doc, a, b)).toBe(false);
+        expect(routeWires(doc)[0]!.path).toHaveLength(5);
+        expect(cutTo(doc)).toEqual([900]);
+      }
+  });
+
   it("is reported once, as two wires and not as ends that disagree", () => {
     for (const lengths of [
       ["300", ""],
