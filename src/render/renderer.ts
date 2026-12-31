@@ -7,8 +7,10 @@ import {
   findNode,
   findSegment,
   findTable,
+  isCanSplice,
   mateOf,
   nodeDegree,
+  nodeForTable,
   segmentEnds,
   segmentsOf,
   tableForNode,
@@ -37,13 +39,14 @@ import {
   plugOf,
   tagPlace,
 } from "./connectorlayout";
-import { drawOverlays } from "./overlays";
+import { drawJoinHandle, drawOverlays } from "./overlays";
 import { drawJunctionBoot } from "./boot";
 import { connectorSymbol } from "./connectors";
 import { drawModule, drawPlug, drawWarning } from "./modules";
 import { tableDiagnostics } from "./tableDiagnostics";
 import { withoutScreenMarks } from "./screenonly";
 import { drawTable, drawTableNote, setSuggestions, tableSize } from "./tables";
+import { isWaiting } from "@/core/canbus";
 import { drawTag, drawTagNote, tagBox } from "./tabletag";
 import { isCollapsed } from "@/core/collapse";
 import type { FoundMarks } from "./tables";
@@ -94,6 +97,7 @@ export interface RendererOptions {
 export class Renderer implements RendererApi {
   hoverNodeId: string | null = null;
   branchPreviewTo: Point | null = null;
+  joinFrom: string | null = null;
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null = null;
   net: NetHighlight | null = null;
   pin: { table: string; cavity: string } | null = null;
@@ -277,8 +281,16 @@ export class Renderer implements RendererApi {
     const picked = this.store.selection;
     if (!exporting && picked?.type === "node") {
       const node = findNode(doc, picked.id);
-      if (node?.kind === "connector" && !plugOf(doc, node.id)) this.drawFacingPicker(node, gConnectors);
+      if (node?.kind === "connector" && !isCanSplice(node) && !plugOf(doc, node.id))
+        this.drawFacingPicker(node, gConnectors);
     }
+    // what a CAN splice is joined to a connector by, on one that is selected or goes nowhere yet
+    if (!exporting)
+      for (const table of doc.tables) {
+        const splice = table.tag === undefined ? undefined : nodeForTable(doc, table);
+        if (splice && (isWaiting(table.tag!) || this.store.isSelected({ type: "node", id: splice.id })))
+          drawJoinHandle(splice, this.t, gConnectors);
+      }
 
     this.drawScaleBar(doc, gSegLabels);
     if (!exporting) drawOverlays(doc, gOverlay, this, this.store, this.t);

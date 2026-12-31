@@ -108,6 +108,7 @@ Cinque livelli, con le dipendenze sempre rivolte verso il basso:
 | `menus/table.ts`     | Menù delle tabelle: pin e righe, colonne, cataloghi                                                                                                               |
 | `menus/connector.ts` | Menù di un nodo: connettore, splice, giunzione e accoppiamenti                                                                                                    |
 | `canbus.ts`          | La finestra del bus CAN: una riga per splice, con distanza, connettore e derivazione                                                                              |
+| `cansplice.ts`       | La scheda di uno splice CAN: distanza, derivazione e connettore, e il collegamento trascinando la sua maniglia                                                    |
 | `menus/branch.ts`    | Menù del ramo e delle etichette in linea                                                                                                                          |
 | `menus/` (altri)     | Il resto: sfondo, schema, modulo, copia e incolla, e le modifiche comuni (`edit.ts`)                                                                              |
 | `commands.ts`        | Registro dei comandi e comandi di serie: sono l'unica definizione di ogni azione, e da lì li pescano barra, palette e tastiera                                    |

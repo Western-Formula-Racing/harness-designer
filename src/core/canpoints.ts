@@ -123,7 +123,8 @@ function readPlan(
   for (const [row, point] of plan.points.entries()) {
     const at = read(point.at);
     const stubs = point.nodes.map((node) => read(node.stub));
-    if (at === undefined || stubs.includes(undefined)) return { ok: false, reason: "length", row };
+    if (at === undefined || stubs.includes(undefined) || read(point.stub ?? "") === undefined)
+      return { ok: false, reason: "length", row };
     rows.push({ row, point, at, stubs: stubs as Row["stubs"] });
   }
   const total = read(plan.total);
@@ -195,6 +196,7 @@ function make(doc: HarnessDoc, t: Translate, trunk: CanTrunk, plan: CanPlan): Ca
         to: ahead ? ahead.at : total,
         left: next < 0 ? later.length : next,
         own,
+        spot: point.spot,
       });
     let name = point.name ?? "";
     if (stays(r)) {
@@ -230,6 +232,10 @@ function make(doc: HarnessDoc, t: Translate, trunk: CanTrunk, plan: CanPlan): Ca
       if (old) old.restore(doc);
       else outcome.splices.push(name);
     }
+    const shown = doc.nodes.find((n) => isCanSplice(n) && n.name.trim() === name);
+    const stub = point.nodes.length ? null : read(point.stub ?? "");
+    if (shown && stub) shown.stub = mmText(stub);
+    else delete shown?.stub;
     const own = pairOf(name);
     const kept = wasAt.has(name) && stays(r) && (at === null ? "" : mmText(at)) === wasAt.get(name);
     legs.push({ ends: [behind, own], mm: gap(from, at), same: same && kept });
@@ -455,31 +461,14 @@ const AT_JUNCTION = 20;
 /** The same for the junction where its node leaves the bundle, as a share of the leg: a drawing is not to scale. */
 const AT_NODE = 0.1;
 
-/**
- * Where on the drawing a splice goes, on the leg between two points of the trunk.
- *
- * As far along the leg as it is on the trunk, when that is known, and at the
- * junction where the branch of its node leaves the bundle if that is about there.
- * Otherwise at that junction, which is where somebody would look for it, or
- * sharing the leg out evenly with the others.
- */
-function placeFor(
-  doc: HarnessDoc,
-  leg: readonly [string, string],
-  connector: string | undefined,
-  span: { from: number | null; at: number | null; to: number | null; left: number; own?: string | undefined },
-): SplicePlace | null {
-  const named = (name: string): HNode | undefined => doc.nodes.find((n) => n.name.trim() === name);
-  const [a, b] = [named(endpointConnector(leg[0])), named(endpointConnector(leg[1]))];
+/** The run of a leg on the drawing: its branches, and how far along each place on it is. */
+function walkLeg(doc: HarnessDoc, leg: readonly [string, string]) {
+  const named = (end: string): HNode | undefined =>
+    doc.nodes.find((n) => n.name.trim() === endpointConnector(end));
+  const [a, b] = [named(leg[0]), named(leg[1])];
   const path = a && b ? findPath(doc, a.id, b.id) : null;
   if (!a || !b || !path?.length) return null;
   const nodes = pathNodes(doc, a.id, path);
-
-  const device = connector ? named(connector) : undefined;
-  const way = device && nodeDegree(doc, device.id) > 0 ? findPath(doc, a.id, device.id) : null;
-  const reached = new Set(device && way ? pathNodes(doc, a.id, way) : []);
-  const leaves = nodes.filter((id) => reached.has(id)).at(-1);
-
   // the branch that shows a splice beside the bundle is not part of the way
   const onSplice = (id: string): boolean => isCanSplice(findNode(doc, id));
   let long = 0;
@@ -492,17 +481,98 @@ function placeFor(
     along.set(end, long);
     return seg && step ? [{ seg, long: step, forward: seg.a === start }] : [];
   });
+  return { nodes, along, steps, long };
+}
+
+/** How far along a leg a place on one of its branches is, or null when the branch is not on it. */
+function alongLeg(
+  { steps }: NonNullable<ReturnType<typeof walkLeg>>,
+  { segment, share }: NonNullable<CanPoint["spot"]>,
+): number | null {
+  let before = 0;
+  for (const { seg, long, forward } of steps) {
+    if (seg.id === segment) return before + long * (forward ? share : 1 - share);
+    before += long;
+  }
+  return null;
+}
+
+/**
+ * A splice where a bus was pointed at on the drawing: which of its splices it
+ * comes before, and about how far along it is, when that can be told.
+ */
+export function pointOnBus(
+  doc: HarnessDoc,
+  bus: CanBus,
+  spot: NonNullable<CanPoint["spot"]>,
+): { index: number; point: CanPoint } | null {
+  const ends = [bus.pins[0].H, ...bus.points.map((p) => pairOf(p.name!).H), bus.pins[1].H];
+  const marks = ["0", ...bus.points.map((p) => p.at), bus.total].map((at) => (at ? Number(at) : null));
+  for (let index = 0; index < ends.length - 1; index++) {
+    const walked = walkLeg(doc, [ends[index]!, ends[index + 1]!]);
+    const run = walked && alongLeg(walked, spot);
+    if (!walked || run === null) continue;
+    const [from, to] = [marks[index]!, marks[index + 1]!];
+    let at = "";
+    if (from !== null && to !== null) {
+      const exact = from + ((to - from) * run) / walked.long;
+      const tens = Math.round(exact / 10) * 10;
+      at = mmText(tens > from && tens < to ? tens : Math.min(Math.max(exact, from + 1), to - 1));
+    }
+    return { index, point: { at, nodes: [], spot } };
+  }
+  return null;
+}
+
+interface Span {
+  /** how far along the trunk the leg starts, the splice is and the leg ends, when it is known */
+  from: number | null;
+  at: number | null;
+  to: number | null;
+  /** how many splices are still to be put on the leg */
+  left: number;
+  /** the splice asking, when it is there already */
+  own?: string | undefined;
+  /** where somebody asked for it */
+  spot?: CanPoint["spot"] | undefined;
+}
+
+/**
+ * Where on the drawing a splice goes, on the leg between two points of the trunk.
+ *
+ * As far along the leg as it is on the trunk, when that is known, and at the
+ * junction where the branch of its node leaves the bundle if that is about there.
+ * Otherwise at that junction, which is where somebody would look for it, or
+ * sharing the leg out evenly with the others.
+ */
+function placeFor(
+  doc: HarnessDoc,
+  leg: readonly [string, string],
+  connector: string | undefined,
+  span: Span,
+): SplicePlace | null {
+  const walked = walkLeg(doc, leg);
+  if (!walked) return null;
+  const { nodes, along, steps, long } = walked;
+
+  const device = connector ? doc.nodes.find((n) => n.name.trim() === connector) : undefined;
+  const way = device && nodeDegree(doc, device.id) > 0 ? findPath(doc, nodes[0]!, device.id) : null;
+  const reached = new Set(device && way ? pathNodes(doc, nodes[0]!, way) : []);
+  const leaves = nodes.filter((id) => reached.has(id)).at(-1);
   const junctions = nodes.filter((id) => findNode(doc, id)?.kind === "junction");
   if (!long) return junctions[0] === undefined ? null : { node: junctions[0] };
 
-  const { from, at, to, left, own } = span;
+  const { from, at, to, left, own, spot: asked } = span;
   const known = from !== null && at !== null && to !== null;
-  const spot = long * (known ? (at - from) / (to - from) : 1 / (left + 1));
+  const pointed = known || !asked ? null : alongLeg(walked, asked);
+  const spot = pointed ?? long * (known ? (at - from) / (to - from) : 1 / (left + 1));
   const off = (id: string): number => Math.abs(along.get(id)! - spot);
   const near = junctions
     .filter((id) => !hasSplice(doc, id, own))
     .filter((id) =>
-      id === leaves ? !known || off(id) <= Math.max(AT_JUNCTION, long * AT_NODE) : off(id) <= AT_JUNCTION,
+      id === leaves
+        ? (!known && pointed === null) || off(id) <= Math.max(AT_JUNCTION, long * AT_NODE)
+        : off(id) <= AT_JUNCTION,
     )
     .sort((x, y) => Number(y === leaves) - Number(x === leaves) || off(x) - off(y))[0];
   if (near !== undefined) return { node: near };

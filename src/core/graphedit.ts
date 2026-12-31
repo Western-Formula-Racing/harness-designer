@@ -5,6 +5,7 @@ import { segmentPath } from "./branchpath";
 import { cavityTables, cell, resolveDest, setCell, writeDest } from "./cavity";
 import {
   findNode,
+  isCanSplice,
   mateOf,
   nodeDegree,
   segmentsOf,
@@ -116,14 +117,23 @@ export function renameNode(doc: HarnessDoc, node: HNode, newName: string): numbe
   return updated;
 }
 
-/** Moves a node to a point, and with it the connector it is mated with: plugged in, the two are one thing. */
+/** The junction a splice is shown at. */
+const junctionUnder = (doc: HarnessDoc, splice: HNode): HNode | undefined =>
+  segmentsOf(doc, splice.id)
+    .map((s) => findNode(doc, s.a === splice.id ? s.b : s.a))
+    .find((n) => n?.kind === "junction");
+
+/**
+ * Moves a node to a point, and with it what it is one thing with: the connector it
+ * is mated with, and for a CAN splice the point of the bundle it is on.
+ */
 export function moveNode(doc: HarnessDoc, nodeId: string, to: Point): void {
   const node = findNode(doc, nodeId);
   if (!node) return;
-  const mate = mateOf(doc, nodeId);
-  if (mate) {
-    mate.x += to.x - node.x;
-    mate.y += to.y - node.y;
+  for (const other of [mateOf(doc, nodeId), isCanSplice(node) ? junctionUnder(doc, node) : undefined]) {
+    if (!other) continue;
+    other.x += to.x - node.x;
+    other.y += to.y - node.y;
   }
   node.x = to.x;
   node.y = to.y;

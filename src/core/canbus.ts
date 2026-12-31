@@ -102,6 +102,10 @@ export interface CanPoint {
   at: string;
   /** what is joined there: nothing yet, or one node as a rule */
   nodes: CanNode[];
+  /** how long its stub is to be, while it goes nowhere yet */
+  stub?: string;
+  /** for one to be made: the place on the drawing it was asked for at, which counts while its distance is not known */
+  spot?: { segment: string; share: number };
 }
 
 /** A trunk from one end to the other, through every splice on the way. `wires` is its first leg. */
@@ -194,7 +198,9 @@ function busReader(doc: HarnessDoc) {
             { connector, pins: { H: pin(high), L: pin(other) }, stub: stub === null ? "" : mmText(stub) },
           ];
         });
-      return { splice: splice.id, name, at: advance(own), nodes };
+      const at = advance(own);
+      const waiting = !nodes.length && splice.stub ? { stub: splice.stub } : {};
+      return { splice: splice.id, name, at, nodes, ...waiting };
     });
     const total = advance(on.end);
     const first = points[0]?.name === undefined ? on.end : pairOf(points[0].name);
@@ -263,10 +269,16 @@ export function canBuses(doc: HarnessDoc, segmentId?: string): CanBus[] {
 }
 
 /** What the tag of a splice says: how far along it is, what it goes to and how long the stub is. */
-function tagOf({ at, nodes, name }: CanPoint): string {
-  const to = nodes.map(({ connector, stub }) => [connector, stub && `${stub} mm`].filter(Boolean).join(" "));
-  return [at && `${at} mm`, to.length && `→ ${to.join(" + ")}`].filter(Boolean).join(" ") || (name ?? "");
+function tagOf({ at, nodes, name, stub = "" }: CanPoint): string {
+  const to = (nodes.length ? nodes : [{ connector: NOWHERE, stub }]).map(
+    (node) => node.connector + (node.stub && ` ${node.stub} mm`),
+  );
+  return [at ? `${at} mm` : nodes.length ? "" : name, `→ ${to.join(" + ")}`].filter(Boolean).join(" ");
 }
+
+/** What a tag has for the connector of a splice that goes to none yet. */
+const NOWHERE = "?";
+export const isWaiting = (tag: string): boolean => tag.includes(`→ ${NOWHERE}`);
 
 /**
  * The table of a CAN splice is where its wires are kept and nothing anybody has

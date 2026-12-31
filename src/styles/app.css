@@ -1445,6 +1445,20 @@ body {
 
 /* ---------------- modules ---------------- */
 
+.dialog--cansplice {
+  width: min(460px, 100%);
+}
+.cansplice__field {
+  display: grid;
+  grid-template-columns: 1fr 200px;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.cansplice__field input {
+  width: 100%;
+  box-sizing: border-box;
+}
 .dialog--canbus {
   width: min(720px, 100%);
 }

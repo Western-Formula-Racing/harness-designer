@@ -43,6 +43,8 @@ export interface HNode {
    * the cable leaves it along that axis.
    */
   facing?: "right" | "left" | "up" | "down";
+  /** How long the stub of a CAN splice is to be, in mm, while it goes to no connector yet. */
+  stub?: string;
 }
 
 export interface Segment {

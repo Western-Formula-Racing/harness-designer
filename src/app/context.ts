@@ -27,6 +27,8 @@ export interface RendererApi {
   hoverNodeId: string | null;
   /** point the preview reaches towards while a branch is being drawn */
   branchPreviewTo: Point | null;
+  /** the CAN splice a stub is being pulled out of, towards the same point */
+  joinFrom: string | null;
   /**
    * What the other view is pointing at: the branches a wire picked in the
    * schematic runs through, and the connectors at its two ends.

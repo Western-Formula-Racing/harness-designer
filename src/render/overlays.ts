@@ -7,7 +7,7 @@ import { findNode, findSegment, findTable, nodeForTable, tableForNode } from "@/
 import { segmentPath } from "@/core/branchpath";
 import type { NetHighlight } from "@/core/netview";
 import type { Store } from "@/core/store";
-import type { HarnessDoc, Point, Rect, Selection } from "@/core/types";
+import type { HarnessDoc, HNode, Point, Rect, Selection } from "@/core/types";
 import type { Translate } from "@/i18n";
 import { nodeBox } from "./connectorlayout";
 import { drawPlugTarget } from "./modules";
@@ -21,6 +21,7 @@ export interface OverlayState {
   highlight: { nodes: ReadonlySet<string>; segments: ReadonlySet<string> } | null;
   hoverNodeId: string | null;
   branchPreviewTo: Point | null;
+  joinFrom: string | null;
   plugTarget: PlugTarget | null;
   entityBBox(selection: Selection): Rect | null;
 }
@@ -76,6 +77,38 @@ function drawNet(doc: HarnessDoc, net: NetHighlight, parent: SVGGElement): void 
   }
 }
 
+/** How far over a CAN splice the handle is that is dragged to a connector. */
+const JOIN_OUT = 27;
+
+/** The handle of a CAN splice: dragged onto a connector, it joins the two. */
+export function drawJoinHandle({ id, x, y }: HNode, t: Translate, parent: SVGGElement): void {
+  const g = el(
+    "g",
+    { "data-ent": "join", "data-id": id, "data-tip": t("can.join"), style: "cursor:crosshair" },
+    parent,
+  );
+  const line = { stroke: palette().selection, "stroke-width": 2, "stroke-linecap": "round" };
+  el("line", { x1: x, y1: y - 9, x2: x, y2: y - JOIN_OUT + 9, ...line }, g);
+  el(
+    "circle",
+    {
+      cx: x,
+      cy: y - JOIN_OUT,
+      r: 9,
+      fill: palette().selection,
+      stroke: palette().bundleInner,
+      "stroke-width": 1.5,
+    },
+    g,
+  );
+  const c = y - JOIN_OUT;
+  el(
+    "path",
+    { d: `M${x - 4},${c}H${x + 4}M${x},${c - 4}V${c + 4}`, ...line, stroke: palette().bundleInner },
+    g,
+  );
+}
+
 /** Draws everything on top, in the order it covers. */
 export function drawOverlays(
   doc: HarnessDoc,
@@ -103,10 +136,12 @@ export function drawOverlays(
     );
   }
 
-  // preview of the branch being drawn: it starts at the last point placed, which is also the selected one
+  // preview of the branch being drawn, from the last point placed, which is also the selected one, or of the stub
+  // being pulled out of a CAN splice
   const sel = store.selection;
-  if (store.tool === "branch" && state.branchPreviewTo && sel?.type === "node") {
-    const from = findNode(doc, sel.id);
+  const start = state.joinFrom ?? (store.tool === "branch" && sel?.type === "node" ? sel.id : null);
+  if (start && state.branchPreviewTo) {
+    const from = findNode(doc, start);
     const to = hover ?? state.branchPreviewTo;
     if (from) {
       el(

@@ -1,6 +1,6 @@
 import { CAN_SPLICE } from "@/core/doc";
 import { LayeredRegistry } from "@/core/registry";
-import { el } from "./svg";
+import { el, text } from "./svg";
 
 /**
  * Termination symbol. Drawing happens inside a group already rotated so that
@@ -193,32 +193,26 @@ registerConnectorSymbol({
 registerConnectorSymbol({
   id: CAN_SPLICE,
   labelKey: "style.cansplice",
-  tip: 13,
+  tip: 15,
   // made by cutting a trunk, not by choosing how an end is drawn
   hidden: true,
   draw(g) {
-    // one sleeve over the two joints, H above L, right on the bundle where it is
+    // one block for the joint of H and the joint of L, right on the bundle where it is
     el(
       "rect",
       {
-        x: -13,
+        x: -15,
         y: -9,
-        width: 26,
+        width: 30,
         height: 18,
-        rx: 5,
+        rx: 4,
         fill: "#f2c46a",
         stroke: "#a5761f",
         "stroke-width": 1.3,
       },
       g,
     );
-    for (const y of [-6, 1]) {
-      el(
-        "rect",
-        { x: -6, y, width: 12, height: 5, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
-        g,
-      );
-    }
+    text(0, 3.6, "CAN", { "font-size": 10, "font-weight": 700, "text-anchor": "middle", fill: "#4a3305" }, g);
   },
 });
 

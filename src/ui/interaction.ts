@@ -8,7 +8,7 @@
  * renderer: never a synchronous draw per event.
  */
 import type { RendererApi } from "@/app/context";
-import { findInline, findNode, findSegment, FACINGS, findTable, nodeDegree } from "@/core/doc";
+import { findInline, findNode, findSegment, FACINGS, findTable, isCanSplice, nodeDegree } from "@/core/doc";
 import { connectNodes, createJunction, deleteEntity, moveNode } from "@/core/graphedit";
 import { faceNode, segmentPath } from "@/core/branchpath";
 import { clamp, projectPolyline, snapTo } from "@/core/geometry";
@@ -34,7 +34,7 @@ const WHEEL_PAGE_PX = 400;
 
 const ENTITY_TYPES: readonly string[] = ["node", "segment", "inline", "table", "module"];
 
-type DragKind = "node" | "table" | "inline" | "bend" | "module";
+type DragKind = "node" | "table" | "inline" | "bend" | "module" | "join";
 
 interface DragState {
   pointerId: number;
@@ -85,6 +85,8 @@ export function attachInteraction(opts: {
   onPick?: (target: Selection | null, ev: PointerEvent) => void;
   /** whether a press here picks up what is on a pin of a table, and not the table */
   picksUpPin?: (target: EventTarget | null) => boolean;
+  /** the handle of a CAN splice was let go of over something */
+  onJoin?: (spliceId: string, over: Selection) => void;
   /** a short message for the person: a drop that could not be nudged clear */
   notify?: (message: string) => void;
 }): () => void {
@@ -209,9 +211,17 @@ export function attachInteraction(opts: {
 
   /* ---------------- gesti ---------------- */
 
+  const endJoin = (): void => {
+    renderer.joinFrom = null;
+    renderer.branchPreviewTo = null;
+    setHover(null);
+    renderer.requestRedraw();
+  };
+
   const cancelGestures = (): void => {
     click = null;
     renderer.plugTarget = null;
+    if (renderer.joinFrom) endJoin();
     if (drag) {
       if (drag.live) store.cancelLive();
       releaseCapture(drag.pointerId);
@@ -238,6 +248,7 @@ export function attachInteraction(opts: {
   const beginPinch = (): void => {
     click = null;
     renderer.plugTarget = null;
+    if (renderer.joinFrom) endJoin();
     if (drag) {
       if (drag.live) store.endLive("moved");
       releaseCapture(drag.pointerId);
@@ -351,6 +362,18 @@ export function attachInteraction(opts: {
       return;
     }
 
+    // the handle of a CAN splice: a stub is pulled out of it, to be let go of over a connector
+    const join = ev.target instanceof Element ? ev.target.closest('[data-ent="join"]') : null;
+    if (join) {
+      const id = join.getAttribute("data-id") ?? "";
+      drag = {
+        ...{ pointerId: ev.pointerId, kind: "join", id, ox: 0, oy: 0, fx: world.x, fy: world.y },
+        ...{ sx: ev.clientX, sy: ev.clientY, live: false },
+      };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+
     const target = selectionFromTarget(ev.target);
     if (!target) {
       store.select(null);
@@ -387,7 +410,24 @@ export function attachInteraction(opts: {
     if (drag) svg.setPointerCapture(ev.pointerId);
   };
 
+  /** What a stub would be joined to if it were let go of here: a connector, its table or a module. */
+  const joinUnder = (ev: PointerEvent, splice: string): Selection | null => {
+    // the pointer is captured, so the event itself always says the sheet
+    const over = selectionFromTarget(document.elementFromPoint(ev.clientX, ev.clientY));
+    if (over && over.id !== splice && over.type !== "segment" && over.type !== "inline") return over;
+    const near = renderer.nodeNear(renderer.screenToWorld(ev), snapRadius());
+    return near && near !== splice ? { type: "node", id: near } : null;
+  };
+
   const applyDrag = (state: DragState, ev: PointerEvent, world: Point): void => {
+    if (state.kind === "join") {
+      const over = joinUnder(ev, state.id);
+      renderer.joinFrom = state.id;
+      renderer.branchPreviewTo = world;
+      renderer.hoverNodeId = over?.type === "node" ? over.id : null;
+      renderer.requestRedraw();
+      return;
+    }
     if (!state.live) {
       if (
         Math.abs(ev.clientX - state.sx) < DRAG_THRESHOLD_PX &&
@@ -447,7 +487,7 @@ export function attachInteraction(opts: {
   /** The socket a connector being dragged is over. Judged by its middle, which is what the hand is on. */
   const plugUnder = (id: string): ReturnType<typeof socketNear> => {
     const node = findNode(store.doc, id);
-    return node && socketNear(store.doc, id, node);
+    return node && !isCanSplice(node) ? socketNear(store.doc, id, node) : undefined;
   };
 
   /**
@@ -527,6 +567,15 @@ export function attachInteraction(opts: {
     pointers.delete(ev.pointerId);
     if (pointers.size < 2) pinch = null;
     if (pan && pan.pointerId === ev.pointerId) pan = null;
+    if (drag?.kind === "join" && drag.pointerId === ev.pointerId) {
+      const { id, sx, sy } = drag;
+      const moved = Math.hypot(ev.clientX - sx, ev.clientY - sy) >= DRAG_THRESHOLD_PX;
+      const own: Selection = { type: "node", id };
+      const over = aborted ? null : moved ? joinUnder(ev, id) : own;
+      drag = null;
+      endJoin();
+      if (over) opts.onJoin?.(id, over);
+    }
     if (drag && drag.pointerId === ev.pointerId) {
       renderer.plugTarget = null;
       if (drag.live) {
@@ -536,6 +585,8 @@ export function attachInteraction(opts: {
           const pluggedIn = drag.kind === "node" && settlePlug(drag.id);
           if (
             !pluggedIn &&
+            // a CAN splice is on the bundle, and stays on it
+            !(drag.kind === "node" && isCanSplice(findNode(store.doc, drag.id))) &&
             (drag.kind === "node" || drag.kind === "table" || drag.kind === "module") &&
             settleSheetDrop({ store, renderer }, drag.kind, drag.id, ev.shiftKey) === "far"
           )

@@ -9,7 +9,7 @@ import { normalizeExemptColors } from "./exempt";
 import { normalizeCables } from "./cables";
 import { normalizeCollapsed } from "./collapse";
 import { normalizeConnector } from "./connectortypes";
-import { FACINGS, emptyDoc, nodeForTable } from "./doc";
+import { FACINGS, emptyDoc, nodeForTable, isCanSplice } from "./doc";
 import { normalizeModules } from "./modules";
 import { normalizeNets } from "./nets";
 import { syncDerived } from "./settle";
@@ -82,6 +82,7 @@ export function normalizeDoc(input: unknown): HarnessDoc {
     const mate = str(src.mate);
     if (mate && mate !== id) node.mate = mate;
     if ((FACINGS as readonly string[]).includes(str(src.facing))) node.facing = src.facing;
+    if (isCanSplice(node) && str(src.stub)) node.stub = str(src.stub);
     doc.nodes.push(node);
   }
   normalizeMates(doc);

@@ -28,7 +28,7 @@ import { openDialog } from "./dialogs";
 import type { MenuItem } from "./menu";
 import { settleNewNode, settleNewTable, widenTables } from "./separate";
 
-const nameOf = ({ ends }: CanBus): { a: string; b: string } => ({ a: ends[0], b: ends[1] });
+export const nameOf = ({ ends }: CanBus): { a: string; b: string } => ({ a: ends[0], b: ends[1] });
 
 const itemsFor = (app: AppContext, buses: readonly CanBus[]): MenuItem[] =>
   buses.map((bus) => ({
@@ -54,19 +54,16 @@ export const canConnectorItems = (app: AppContext, nodeId: string): MenuItem[] =
   );
 };
 
-/** Opens the bus with the most splices; the others are a choice in the window. */
-export function openCanBus(app: AppContext): void {
-  const [bus] = canBuses(app.doc);
+/** Opens the bus a splice is on, or the one with the most splices; the others are a choice in the window. */
+export function openCanBus(app: AppContext, spliceId?: string): void {
+  const bus = spliceId === undefined ? canBuses(app.doc)[0] : busOfSplice(app.doc, spliceId);
   if (bus) void busFlow(app, bus);
   else app.toast.error(app.t("toast.canNone"));
 }
 
-/** Opens the bus a CAN splice is on, at its line. */
-export function openCanSplice(app: AppContext, spliceId: string): void {
-  const bus = busOfSplice(app.doc, spliceId);
-  if (bus) void busFlow(app, bus, spliceId);
-  else app.toast.error(app.t("toast.can.gone"));
-}
+/** Opens a bus with what somebody has started to write about it, at one of its splices. */
+export const openPlan = (app: AppContext, bus: CanBus, plan: CanPlan, row: number): void =>
+  void busFlow(app, bus, toEdit(plan), row);
 
 interface Draft {
   points: CanPoint[];
@@ -81,7 +78,9 @@ const emptyPoint = (): CanPoint => ({ at: "", nodes: [emptyNode()] });
 /** A bus as it is edited: a splice with nothing on it has a line to say what goes there. */
 const toEdit = ({ points, total }: CanPlan): Draft => ({
   points: points.length
-    ? points.map((point) => (point.nodes.length ? point : { ...point, nodes: [emptyNode()] }))
+    ? points.map((point) =>
+        point.nodes.length ? point : { ...point, nodes: [{ ...emptyNode(), stub: point.stub ?? "" }] },
+      )
     : [emptyPoint()],
   total,
 });
@@ -93,6 +92,7 @@ const toPlan = ({ points, total }: Draft): CanPlan => ({
     .filter((p) => p.splice || p.at.trim() || p.nodes.some((n) => n.connector.trim()))
     .map((point) => ({
       ...point,
+      stub: point.nodes[0]?.stub ?? "",
       nodes: point.nodes
         .filter((node) => node.connector.trim())
         .map(({ connector, pins, stub }) => ({
@@ -104,13 +104,8 @@ const toPlan = ({ points, total }: Draft): CanPlan => ({
 });
 
 /** Asks until what was written can be done or the window is closed, and does it as one undo step. */
-async function busFlow(app: AppContext, start: CanBus, spliceId?: string): Promise<void> {
+async function busFlow(app: AppContext, start: CanBus, draft = toEdit(start), focus = 0): Promise<void> {
   let bus = start;
-  let draft = toEdit(bus);
-  let focus = Math.max(
-    0,
-    draft.points.findIndex((p) => p.splice === spliceId),
-  );
   let wrong: number | undefined;
   for (;;) {
     const answer = await form(app, bus, draft, focus, wrong);
@@ -131,21 +126,19 @@ async function busFlow(app: AppContext, start: CanBus, spliceId?: string): Promi
       continue;
     }
     const plan = toPlan(draft);
-    const result = save(app, bus, plan);
+    const result = saveBus(app, bus, plan);
     if (result.ok) {
-      app.refreshProps();
       app.toast.show(app.t("toast.canPointsSaved"));
       return;
     }
-    const name = plan.points[result.row]?.nodes[0]?.connector ?? "";
-    app.toast.error(app.t(`toast.can.${result.reason}`, { name, pin: "pin" in result ? result.pin : "" }));
     if (result.reason === "gone") return;
     draft = toEdit(plan);
     focus = wrong = result.row;
   }
 }
 
-function save(app: AppContext, bus: CanBus, plan: CanPlan): CanPointsOutcome {
+/** Makes a bus as the plan says, in one undo step, or says why it cannot be. */
+export function saveBus(app: AppContext, bus: CanBus, plan: CanPlan): CanPointsOutcome {
   let result: CanPointsOutcome = { ok: false, reason: "gone", row: 0 };
   app.store.edit((doc) => {
     const had = usesLengths(doc);
@@ -155,7 +148,15 @@ function save(app: AppContext, bus: CanBus, plan: CanPlan): CanPointsOutcome {
     });
     if (result.ok) for (const made of result.made) settleMade(app, doc, made);
   }, "can-splice");
-  return result;
+  // what it was changed to in the edit is not seen from here
+  const outcome = result as CanPointsOutcome;
+  if (outcome.ok) app.refreshProps();
+  else {
+    const name = plan.points[outcome.row]?.nodes[0]?.connector ?? "";
+    const pin = "pin" in outcome ? outcome.pin : "";
+    app.toast.error(app.t(`toast.can.${outcome.reason}`, { name, pin }));
+  }
+  return outcome;
 }
 
 /** Finds room for a connector made for a node, and puts its table by it. */
@@ -169,7 +170,7 @@ function settleMade(app: AppContext, doc: HarnessDoc, made: { node: string; tabl
 }
 
 /** The connectors a bus can be joined to: those drawn, with a pin table, and first the ones with CAN pins free. */
-function joinable(app: AppContext): string[] {
+export function joinable(app: AppContext): string[] {
   const names = [...new Set(cavityTables(app.doc).map((ct) => ct.owner))].filter((name) =>
     app.doc.nodes.some((n) => n.name.trim() === name && !isCanSplice(n)),
   );

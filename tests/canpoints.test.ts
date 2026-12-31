@@ -580,7 +580,7 @@ describe("the table of a CAN splice", () => {
   it("says where the splice is and what it goes to", () => {
     const store = loaded();
     expect(tableOf(store, "S1").tag).toBe("300 mm → INV 214 mm");
-    expect(tableOf(store, "S2").tag).toBe("700 mm");
+    expect(tableOf(store, "S2").tag).toBe("700 mm → ?");
     expect(tableOf(store, "INV").tag).toBeUndefined();
     store.edit((doc) => {
       const [bus] = canBuses(doc);
@@ -588,7 +588,7 @@ describe("the table of a CAN splice", () => {
       applyCanPoints(doc, t, bus!, { points: bus!.points, total: "" });
     });
     expect(tableOf(store, "S1").tag).toBe("→ INV 214 mm");
-    expect(tableOf(store, "S2").tag).toBe("S2");
+    expect(tableOf(store, "S2").tag).toBe("S2 → ?");
   });
 
   it("does not lie on the tag of the next splice, or of a connector", () => {

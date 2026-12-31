@@ -280,19 +280,25 @@ with whatever names and colours you give it.
 ### CAN splices
 
 A CAN bus is one trunk with short stubs to its nodes. Wire the trunk first, H and L from one end to the other, such as the
-ECU to the firewall. Then everything about its splices is in one window:
+ECU to the firewall. Then put the splices on it:
 
-1. Press **CAN** in the top bar. A right-click on a branch of the bus, on one of its connectors or on a splice opens it too, and
-   so does a click on the tag of a splice.
-2. Give each splice a line: how far it is from the start of the bus, the connector it goes to, and how long the stub is. The H
-   and L pins fill in by themselves where the connector has free pins on the nets of the bus.
-3. Write the length of the whole bus, and press **Save**.
+1. Right-click the line where the splice goes → **Add CAN splice here…**, or **Insert → + CAN splice**.
+2. Write how far it is from the start of the bus and how long the stub is, and press **Save**. The first time it also asks for
+   the length of the whole bus.
+3. Drag the round handle of the splice to the connector it goes to, to its table, or to the module it is plugged into. The H and L
+   pins fill in by themselves where the connector has free pins on the nets of the bus. Where it has none, you are asked for them.
 
-- **In any order.** The lines need not be in the order of the bus. Change a distance and the splice moves along it, change the
+A click on the block or on its tag opens the same card again, to change any of it, take the splice out or pick the connector by
+name. Drag the block to move it on the sheet; its distance stays as written.
+
+**CAN** in the top bar shows the whole bus as one line with every splice in one list, to check or fill in several at once. A
+right-click on a branch of the bus, on one of its connectors or on a splice opens it too.
+
+- **In any order.** The lines of the list need not be in the order of the bus. Change a distance and the splice moves along it, change the
   connector and the stub goes there, and take a line out with **×** to join the bus again. One undo takes it all back.
 - **On the sheet** a splice is a mark on the bundle, as far along as it is on the bus, or where the branch of its connector leaves
-  if that is about there. Its tag says `200 mm → INV 215 mm`: where it is, what it goes to and the stub. It has no table to
-  read. In the wire list a wire from one splice to the next is `S1.H → S2.H`, and the distances are the lengths of those wires.
+  if that is about there. Its tag says `200 mm → INV 215 mm`: where it is, what it goes to and the stub, or `?` while it
+  goes nowhere yet. It has no table to read. In the wire list a wire from one splice to the next is `S1.H → S2.H`, and the distances are the lengths of those wires.
 - **A name that is not on the drawing** makes a new connector, and the window says so first.
 - The window lists the buses that have an H and an L wire between the same two connectors, known by their net or function:
   `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`. With more than one, pick which at the top.
