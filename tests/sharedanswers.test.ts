@@ -574,7 +574,7 @@ describe("an edit that a shared project refuses", () => {
       "a node on a CAN bus",
       async () => {
         run(segmentItems(app, "sA", { x: 150, y: 0 }), t("menu.canSplice"));
-        press(t("dialog.canSplice.confirm"));
+        press(t("splice.save"));
         await new Promise((next) => setTimeout(next, 0));
       },
     ],

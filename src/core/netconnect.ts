@@ -48,8 +48,8 @@ export interface ConnectResult {
   apart: string[];
   /** pins left out because their name cannot be written as a destination */
   unwritable: string[];
-  /** CAN splices the net runs through: its nodes are added there, and it is never wired as a whole */
-  canSplices: string[];
+  /** splices put into its wires: more is connected there, and the net is never wired as a whole */
+  lineSplices: string[];
   /** new wires whose two ends give a different size or type, as `A.1 / B.1` */
   differ: string[];
 }
@@ -64,7 +64,7 @@ const nothing = (): ConnectResult => ({
   stuck: [],
   apart: [],
   unwritable: [],
-  canSplices: [],
+  lineSplices: [],
   differ: [],
 });
 
@@ -479,13 +479,13 @@ function wireChain(
  */
 export function connectNet(doc: HarnessDoc, name: string, afresh = false): ConnectResult {
   const graph = buildNetGraph(doc);
-  const canSplices = [...new Set(pinsOnNet(graph, name).map((p) => p.connector))].filter((c) =>
-    graph.canSplices.has(c),
+  const lineSplices = [...new Set(pinsOnNet(graph, name).map((p) => p.connector))].filter((c) =>
+    graph.lineSplices.has(c),
   );
-  if (canSplices.length) {
-    // where a trunk is cut was decided by hand, and wiring the net by itself would make a star of it
+  if (lineSplices.length) {
+    // where a line is cut was decided by hand, and wiring the net by itself would make a star of it
     const left = pinGroups(doc, name).length;
-    return { ...nothing(), left, blocked: afresh || left > 1, canSplices };
+    return { ...nothing(), left, blocked: afresh || left > 1, lineSplices };
   }
   if (!afresh) return wireNet(doc, name, false);
   // Taking a working net apart is only worth it if it can be put together

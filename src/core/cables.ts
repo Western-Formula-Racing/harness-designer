@@ -21,6 +21,7 @@ import {
   tableColumns,
   type CavityTable,
 } from "./cavity";
+import { isLineSplice } from "./doc";
 import { buildNetGraph } from "./netgraph";
 import { farRow } from "./nets";
 import { endpointConnector, routeWires } from "./routing";
@@ -229,6 +230,8 @@ export function setGround(doc: HarnessDoc, name: string, end: string, to: string
 export interface CableState {
   cable: Cable;
   wires: RoutedWire[];
+  /** the same by the wire they are of, which is in pieces where it is cut at a splice inside the cable */
+  runs: RoutedWire[][];
   /**
    * The two places the cable runs between, or null when its wires do not all
    * run between the same two, which is no cable that can be made.
@@ -249,28 +252,70 @@ export function cableStates(doc: HarnessDoc, routes?: readonly RoutedWire[]): Ca
     if (together) together.push(route);
     else byCable.set(key, [route]);
   }
+  const splices = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
   return doc.cables.map((cable) => {
     const wires = byCable.get(cableKey(cable.name)) ?? [];
-    const first = wires[0];
-    const pairOf = (r: RoutedWire): [string, string] => [
-      endpointConnector(r.wire.from),
-      endpointConnector(r.wire.to),
-    ];
-    const ends = first ? pairOf(first) : null;
+    const runs = runsOf(wires, splices);
+    const ends = runs[0] ? endsOf(runs[0]) : null;
     const key = ends && wireKey(...ends);
-    const same = key !== null && wires.every((r) => wireKey(...pairOf(r)) === key);
+    const same = key !== null && runs.every((run) => wireKey(...endsOf(run)) === key);
     // it is cut as one piece, so a length typed for one of its wires is that of them all
-    const typed = wires.filter((r) => r.wire.typedMm !== undefined);
-    const measured = typed.length ? typed : wires;
+    const uncut = uncutWires(runs);
+    const typed = uncut.filter((r) => r.wire.typedMm !== undefined);
+    const measured = typed.length ? typed : uncut;
     const lengths = measured.flatMap((r) => r.lengthMm ?? []);
     const agree = lengths.length === measured.length && sameMm(...lengths);
     return {
       cable,
       wires,
+      runs,
       ends: same ? ends : null,
       lengthMm: same && agree ? (lengths[0] ?? null) : null,
     };
   });
+}
+
+/** The wires of a cable that run its whole length in one piece. */
+export const uncutWires = (runs: CableState["runs"]): RoutedWire[] =>
+  runs.flatMap((run) => (run.length === 1 ? run : []));
+
+const endpoints = ({ wire }: RoutedWire): string[] => [wire.from, wire.to];
+
+/** The two places a run is between, in the order its first piece is written. */
+export function endsOf(run: readonly RoutedWire[]): [string, string] {
+  const all = run.flatMap(endpoints);
+  const open = all.filter((end) => all.indexOf(end) === all.lastIndexOf(end));
+  const [a, b] = open.length === 2 ? open : endpoints(run[0]!);
+  return [endpointConnector(a!), endpointConnector(b!)];
+}
+
+/**
+ * The wires of a cable, each with its pieces together. Opening the jacket to put a
+ * splice in one wire leaves the cable whole, and that wire is one of it still. Where
+ * no wire goes on past a splice it is the cable that is cut there.
+ */
+function runsOf(wires: readonly RoutedWire[], splices: ReadonlySet<string>): RoutedWire[][] {
+  const at = (run: readonly RoutedWire[]): string[] => run.flatMap(endpoints).map(endpointConnector);
+  const met = [...new Set(at(wires))].filter((name) => splices.has(name));
+  if (!met.length) return wires.map((r) => [r]);
+  const joined = joinedAt(wires, met);
+  const passed = met.filter((name) => joined.some((run) => !at(run).includes(name)));
+  return passed.length === met.length ? joined : joinedAt(wires, passed);
+}
+
+/** Wires with those that go on from them at a joint of one of these splices. */
+function joinedAt(wires: readonly RoutedWire[], splices: readonly string[]): RoutedWire[][] {
+  const runs = new Map(wires.map((r) => [r, [r]]));
+  const byJoint = new Map<string, RoutedWire[]>();
+  for (const r of wires)
+    for (const end of endpoints(r))
+      if (splices.includes(endpointConnector(end))) byJoint.set(end, [...(byJoint.get(end) ?? []), r]);
+  for (const [one, other, ...more] of byJoint.values()) {
+    if (!other || more.length || runs.get(one!) === runs.get(other)) continue;
+    const run = [...runs.get(one!)!, ...runs.get(other)!];
+    for (const r of run) runs.set(r, run);
+  }
+  return [...new Set(runs.values())];
 }
 
 export interface CutLength {
@@ -283,7 +328,8 @@ export interface CutLength {
 /**
  * What every wire is cut to, by its `index`. The wires of a cable that can be
  * made are cut with it, whichever of them its length was typed for. In one that
- * cannot, as in no cable at all, each wire has a length of its own.
+ * cannot, as in no cable at all, each wire has a length of its own, and so has each
+ * piece of a wire that is cut at a splice.
  */
 export function cutLengths(
   doc: HarnessDoc,
@@ -292,10 +338,11 @@ export function cutLengths(
 ): Map<number, CutLength> {
   const typed = ({ wire }: RoutedWire): boolean => typeof wire.typedMm === "number";
   const out = new Map(routes.map((r) => [r.wire.index, { mm: r.lengthMm, typed: typed(r) }]));
-  for (const { wires, ends, lengthMm } of cables) {
+  for (const { runs, ends, lengthMm } of cables) {
     if (!ends) continue;
-    const cut = { mm: lengthMm, typed: wires.some(typed) };
-    for (const { wire } of wires) out.set(wire.index, cut);
+    const uncut = uncutWires(runs);
+    const cut = { mm: lengthMm, typed: uncut.some(typed) };
+    for (const { wire } of uncut) out.set(wire.index, cut);
   }
   return out;
 }

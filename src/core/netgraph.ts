@@ -15,7 +15,7 @@ import {
   resolveDest,
   type CavityTable,
 } from "./cavity";
-import { isCanSplice } from "./doc";
+import { isLineSplice } from "./doc";
 import { endpointConnector, namedNodes } from "./routing";
 import type { HarnessDoc } from "./types";
 import { wireKey } from "./wirekey";
@@ -52,8 +52,8 @@ export interface NetGraph {
   pins: Map<string, NetPin>;
   /** splices, rings and the like that the drawing has, by name */
   hubs: ReadonlySet<string>;
-  /** names of the CAN splices, whose pins are joints and not cavities of something that plugs in */
-  canSplices: ReadonlySet<string>;
+  /** names of the splices put into a line, whose pins are joints and not cavities of something that plugs in */
+  lineSplices: ReadonlySet<string>;
   wires: NetWire[];
   /** the same value for two points that are joined */
   rootOf(point: string): string;
@@ -163,8 +163,8 @@ export function buildNetGraph(doc: HarnessDoc, mated = true): NetGraph {
       if (pins.has(other)) groups.join(pin.id, other);
     }
   }
-  const canSplices = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
-  return { pins, hubs, canSplices, wires, rootOf: (point) => groups.find(point) };
+  const lineSplices = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
+  return { pins, hubs, lineSplices, wires, rootOf: (point) => groups.find(point) };
 }
 
 /** Whether a pin has any wire at all. */

@@ -5,7 +5,7 @@
  */
 import { expect, it } from "vitest";
 import { setGround, setWireCable } from "@/core/cables";
-import { canTrunks, spliceCan } from "@/core/cansplice";
+import { canTrunks, spliceLine } from "@/core/cansplice";
 import { writeCell, writeHeading } from "@/core/celledit";
 import { setConnectorType } from "@/core/connectorpins";
 import { findTable } from "@/core/doc";
@@ -182,9 +182,8 @@ it("rechecks that the CAN trunk still crosses the cut", () => {
     (d) => connectNodes(d, "j0", "j5"),
     (d) => {
       expect(canTrunks(d, "b2")).toHaveLength(0);
-      expect(spliceCan(d, t, { segment: "b2", share: 0.5, lengths: ["100 mm", "100 mm"] }, trunk).ok).toBe(
-        true,
-      );
+      const at = { segment: "b2", share: 0.5, lengths: ["100 mm", "100 mm"] } as const;
+      expect(spliceLine(d, t, at, trunk, []).ok).toBe(true);
     },
   );
   expect(after.doc.cables!.map((c) => c.name)).toEqual(["W1", "W2"]);

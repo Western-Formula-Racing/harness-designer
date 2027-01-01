@@ -3,7 +3,7 @@
  * those on the net of the wire first and then those its own connector is joined
  * to by branches, and the pins of one of them with what is already on each.
  */
-import { findTable } from "./doc";
+import { findTable, isCanSplice } from "./doc";
 import {
   cavityTables,
   cell,
@@ -99,6 +99,7 @@ interface WirePlace {
   /** `C3.2`, or a splice by its name */
   to: string;
   connector: string;
+  /** what is there joins the wires that reach it: a splice, or a ring */
   hub: boolean;
   /** what it is joined to already */
   root: string;
@@ -158,6 +159,7 @@ const isWaiting = (row: string[], cols: TableColumns): boolean =>
  */
 export function openPlaces(doc: HarnessDoc): OpenPlaces {
   const graph = buildNetGraph(doc);
+  const canSplices = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
   const tables = cavityTables(doc);
   const pointed = unansweredWires(tables);
   // of two tables for one connector, a wire is only ever linked to the first
@@ -180,7 +182,7 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
   const spliced = new Set<string>();
   for (const pin of graph.pins.values()) {
     const nets = pin.rows.map((row) => netKey(rowNet(row, pin.ct.cols.net))).filter(Boolean);
-    if (graph.canSplices.has(pin.connector)) for (const net of nets) spliced.add(net);
+    if (canSplices.has(pin.connector)) for (const net of nets) spliced.add(net);
     if (new Set(nets).size > 1) muddled.add(graph.rootOf(pin.id));
   }
 
@@ -218,7 +220,9 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     const start = { connector: pin.connector, root, wants: typedPin(row, cols) };
     open.push({ ...start, id: pin.id, net, tableId: table.id, row: table.rows.indexOf(row) });
     // a wire that starts here says which row it is for; one that comes here goes where there is room
-    if (receives) listOf(net).push({ ...start, to: pin.id, hub: false, part: partOf(pin.connector) });
+    // on a CAN net there is nothing but splices to choose from, so that one is a splice says nothing
+    const hub = graph.lineSplices.has(pin.connector) && !canSplices.has(pin.connector);
+    if (receives) listOf(net).push({ ...start, to: pin.id, hub, part: partOf(pin.connector) });
   }
 
   const fitting: OpenPlaces["fitting"] = (from) => {
@@ -226,10 +230,10 @@ export function openPlaces(doc: HarnessDoc): OpenPlaces {
     const own = partOf(from.connector);
     if (muddled.has(from.root ?? graph.rootOf(from.id))) return out;
     const net = netKey(from.net);
-    const spliceOnly = spliced.has(net) && !graph.canSplices.has(from.connector);
+    const spliceOnly = spliced.has(net) && !canSplices.has(from.connector);
     for (const { to, connector, hub, root, wants, part } of places.get(net) ?? []) {
       if (connector === from.connector || root === from.root || muddled.has(root)) continue;
-      if (spliceOnly && !graph.canSplices.has(connector)) continue;
+      if (spliceOnly && !canSplices.has(connector)) continue;
       // a pin already written at either end is kept, and a splice has none to go to
       if (from.wants && to !== `${connector}.${from.wants}`) continue;
       if (wants && from.id !== `${from.connector}.${wants}`) continue;

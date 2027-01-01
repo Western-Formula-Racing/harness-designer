@@ -1,11 +1,11 @@
 import { otherSizePins } from "./filldefaults";
-import { cableMismatches, cableStates, type CableState } from "./cables";
+import { cableMismatches, cableStates, uncutWires, type CableState } from "./cables";
 import { contactGenders, housingCavities } from "./catalog";
 import { pinsAgainst } from "./connectorpins";
 import { connectorType } from "./connectortypes";
 import {
   findNode,
-  isCanSplice,
+  isLineSplice,
   nodeForTable,
   notesIn,
   notesTable,
@@ -149,10 +149,10 @@ const duplicateCavities: ValidationRule = {
         byCavity.set(cavity, list);
       }
 
-      const canSplice = isCanSplice(nodeForTable(doc, table));
+      const lineSplice = isLineSplice(nodeForTable(doc, table));
       for (const [cavity, all] of byCavity) {
-        // H and L of a CAN splice have a row for each wire, and one may be waiting for its wire
-        const dests = canSplice ? all.filter(Boolean) : all;
+        // a joint of a splice has a row for each wire, and one may be waiting for its wire
+        const dests = lineSplice ? all.filter(Boolean) : all;
         if (dests.length < 2) continue;
         const distinct = new Set(dests.filter(Boolean));
         const allDistinct = distinct.size === dests.length;
@@ -164,7 +164,7 @@ const duplicateCavities: ValidationRule = {
             cols.net,
           ),
         );
-        if (allDistinct && (canSplice || (net && net.join !== "splice"))) continue;
+        if (allDistinct && (lineSplice || (net && net.join !== "splice"))) continue;
         issues.push({
           rule: "duplicate-cavities",
           severity: allDistinct ? "warning" : "error",
@@ -542,7 +542,7 @@ const cables: ValidationRule = {
     for (const { from, to, a, b } of cableMismatches(doc)) {
       add("error", t("validate.cableMismatch", { from, to, a, b }), endpointConnector(from));
     }
-    for (const { cable, wires, ends } of cables) {
+    for (const { cable, wires, runs, ends } of cables) {
       const name = cable.name;
       const at = wires[0] ? endpointConnector(wires[0].wire.from) : undefined;
       if (!wires.length) {
@@ -553,12 +553,12 @@ const cables: ValidationRule = {
         const list = wires.map((w) => `${w.wire.from} → ${w.wire.to}`).join(", ");
         add("error", t("validate.cableEnds", { name, list }), at);
       }
-      if (cable.cores && wires.length !== cable.cores) {
+      if (cable.cores && runs.length !== cable.cores) {
         // more wires than cores cannot be made; fewer leaves some spare, which may be meant
-        const over = wires.length > cable.cores;
+        const over = runs.length > cable.cores;
         add(
           over ? "error" : "warning",
-          t("validate.cableCores", { name, n: wires.length, cores: cable.cores }),
+          t("validate.cableCores", { name, n: runs.length, cores: cable.cores }),
           at,
         );
       }
@@ -615,10 +615,10 @@ const wireLengths: ValidationRule = {
         add(t("validate.lengthBranches", { from, to, typed, branches }), at);
       }
     }
-    for (const { cable, wires, ends } of cables) {
+    for (const { cable, wires, runs, ends } of cables) {
       // one that cannot be made is reported as such, and has no length to disagree about
       if (!ends) continue;
-      const typed = wires.flatMap((r) => (r.jointed ? [] : (r.wire.typedMm ?? [])));
+      const typed = uncutWires(runs).flatMap((r) => (r.jointed ? [] : (r.wire.typedMm ?? [])));
       if (typed.length && !sameMm(...typed))
         add(t("validate.lengthCable", { name: cable.name }), endpointConnector(wires[0]!.wire.from));
     }

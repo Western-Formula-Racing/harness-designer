@@ -4,7 +4,14 @@ import type { AppContext } from "@/app/context";
 import { autoLinkAll } from "@/core/autolink";
 import { addCableColumn, cableStates, cutLengths, setWireCable } from "@/core/cables";
 import { busLegs, canBuses, measureBus, type BusPart } from "@/core/canbus";
-import { addCanNode, awaitsLength, canTrunks, rejoinTrunk, spliceCan, type CanNode } from "@/core/cansplice";
+import {
+  addLineNodes,
+  awaitsLength,
+  canTrunks,
+  rejoinTrunk,
+  spliceLine,
+  type LineNode,
+} from "@/core/cansplice";
 import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
@@ -79,10 +86,10 @@ function cabled(...args: Parameters<typeof bus>): HarnessDoc {
   setWireCable(doc, ["A.2", "B.4"], "BUS", "twistedShielded");
   return doc;
 }
-const NODE: CanNode = { connector: "C", pins: { H: "1", L: "2" }, stub: "200 mm" };
-function splice(doc: HarnessDoc, node?: CanNode, segment = "s", lengths: Pair = ["400 mm", "600 mm"]) {
+const NODE: LineNode = { connector: "C", pins: { H: "1", L: "2" }, stub: "200 mm" };
+function splice(doc: HarnessDoc, node?: LineNode, segment = "s", lengths: Pair = ["400 mm", "600 mm"]) {
   const at = { segment, share: 0.4, lengths };
-  const out = spliceCan(doc, t, at, canTrunks(doc, segment)[0]!, node);
+  const out = spliceLine(doc, t, at, canTrunks(doc, segment)[0]!, node ? [node] : []);
   if (!out.ok) throw new Error(out.reason);
   return out;
 }
@@ -389,7 +396,7 @@ describe("a trunk that is cut", () => {
 describe("the lengths in the CAN bus window", () => {
   it("are the ones typed, and never those of the branches", () => {
     const doc = bus();
-    splice(doc, NODE);
+    splice(doc, { ...NODE, stub: "" });
     expect(legs(doc)).toEqual([null, null, null]);
     expect(measureBus(part(doc))).toEqual({ trunkMm: null, stub: null, stubUnknown: true });
     typeBoth(doc, "A", "410");
@@ -677,8 +684,8 @@ describe("what is said after an edit of the bus", () => {
       const done = splice(app.doc, NODE);
       tellSpliced(app, done, "C");
       expect(said()).toHaveLength(1);
-      expect(said()[0]).toContain(t("toast.can.noLength", { name: "S1" }));
-      expect(said()[0]!.includes(t("toast.can.unmeasured"))).toBe(cleared);
+      expect(said()[0]).toContain(t("toast.splice.noLength", { name: "S1" }));
+      expect(said()[0]!.includes(t("toast.splice.unmeasured"))).toBe(cleared);
     }
   });
 
@@ -688,7 +695,7 @@ describe("what is said after an edit of the bus", () => {
     const done = splice(app.doc, NODE);
     expect(awaitsLength(app.doc, done.name)).toBe(false);
     tellSpliced(app, done, "C");
-    expect(said()).toEqual([t("toast.can.joined", { node: "C", name: "S1" })]);
+    expect(said()).toEqual([t("toast.splice.joined", { node: "C", name: "S1" })]);
   });
 
   it("tells that a length went with a splice, however the splice is deleted", async () => {
@@ -713,7 +720,7 @@ describe("what is said after an edit of the bus", () => {
         const before = JSON.stringify(app.doc);
         await remove(app, id);
         expect(cutTo(app.doc)).toEqual(far ? [1000, 1000] : [undefined, undefined]);
-        expect(said()).toEqual(far ? [] : [t("toast.can.rejoined")]);
+        expect(said()).toEqual(far ? [] : [t("toast.splice.rejoined")]);
         app.store.undo();
         expect(JSON.stringify(app.doc)).toBe(before);
       }
@@ -724,11 +731,11 @@ describe("what is said after an edit of the bus", () => {
     const { splice: id } = splice(doc, NODE);
     const { rows } = tableOf(doc, "C");
     rows.push(["7", "", "", "", ""], ["8", "", "", "", ""]);
-    expect(addCanNode(doc, t, id, { ...NODE, pins: { H: "7", L: "8" } })).toMatchObject({ ok: true });
+    expect(addLineNodes(doc, t, id, [{ ...NODE, pins: { H: "7", L: "8" } }])).toMatchObject({ ok: true });
     const app = open(doc);
     removeEntity(app, "node", id);
     expect(routeWires(app.doc)).toEqual([]);
-    expect(said()).toEqual([t("toast.can.severed", { n: 8 })]);
+    expect(said()).toEqual([t("toast.splice.severed", { n: 8 })]);
   });
 
   it("says nothing of a bus when a CAN splice with no wires is deleted", () => {

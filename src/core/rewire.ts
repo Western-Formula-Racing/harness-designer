@@ -1,7 +1,7 @@
 import { applyBirthDefaults, autoLinkRow, insertCavityRow } from "./autolink";
 import { wireColorKey } from "./colors";
-import { canSpliceOfTable, rejoinTrunk } from "./cansplice";
-import { findNode, findSegment, isCanSplice, isSpliceNode, nodeForTable } from "./doc";
+import { lineSpliceOfTable, rejoinTrunk } from "./cansplice";
+import { findNode, findSegment, isLineSplice, isSpliceNode, nodeForTable } from "./doc";
 import {
   DEST_RE,
   cavityTables,
@@ -623,9 +623,9 @@ export function releaseCavity(doc: HarnessDoc, end: End): void {
 export interface Removed {
   /** how many wires were disconnected */
   wires: number;
-  /** the trunk of a CAN splice was joined again, and a length typed for a piece of it is gone */
+  /** the line a splice was put into was joined again, and a length typed for a piece of it is gone */
   unmeasured?: boolean;
-  /** the trunk of a CAN splice could not be joined again, so the bus ends on both sides of it */
+  /** that line could not be joined again, so it ends on both sides of where the splice was */
   severed?: boolean;
   /** rows that stay as they were lost their length, measured from or to something that is gone */
   lengthsCleared?: boolean;
@@ -641,8 +641,8 @@ export interface Removed {
  */
 export function deleteConnector(doc: HarnessDoc, name: string, nodeId?: string): Removed {
   const wires = connectionCount(doc, name);
-  const canSplice = doc.nodes.some((n) => isCanSplice(n) && n.name.trim() === name);
-  const joined = canSplice ? rejoinTrunk(doc, name) : undefined;
+  const lineSplice = doc.nodes.some((n) => isLineSplice(n) && n.name.trim() === name);
+  const joined = lineSplice ? rejoinTrunk(doc, name) : undefined;
   const tables = cavityTables(doc);
   const lengthsCleared = letGoOf(
     tables,
@@ -880,8 +880,9 @@ function addSpliceBetween(doc: HarnessDoc, from: string, to: string): SplicePlac
  * and one that goes leaves the other ends of its wires, so both are asked about lengths.
  */
 export function deleteFromSheet(doc: HarnessDoc, type: string, id: string): Removed {
-  // the table of a CAN splice is what its wires are kept in, so the two go together
-  const node = type === "node" ? findNode(doc, id) : type === "table" ? canSpliceOfTable(doc, id) : undefined;
+  // the table of a splice is what its wires are kept in, so the two go together
+  const node =
+    type === "node" ? findNode(doc, id) : type === "table" ? lineSpliceOfTable(doc, id) : undefined;
   const name = node?.name.trim() ?? "";
   const shared = doc.nodes.some((n) => n.id !== node?.id && n.name.trim() === name);
   if (node && isSpliceNode(node) && name && !shared) return deleteConnector(doc, name, node.id);

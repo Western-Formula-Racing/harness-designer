@@ -80,6 +80,8 @@ export function buildWireList(doc: HarnessDoc): WireRow[] {
 export interface CableLine {
   /** `index` of the wires that are in it */
   wires: ReadonlySet<number>;
+  /** those of them that are pieces of a wire cut at a splice inside it, which may be measured */
+  pieces: ReadonlySet<number>;
   name: string;
   /** what kind of cable it is, in words */
   kind: string;
@@ -115,8 +117,11 @@ type WriteMm = (mm: number) => string;
 const cut = (mm: number | null | undefined, write: WriteMm): string => (mm ? write(mm) : "");
 
 /** What stands in the length column of a wire: its own cut length, or the cable it is cut with. */
-export const wireLength = (wire: WireRow, cables: readonly CableLine[], write: WriteMm): string =>
-  cables.find((c) => c.wires.has(wire.index))?.within ?? cut(wire.lengthMm, write);
+export function wireLength(wire: WireRow, cables: readonly CableLine[], write: WriteMm): string {
+  const own = cut(wire.lengthMm, write);
+  const cable = cables.find((c) => c.wires.has(wire.index));
+  return !cable || (own && cable.pieces.has(wire.index)) ? own : cable.within;
+}
 
 /**
  * The wire list as cells. The cut length is left blank rather than guessed when

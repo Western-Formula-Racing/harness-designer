@@ -6,7 +6,7 @@ import { connectorType } from "@/core/connectortypes";
 import {
   findNode,
   findTable,
-  isCanSplice,
+  isLineSplice,
   isTerminalNode,
   mateOf,
   nextName,
@@ -28,7 +28,7 @@ import { snapTo } from "@/core/geometry";
 import { visibleConnectorSymbols } from "@/render/connectors";
 import { TITLE_ROW } from "@/render/tables";
 import { canBusItems } from "../canbus";
-import { addCanNodeFlow, tellRemoved } from "../cansplice";
+import { connectSpliceFlow, tellRemoved } from "../cansplice";
 import { assignHousing, pickFreeTable } from "../catalog";
 import { collapse, expand } from "../collapse";
 import { assignConnectorType, connectorTypeItems } from "../connectortype";
@@ -144,7 +144,7 @@ export function nodeItems(app: AppContext, id: string): MenuItem[] {
   items.push({ separator: true });
 
   const self = findNode(app.doc, id);
-  if (isCanSplice(self)) items.push(...canSpliceNodeItems(app, id));
+  if (isLineSplice(self)) items.push(...lineSpliceItems(app, id));
   else if (isTerminalNode(app.doc, id)) {
     const what = self?.kind !== "connector" ? "junction" : self.style === "splice" ? "splice" : "connector";
     // the one it is now says so, as the list of colours does
@@ -232,11 +232,11 @@ const noteRefsItem = (app: AppContext, id: string): MenuItem => ({
     ),
 });
 
-/** A CAN splice is not one of the things an end can be turned into: it is made by cutting a trunk. */
-function canSpliceNodeItems(app: AppContext, id: string): MenuItem[] {
+/** A splice put into a line is not one of the things an end can be turned into: it is made by cutting the line. */
+function lineSpliceItems(app: AppContext, id: string): MenuItem[] {
   const table = tableForNode(app.doc, id);
   return [
-    { label: app.t("menu.canNode"), run: () => void addCanNodeFlow(app, id) },
+    { label: app.t("menu.connectSplice"), run: () => void connectSpliceFlow(app, id) },
     { label: app.t("menu.rename"), run: () => void renameFlow(app, id) },
     noteRefsItem(app, id),
     ...(table ? [collapseItem(app, table)] : []),
@@ -484,12 +484,12 @@ export async function deleteConnectorFlow(
   hasTable: boolean,
 ): Promise<void> {
   const wires = connectionCount(app.doc, name);
-  const canSplice = !!nodeId && isCanSplice(findNode(app.doc, nodeId));
+  const lineSplice = !!nodeId && isLineSplice(findNode(app.doc, nodeId));
   const ok = await app.dialogs.confirm({
     title: app.t(splice ? "dialog.deleteSplice.title" : "dialog.deleteConnector.title", { name }),
     body: app.t(
-      canSplice
-        ? "dialog.deleteCanSplice.body"
+      lineSplice
+        ? "dialog.deleteLineSplice.body"
         : hasTable
           ? wires === 0
             ? "dialog.deleteConnector.body"

@@ -1,6 +1,6 @@
 import { cell, isAutoLinkEnabled, ownerName, tableColumns } from "./cavity";
 import { isGroundColor, wireColorKey } from "./colors";
-import { isCanSplice } from "./doc";
+import { isLineSplice } from "./doc";
 import { exemptColorKeys } from "./exempt";
 import { rowNet } from "./netgraph";
 import { endpointConnector } from "./routing";
@@ -106,7 +106,7 @@ export function checkWireEnds(doc: HarnessDoc): WireEndsReport {
   const byColor = new Map<string, Occurrence[]>();
   const exempt = exemptColorKeys(doc);
   const splices = spliceNames(doc);
-  const canSplices = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
+  const lineSplices = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
 
   for (const { table, owner, colorCol, destCol, netCol } of colorTables(doc)) {
     table.rows.forEach((row, rowIndex) => {
@@ -118,8 +118,8 @@ export function checkWireEnds(doc: HarnessDoc): WireEndsReport {
       if (!key) return; // text that is not a colour takes no part in the rule
       if (exempt.has(key)) return;
       const to = endpointConnector(cell(row, destCol));
-      // a bus goes on through its CAN splices to any number of nodes, in the same two colours
-      if (canSplices.has(owner) || canSplices.has(to)) return;
+      // a line goes on through the splices put into it to any number of ends, in the same colours
+      if (lineSplices.has(owner) || lineSplices.has(to)) return;
       const list = byColor.get(key) ?? [];
       list.push({
         tableId: table.id,

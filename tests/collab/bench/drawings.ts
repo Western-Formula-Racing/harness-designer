@@ -260,7 +260,7 @@ function everything(): HarnessDoc {
   });
 }
 
-/** Two connectors on one CAN trunk with a third beside it, a splice of the bus already made, and the scale on. */
+/** Two connectors on one CAN trunk with a third beside it, a splice of the bus and one of a wire to all three already made, and the scale on. */
 function bus(): HarnessDoc {
   return settled({
     scale: { on: true, mmPerSquare: 20 },
@@ -274,6 +274,7 @@ function bus(): HarnessDoc {
       plug("C", 0, 300),
       plug("D", 300, 300),
       plug("CS1", 300, -100, { style: "cansplice" }),
+      plug("WS1", 0, -100, { style: "wiresplice" }),
     ],
     segments: [
       branch("nA", "J", "300 mm"),
@@ -282,10 +283,12 @@ function bus(): HarnessDoc {
       branch("nC", "J", "200 mm"),
       branch("nD", "K", "200 mm"),
       branch("nCS1", "K", "0 mm"),
+      branch("nWS1", "J", "0 mm"),
     ],
     nets: [
       { name: "CAN_H", color: "yellow", join: "daisy" },
       { name: "CAN_L", color: "green", join: "daisy" },
+      { name: "PWR", color: "red", join: "splice" },
     ],
     cables: [
       { name: "C-A", twisted: true, shielded: false, cores: 2 },
@@ -296,13 +299,20 @@ function bus(): HarnessDoc {
         { cav: "1", net: "CAN_H", color: "yellow", to: "CS1", pin: "H", cable: "C-A" },
         { cav: "2", net: "CAN_L", color: "green", to: "CS1", pin: "L", cable: "C-A" },
         { cav: "3" },
+        { cav: "4", net: "PWR", color: "red", to: "WS1", pin: "1" },
       ]),
       pinOut("B", [
         { cav: "1", net: "CAN_H", color: "yellow", to: "CS1", pin: "H", cable: "C-B" },
         { cav: "2", net: "CAN_L", color: "green", to: "CS1", pin: "L", cable: "C-B" },
         { cav: "3" },
+        { cav: "4", net: "PWR", color: "red", to: "WS1", pin: "1" },
       ]),
-      pinOut("C", [{ cav: "1", net: "CAN_H" }, { cav: "2", net: "CAN_L" }, { cav: "3" }]),
+      pinOut("C", [
+        { cav: "1", net: "CAN_H" },
+        { cav: "2", net: "CAN_L" },
+        { cav: "3" },
+        { cav: "4", net: "PWR", color: "red", to: "WS1", pin: "1" },
+      ]),
       pinOut("D", [{ cav: "1" }, { cav: "2" }, { cav: "3" }], { connector: { type: "microfit-1x3" } }),
       pinOut(
         "CS1",
@@ -313,6 +323,11 @@ function bus(): HarnessDoc {
           { cav: "L", net: "CAN_L", color: "green", to: "B", pin: "2", cable: "C-B" },
         ],
         { collapsed: { x: 60, y: -120 } },
+      ),
+      pinOut(
+        "WS1",
+        ["A", "B", "C"].map((to) => ({ cav: "1", net: "PWR", color: "red", to, pin: "4" })),
+        { collapsed: { x: -60, y: -120 } },
       ),
     ],
   });

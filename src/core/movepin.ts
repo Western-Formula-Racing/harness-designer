@@ -8,7 +8,7 @@
  * wire, a net or a shield, is told its new name.
  */
 import { insertCavityRow, newCavityIndex } from "./autolink";
-import { cloneDoc, findTable, isCanSplice, mateOf, nodeForTable, tableForNode } from "./doc";
+import { cloneDoc, findTable, isLineSplice, mateOf, nodeForTable, tableForNode } from "./doc";
 import { cavityTables, cell, destLabel, isBlankCell, tableColumns } from "./cavity";
 import type { CavityTable } from "./cavity";
 import { checkMateOf } from "./mates";
@@ -23,15 +23,12 @@ function pinOrder(table: Table): string[] {
   return [...new Set(table.rows.map((row) => cell(row, cavity)).filter(Boolean))];
 }
 
-/** Whether what is on a pin can be dragged to another. H and L of a CAN splice say which line a wire is on. */
+/** Whether what is on a pin can be dragged to another. The joints of a splice say what is crimped together. */
 export function canPickUpPin(doc: HarnessDoc, table: Table, pin: string): boolean {
   return !fixedPins(doc, table) && pinHasContent(table, pin);
 }
 
-const fixedPins = (doc: HarnessDoc, table: Table): boolean => {
-  const node = nodeForTable(doc, table);
-  return !!node && isCanSplice(node);
-};
+const fixedPins = (doc: HarnessDoc, table: Table): boolean => isLineSplice(nodeForTable(doc, table));
 
 /** Whether there is anything on a pin. */
 export function pinHasContent(table: Table, pin: string): boolean {

@@ -95,6 +95,12 @@ function problems(doc: HarnessDoc, pointers: ReadonlyMap<string, string>): Set<s
   for (const inline of doc.inlines) {
     if (!doc.segments.some(({ id }) => id === inline.seg)) found.add(`${inline.id} is on no branch`);
   }
+  // a splice put into a line is a node with a table and a branch: without one of them it is half made
+  for (const { id, style } of doc.nodes) {
+    if (style !== "wiresplice" && style !== "cansplice") continue;
+    if (!doc.tables.some(({ node }) => node === id)) found.add(`splice ${id} has no table`);
+    if (!doc.segments.some(({ a, b }) => a === id || b === id)) found.add(`splice ${id} is on no branch`);
+  }
   // a wire that is written at one end, and whose other end is a pin with a row of its own
   const pins = new Set([...pointers.keys()].map((wire) => wire.split(" > ")[0]!));
   for (const [wire, row] of pointers) {

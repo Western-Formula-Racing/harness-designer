@@ -44,9 +44,9 @@ export interface DialogConfig<T> {
   /**
    * Does what the window is for before it closes. False leaves it open: what was
    * done in it could not be taken. After `renew` it is about the drawing as it is
-   * by then, and no longer as it was when the window opened.
+   * by then, and no longer as it was when the window opened, under another title if need be.
    */
-  finish?(renew: () => void): boolean;
+  finish?(renew: (title?: string) => void): boolean;
   confirmValue(): T;
   cancelValue(): T;
 }
@@ -113,7 +113,8 @@ export function openDialog<T>(config: DialogConfig<T>): Promise<T> {
       resolve(value);
     };
 
-    const renew = (): void => {
+    const renew = (next?: string): void => {
+      if (next !== undefined) title.textContent = next;
       letGo();
       forgetHold();
       letGo = hold();

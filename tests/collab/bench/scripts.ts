@@ -28,6 +28,7 @@ const HOMES: Readonly<Record<string, DrawingName>> = {
   "give a net its sizes back": "untidy, with nets",
   "type a wire type": "old",
   "join a node to a CAN splice": "bus",
+  "join a pin to a splice in a wire": "bus",
   "add the length column": "old",
 };
 

@@ -9,12 +9,17 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Outcome } from "@/collab/livedoc";
+import { setWireCable } from "@/core/cables";
+import { spliceLine, wireLines } from "@/core/cansplice";
+import { placeOn } from "@/core/lineplace";
+import { connectEnds } from "@/core/rewire";
 import { rules } from "@/collab/rebase";
 import { settle } from "@/core/settled";
 import { applyTo, between, fromState, isLayout, toState } from "@/collab/state";
 import type { Change, State } from "@/collab/types";
 import { syncBeyond } from "@/core/pininfo";
 import type { HarnessDoc } from "@/core/types";
+import { t } from "@/i18n";
 import { workshop } from "./core-drawings";
 import { operations, pick, randomOf, type Doing } from "./core-operations";
 import { changedRows, copyOf, faultsOf, look, restless, type Seen } from "./core-oracle";
@@ -39,6 +44,8 @@ interface Hold {
   doc: HarnessDoc;
   before: Seen;
   meant: Map<string, string | undefined>;
+  /** the connectors it adds */
+  adds: string[];
   /** it is done when it ends, and not from the start */
   atOnce: boolean;
 }
@@ -59,13 +66,74 @@ const names = Object.keys(operations);
 const COUNTED = /^table\/tT\/row\/[^/]+\/[45]$/;
 const text = JSON.stringify;
 
-function run(seed: number, steps: number, menus = true): void {
+/** What people do around a splice in a wire: among everything else there is, two of them rarely meet at one. */
+const AROUND_SPLICES = [
+  ...["put a splice into a wire", "connect to a splice in a wire"].flatMap((name) => [
+    name,
+    name,
+    name,
+    name,
+  ]),
+  ...["delete a splice in a wire", "type a length", "put a wire in a cable"].flatMap((name) => [name, name]),
+  "wire two pins",
+  "move a wire",
+  "take a wire out",
+  "crimp a second wire",
+  "move a pin",
+  "clear a pin",
+  "insert a row",
+  "delete a row",
+  "type a colour",
+  "type a net",
+  "type a cable",
+  "rename a net",
+  "rename a cable",
+  "rename a connector",
+  "delete a connector",
+  "delete a table",
+  "split a branch",
+  "delete a branch",
+  "merge two nodes",
+  "join a net",
+  "import a table",
+];
+
+/** The names of the connectors in one drawing that are not in another. */
+const added = (doc: HarnessDoc, before: HarnessDoc): string[] => {
+  const there = new Set(before.nodes.map(({ id }) => id));
+  return doc.nodes.filter(({ id, name }) => name && !there.has(id)).map(({ name }) => name);
+};
+
+/** The workshop with a splice of three wires in one wire, and a cable of two. */
+function splicedWorkshop(): HarnessDoc {
+  const doc = workshop();
+  connectEnds(doc, "C4.2", "C5.2");
+  setWireCable(doc, ["C4.2", "C5.2"], "W1");
+  const line = wireLines(doc, "b0").find(({ wires }) => wires["1"]!.includes("C1.1"))!;
+  const at = placeOn(doc, line, { segment: "b0", share: 0.5 }, null)!;
+  const node = { connector: "C3", pins: { "1": "2" }, stub: "150" };
+  expect(spliceLine(doc, t, at, line, [node]).ok).toBe(true);
+  return doc;
+}
+
+interface Scene {
+  /** false when nothing stays open while others work */
+  menus?: boolean;
+  start?: () => HarnessDoc;
+  what?: readonly string[];
+}
+
+function run(
+  seed: number,
+  steps: number,
+  { menus = true, start = workshop, what = names }: Scene = {},
+): void {
   const random = randomOf(seed);
   const log: string[] = [];
   const fail = (what: string): never => {
     throw new Error(`seed ${seed}: ${what}\n${log.slice(-60).join("\n")}`);
   };
-  const project = new Project(workshop());
+  const project = new Project(start());
   const players = ["Ada", "Bo", "Cy", "Di", "Ed"]
     .slice(0, 3 + Math.floor(random() * 3))
     .map((name): Player => ({
@@ -134,7 +202,24 @@ function run(seed: number, steps: number, menus = true): void {
       if (stays.length === changes.length) continue;
       const made = madeOf(player, id);
       const [a, b] = [look(fromState(was)), look(fromState(now))];
+      // an undo takes back what its edit did, and not what somebody else did as well
+      const theirs = new Set(
+        project.edits
+          .filter(
+            (edit) => of && edit.seq > seq && edit.seq <= live.seq && edit.by.id !== player.who.person.id,
+          )
+          .flatMap((edit) => edit.changes.map(({ key }) => key)),
+      );
+      const kept = changes.filter(
+        ({ key }) => theirs.has(key) && !stays.some((change) => change.key === key),
+      );
       for (const [row, wire] of changedRows(made.before, made.after)) {
+        const [table, name] = row.split("/");
+        const cells = `table/${table}/row/${name}/`;
+        if (kept.some(({ key }) => key.startsWith(cells))) {
+          const rest = changes.filter((change) => change.key.startsWith(cells) && !kept.includes(change));
+          if (rest.every(({ key, value }) => text(now.get(key)) === text(value))) continue;
+        }
         if (b.wires.get(row) !== wire)
           fail(
             `${made.label} of ${player.who.person.name} was to make ${row} ${wire}, now ${b.wires.get(row)}`,
@@ -178,8 +263,10 @@ function run(seed: number, steps: number, menus = true): void {
   };
 
   /** Ends what was begun when the drawing was another one. It has to do what it would have done then. */
-  const finish = (player: Player, { name, since, doing, doc, before, meant, atOnce }: Hold): void => {
+  const finish = (player: Player, hold: Hold): void => {
+    const { name, since, doing, doc, before, meant, adds, atOnce } = hold;
     const { who, made } = player;
+    const found = fromState(committed(player));
     tally.held++;
     if (!act(player, `${name}, begun at ${since}`, (label) => who.do(doing, { since, label, atOnce }))) {
       tally.moved++;
@@ -191,7 +278,13 @@ function run(seed: number, steps: number, menus = true): void {
     // the net a pin gets with its wire is worked out, and may be another one by now
     const part = (wire: string | undefined): string | undefined =>
       /(type|pick) a /.test(name) ? wire : wire?.split(" | ")[0];
-    for (const [row, wire] of meant) {
+    // so is the name of a new connector, when somebody took the free one in the meantime
+    const calledNow = new Map(added(who.doc, found).map((name, i) => [adds[i], name]));
+    const taken = new Set(found.nodes.map(({ name }) => name));
+    for (const [row, then] of meant) {
+      const wire = then?.replace(/\bnew ([^.]+)/g, (all, name: string) =>
+        taken.has(name) && calledNow.has(name) ? `new ${calledNow.get(name)}` : all,
+      );
       if (before.wires.has(row) && part(after.wires.get(row)) !== part(wire))
         fail(`${name} meant ${row} to be ${wire ?? "gone"}, and it is ${after.wires.get(row) ?? "gone"}`);
     }
@@ -215,6 +308,7 @@ function run(seed: number, steps: number, menus = true): void {
       doc,
       before,
       meant: changedRows(before, look(then, doc)),
+      adds: added(then, doc),
       atOnce: random() >= 0.4,
     };
     log.push(`${who.person.name} at ${who.live.seq}+${who.live.waiting} begins: ${name}`);
@@ -275,7 +369,7 @@ function run(seed: number, steps: number, menus = true): void {
         tally.undone++;
       return;
     }
-    const name = pick(random, names)!;
+    const name = pick(random, what)!;
     const doing = operations[name]!(who.doc, random);
     if (!doing) return;
     if (menus && dice < 0.83) begin(player, name, doing);
@@ -350,9 +444,14 @@ describe("people doing whatever comes to mind", { timeout: 600_000 }, () => {
     expect(tally.accepted).toBeGreaterThan(tally.refused);
   });
 
+  it("find them so around the splices in a wire as well", () => {
+    const scene = { start: splicedWorkshop, what: AROUND_SPLICES };
+    for (let seed = first; seed < first + runs; seed++) run(seed, 250, scene);
+  });
+
   it("do so with the last look alone, whatever the rules let through", () => {
     without("gone", "sameKey", "neighbourhood", "structure");
-    for (let seed = first; seed < first + few; seed++) run(seed, 250, false);
+    for (let seed = first; seed < first + few; seed++) run(seed, 250, { menus: false });
   });
 
   it("do not without the rules and the last look", () => {
@@ -360,7 +459,7 @@ describe("people doing whatever comes to mind", { timeout: 600_000 }, () => {
     let wrong = 0;
     for (let seed = first; seed < first + 5; seed++) {
       try {
-        run(seed, 250, false);
+        run(seed, 250, { menus: false });
       } catch {
         wrong++;
       }

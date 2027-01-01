@@ -237,6 +237,21 @@ disegno, con i nomi e i colori che gli dai tu.
 | **Fili separati** | Un filo per ogni pin dal connettore che scegli, per esempio una scatola fusibili. Prima il pin scelto, poi gli altri suoi       |
 | **In cascata**    | Ogni connettore collegato al successivo, nell'ordine che dai. È il modo giusto per il CAN, che non va giuntato in un punto solo |
 
+**Splice su un filo o sul bus CAN.** Clic destro su un ramo del fascio → **Aggiungi splice…** per un filo, o **Aggiungi splice
+CAN…** dove passano insieme H e L. Scegli la rete, se ne passa più d'una, a che distanza va lo splice e a che cosa si collega:
+connettore, pin e lunghezza della derivazione. Puoi lasciare tutto vuoto e collegarlo più tardi con clic destro sullo splice →
+**Collega a un connettore…**.
+
+- La distanza serve solo a mettere lo splice sul disegno. La lunghezza scritta per una derivazione è quella del suo filo e va
+  nella colonna **Lunghezza**. Quelle dei due tratti si scrivono nelle tabelle dei pin. Per un connettore che è già su un ramo
+  non c'è derivazione da scrivere.
+- Lo splice ha una tabella ridotta accanto, con una riga per ogni filo: in `1`, o in `H` e `L` per un bus. Un filo da uno
+  splice al successivo è `S1.1 → S2.1`.
+- Un cavo è tagliato quando lo sono tutti i suoi fili: `CAN1` prosegue come `CAN1-2`. Se ne giunti uno solo fra più, resta intero.
+- **Eliminando lo splice** il filo o il bus viene riunito, e il resto che vi arrivava scollegato. Se vi erano collegati più
+  connettori, tutti i suoi fili vengono scollegati.
+- **Collega** e **Ricollega…** non toccano una rete con uno splice così, perché la porterebbero tutta in un punto solo.
+
 **Vedere tutto il bus CAN.** Clic destro su uno splice CAN, su un connettore del bus o su un ramo in cui passa → **Vedi bus
 CAN…**. È anche in **Vedi bus** sulla scheda della rete e nella palette dei comandi. La finestra mostra la dorsale da un capo
 all'altro con tutti gli splice e i nodi che ne derivano, la lunghezza e il cavo di ogni tratto e l'elenco dei fili pin per
@@ -378,7 +393,8 @@ e Verifica lo segnala.
 - Viene **tolta** quando il filo va a un altro connettore, è scollegato, è tagliato da uno splice o unito a un altro pin con uno
   splice, o quando la sua tabella passa a un altro connettore. Un messaggio lo dice quando sposti un filo, ricolleghi la sua rete,
   colleghi la sua tabella o sostituisci un testo. Se va a un altro pin dello stesso connettore resta. Trova e sostituisci segue la stessa regola, e un
-  connettore incollato non ha lunghezze. Eliminando uno splice CAN i due tratti si sommano, se si conoscono entrambi.
+  connettore incollato non ha lunghezze. Eliminando uno splice messo su un filo o sul bus CAN i due tratti si sommano, se si
+  conoscono entrambi.
 - **Importare un CSV** tiene le lunghezze che contiene, e toglie quella all'altro capo di ogni filo che manda altrove o che non ha
   più. Eliminare o rinominare la colonna della cavità, Verso o PIN toglie le lunghezze non più sicure. Un messaggio lo dice. Senza
   la colonna Lunghezza una tabella non dice nulla, e vale la lunghezza all'altro capo.

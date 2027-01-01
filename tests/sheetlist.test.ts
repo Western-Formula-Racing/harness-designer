@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
 import { addCableColumn, setWireCable } from "@/core/cables";
-import { canTrunks, spliceCan } from "@/core/cansplice";
+import { canTrunks, spliceLine } from "@/core/cansplice";
 import { tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
@@ -46,7 +46,7 @@ function cabled(...lengths: string[]): HarnessDoc {
 function spliced(): HarnessDoc {
   const doc = cabled("970");
   const at = { segment: "s", share: 0.4, lengths: ["2 m", "3 m"] as [string, string] };
-  expect(spliceCan(doc, t, at, canTrunks(doc, "s")[0]!).ok).toBe(true);
+  expect(spliceLine(doc, t, at, canTrunks(doc, "s")[0]!, []).ok).toBe(true);
   return doc;
 }
 
