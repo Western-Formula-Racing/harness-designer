@@ -12,8 +12,9 @@ import {
   tableColumns,
   type TableColumns,
 } from "./cavity";
+import { isCanSplice, isLineSplice, isSpliceNode, jointsOf } from "./doc";
 import { buildNetGraph, rowNet } from "./netgraph";
-import type { Beyond, HarnessDoc, Table } from "./types";
+import type { Beyond, HarnessDoc, HNode, Table } from "./types";
 import { columnUnit, parseSize, unitLabel, wireUnitOf } from "./wiresize";
 
 export interface PinInfo {
@@ -71,15 +72,14 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
     const follow = (point: string): void => {
       if (seen.has(point)) return;
       seen.add(point);
-      const pin = pins.get(point);
-      if (pin) to.add(pin.connector);
-      else if (passes.has(point)) {
+      const name = pins.get(point)?.connector ?? point;
+      if (passes.has(point)) {
         const before = to.size;
         const onward = [...(links.get(point) ?? [])].filter((next) => !seen.has(next));
         onward.forEach(follow);
         // one that leads nowhere yet is as far as the wire goes
-        if (!onward.length && to.size === before) to.add(point);
-      } else to.add(point);
+        if (!onward.length && to.size === before) to.add(name);
+      } else to.add(name);
     };
     [...ends].forEach(follow);
     // what is written but leads to nothing the drawing has is still what was meant
@@ -111,6 +111,9 @@ export function pinInfo(doc: HarnessDoc): (table: Table, cavity: string) => PinI
 const nameIn = (row: string[], cols: TableColumns, label: string): string =>
   resolveDest(row, cols)?.connector ?? label;
 
+/** Whether a wire is followed past a node. Past a CAN splice is the whole bus, so that one is named itself. */
+const isPassed = (node: HNode): boolean => isSpliceNode(node) && !isCanSplice(node);
+
 function readWiring(doc: HarnessDoc) {
   const graph = buildNetGraph(doc);
   const links = new Map<string, Set<string>>();
@@ -124,8 +127,11 @@ function readWiring(doc: HarnessDoc) {
     link(b, a);
   }
   // a ring or a faston is where a wire ends, even with others on the same stud
-  const splices = doc.nodes.filter((n) => n.style === "splice").map((n) => n.name.trim());
-  const passes = new Set(splices.filter((name) => graph.hubs.has(name)));
+  const points = doc.nodes.filter(isPassed).flatMap((n) => {
+    const name = n.name.trim();
+    return isLineSplice(n) ? jointsOf(n).map((joint) => `${name}.${joint}`) : [name];
+  });
+  const passes = new Set(points.filter((point) => graph.hubs.has(point) || graph.pins.has(point)));
   const owners = new Map(cavityTables(doc).map((ct) => [ct.table.id, ct.owner]));
   return { links, passes, owners, pins: graph.pins };
 }
@@ -140,7 +146,7 @@ const SHOWN = 3;
  * cut to.
  */
 export function syncBeyond(doc: HarnessDoc): void {
-  const spliced = doc.nodes.some((node) => node.style === "splice");
+  const spliced = doc.nodes.some(isPassed);
   const wiring = spliced ? readWiring(doc) : undefined;
   for (const table of doc.tables) {
     const beyond = wiring ? beyondOf(table, wiring) : {};
@@ -164,11 +170,10 @@ function beyondOf(table: Table, wiring: ReturnType<typeof readWiring>): Record<s
     const through = new Set([splice]);
     for (const at of through) {
       for (const next of links.get(at) ?? []) {
+        if (seen.has(next)) continue;
+        seen.add(next);
         if (passes.has(next)) through.add(next);
-        else if (!seen.has(next)) {
-          seen.add(next);
-          found.push(next);
-        }
+        else found.push(next);
       }
     }
     // the other pins of this same connector are seen in this table: they are not where the wire goes
@@ -179,9 +184,11 @@ function beyondOf(table: Table, wiring: ReturnType<typeof readWiring>): Record<s
     const more = ends.length > shown.length ? ` +${ends.length - shown.length}` : "";
     const at = shown.map((end) => pins.get(end));
     const first = at[0]?.connector;
-    // all on one connector it is said the way any other wire is: the connector here, its pins there
+    // all on one connector it is said the way any other wire is: the connector here, its pins there,
+    // unless the joint of the splice is written where they would go
+    const here = cols.destPin !== undefined && isBlankCell(cell(row, cols.destPin));
     out[index] =
-      first && cols.destPin !== undefined && at.every((pin) => pin?.connector === first)
+      first && here && at.every((pin) => pin?.connector === first)
         ? { to: first, pins: at.map((pin) => pin?.cavity).join(", ") + more }
         : { to: shown.join(", ") + more };
   });

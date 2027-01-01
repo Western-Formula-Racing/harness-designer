@@ -5,11 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { setGround, setWireCable } from "@/core/cables";
-import { canTrunks, spliceCan } from "@/core/cansplice";
+import { cavityTables, destLabel } from "@/core/cavity";
+import { addLineNodes, canTrunks, spliceLine, wireLines, type LineNode } from "@/core/cansplice";
 import { writeCell } from "@/core/celledit";
 import { copySelection, pasteClipping } from "@/core/clipboard";
+import { isLineSplice } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { addInline, moveNode, renameNode, spliceNode, splitSegment } from "@/core/graphedit";
+import { placeOn } from "@/core/lineplace";
 import { fillFromModule, plugIn, setPin, unplug } from "@/core/modules";
 import { movePin } from "@/core/movepin";
 import { renameNet } from "@/core/nets";
@@ -23,7 +26,7 @@ import { Project, quiet, Someone } from "./core-people";
 
 type Doing = (doc: HarnessDoc) => unknown;
 
-const [CAVITY, FUNCTION, NET, TO] = [0, 1, 2, 8];
+const [CAVITY, FUNCTION, NET, COLOUR, LENGTH, TO] = [0, 1, 2, 3, 7, 8];
 const tableOf = (doc: HarnessDoc, id: string) => doc.tables.find((table) => table.id === id)!;
 
 function two(doc = workshop()): { project: Project; ada: Someone; bo: Someone } {
@@ -82,7 +85,7 @@ describe("a CAN bus that only the functions tell H from L on", () => {
   const splice: Doing = (d) => {
     const at = { segment: "s3", share: 0.5, lengths: ["50", "50"] as [string, string] };
     // as it was in the window, whatever the functions say by now
-    expect(spliceCan(d, t, at, canTrunks(start(), "s3")[0]!).ok).toBe(true);
+    expect(spliceLine(d, t, at, canTrunks(start(), "s3")[0]!, []).ok).toBe(true);
   };
   excludes(
     "is not spliced while H and L change places",
@@ -101,6 +104,132 @@ describe("a CAN bus that only the functions tell H from L on", () => {
     (d) => writeCell(d, "tC4", 2, FUNCTION, "fan"),
     start,
   );
+});
+
+describe("a splice put into a wire", () => {
+  const to = (connector: string, pin: string): LineNode => ({ connector, pins: { "1": pin }, stub: "" });
+  /** As it was in the window, whatever the wire is by now. */
+  const splice =
+    (nodes: LineNode[] = []): Doing =>
+    (d) => {
+      const seen = workshop();
+      const line = wireLines(seen, "b0").find(({ wires }) => wires["1"]!.includes("C1.1"))!;
+      const at = placeOn(seen, line, { segment: "b0", share: 0.5 }, null)!;
+      expect(spliceLine(d, t, at, line, nodes).ok).toBe(true);
+    };
+  const spliced = (): HarnessDoc => {
+    const doc = workshop();
+    splice()(doc);
+    return doc;
+  };
+  const spliceIn = (doc: HarnessDoc) => doc.nodes.find(isLineSplice);
+  const join =
+    (...nodes: LineNode[]): Doing =>
+    (d) =>
+      expect(addLineNodes(d, t, spliceIn(d)!.id, nodes).ok).toBe(true);
+  const remove: Doing = (d) => deleteFromSheet(d, "node", spliceIn(d)!.id);
+  /** Where the wires of a connector go, by its rows. */
+  const goTo = (doc: HarnessDoc, name: string): string[] => {
+    const { table, cols } = cavityTables(doc).find(({ owner }) => owner === name)!;
+    return table.rows.map((row) => `${row[cols.cavity]} ${destLabel(row, cols)}`.trim());
+  };
+  const joined = (doc: HarnessDoc): string[] => goTo(doc, spliceIn(doc)!.name);
+
+  excludes("does not take a length that is typed for it", splice(), (d) =>
+    writeCell(d, "tC1", 0, LENGTH, "300"),
+  );
+  excludes("does not take a colour that is given to it", splice(), (d) =>
+    writeCell(d, "tC2", 0, COLOUR, "GN"),
+  );
+  excludes("does not go to a pin that has another number by now", splice([to("C3", "2")]), (d) =>
+    writeCell(d, "tC3", 1, CAVITY, "9"),
+  );
+  excludes("is not connected twice at once", join(to("C3", "2")), join(to("C6", "2")), spliced);
+  allows("does not mind a wire between others", splice([to("C3", "2")]), (d) =>
+    connectEnds(d, "C5.3", "C4.3"),
+  );
+  allows(
+    "does not mind it once it is there",
+    join(to("C3", "2")),
+    (d) => connectEnds(d, "C5.3", "C4.3"),
+    spliced,
+  );
+
+  it("is taken out whole by an undo, and what others did stays", () => {
+    const { project, ada, bo } = two();
+    const before = JSON.stringify(project.doc);
+    ada.do((d) => void splice([to("C3", "2"), to("C6", "2")])(d));
+    quiet(project);
+    expect(joined(project.doc)).toEqual(["1 C1.1", "1 C2.1", "1 C3.2", "1 C6.2"]);
+    bo.do((d) => void writeCell(d, "tC5", 3, FUNCTION, "fan"));
+    quiet(project);
+    expect(ada.live.undo().ok).toBe(true);
+    quiet(project);
+    expect(JSON.stringify(bo.doc)).toBe(JSON.stringify(ada.doc));
+    bo.live.undo();
+    quiet(project);
+    expect(JSON.stringify(project.doc)).toBe(before);
+  });
+
+  it("stays when an undo would take it from under a wire that somebody else put on it", () => {
+    for (const arrived of [true, false]) {
+      const { project, ada, bo } = two();
+      ada.do((d) => void splice()(d));
+      quiet(project);
+      bo.do((d) => void join(to("C3", "2"))(d));
+      bo.sends();
+      if (arrived) quiet(project);
+      const undone = ada.live.undo();
+      quiet(project);
+      expect(undone.ok && !ada.refusals.length).toBe(false);
+      expect(joined(project.doc)).toEqual(["1 C1.1", "1 C2.1", "1 C3.2"]);
+      expect(JSON.stringify(ada.doc)).toBe(JSON.stringify(bo.doc));
+    }
+  });
+
+  it("does not come back with an undo when its wire is another one by now", () => {
+    const { project, ada, bo } = two(spliced());
+    ada.do((d) => void remove(d));
+    quiet(project);
+    expect(goTo(project.doc, "C1")[0]).toBe("1 C2.1");
+    bo.do((d) => void moveWireEnd(d, ["C1.1", "C2.1"], 1, "C2.4"));
+    quiet(project);
+    expect(ada.live.undo().ok).toBe(false);
+    expect(spliceIn(project.doc)).toBeUndefined();
+    expect(goTo(project.doc, "C1")[0]).toBe("1 C2.4");
+    expect(JSON.stringify(ada.doc)).toBe(JSON.stringify(bo.doc));
+  });
+});
+
+describe("the end of a wire to a splice, in hand while others work", () => {
+  const moved: Doing = (d) => moveWireEnd(d, ["C2.2", "S1"], 0, "C3.5");
+  /** What Bo does with it goes in or not, when it is done at the end and when it is in the drawing from the start. */
+  const dropped = (meanwhile: Doing): boolean[] =>
+    [true, false].map((atOnce) => {
+      const { project, ada, bo } = two();
+      const since = bo.live.moment;
+      if (!atOnce) moved(bo.doc);
+      expect(ada.do((d) => void meanwhile(d))).toEqual({ ok: true, changed: true });
+      quiet(project);
+      const { ok } = bo.do((d) => void (atOnce && moved(d)), { since, atOnce });
+      quiet(project);
+      expect(JSON.stringify(bo.doc)).toBe(JSON.stringify(ada.doc));
+      expect(tableOf(project.doc, "tC3").rows[4]![TO]).toBe(ok ? "S1" : "");
+      return ok;
+    });
+
+  it("is not put anywhere when the wire was spliced, or goes somewhere else", () => {
+    const seen = workshop();
+    const line = wireLines(seen, "s1").find(({ wires }) => wires["1"]!.includes("C2.2"))!;
+    const at = placeOn(seen, line, { segment: "s1", share: 0.5 }, null)!;
+    expect(dropped((d) => spliceLine(d, t, at, line, []))).toEqual(OUT);
+    expect(dropped((d) => moveWireEnd(d, ["C2.2", "S1"], 1, "C6.3"))).toEqual(OUT);
+    expect(dropped((d) => deleteFromSheet(d, "node", "nC2"))).toEqual(OUT);
+  });
+  it("is, when the splice got another wire or a wire of it another word", () => {
+    expect(dropped((d) => connectEnds(d, "C6.3", "S1"))).toEqual(IN);
+    expect(dropped((d) => writeCell(d, "tC1", 1, FUNCTION, "fan"))).toEqual(IN);
+  });
 });
 
 describe("a shield grounded at a table that has no connector any more", () => {

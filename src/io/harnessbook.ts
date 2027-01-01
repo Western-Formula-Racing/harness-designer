@@ -8,7 +8,7 @@
 import { colorsOf, isLightColor } from "@/core/colors";
 import { connectorType } from "@/core/connectortypes";
 import { cell, destLabel, isCavityTable, isFreeRow, ownerName, setCell, tableColumns } from "@/core/cavity";
-import { isCanSplice, isSpliceNode, nodeForTable } from "@/core/doc";
+import { isLineSplice, isSpliceNode, jointsOf, nodeForTable } from "@/core/doc";
 import { routedWireList } from "@/core/factories";
 import { pinInfo } from "@/core/pininfo";
 import { endpointConnector } from "@/core/routing";
@@ -54,7 +54,7 @@ const isPinTable = (table: Table): boolean =>
 /** The connectors, by name: every pin table, and what is drawn with none. Splices are not among them. */
 export function bookConnectors(doc: HarnessDoc): BookConnector[] {
   const out: BookConnector[] = doc.tables
-    .filter((table) => isPinTable(table) && !isCanSplice(nodeForTable(doc, table)))
+    .filter((table) => isPinTable(table) && !isLineSplice(nodeForTable(doc, table)))
     .map((table) => ({ name: ownerName(doc, table).trim() || table.title?.trim() || "?", table }));
   const named = new Set(out.map((c) => c.name));
   for (const node of doc.nodes) {
@@ -324,21 +324,22 @@ function splicesSheet(
   name: string,
   at: ReturnType<typeof wiresAt>,
 ): Sheet | undefined {
-  // the two joints of a CAN splice are crimped one by one, and its name alone is where a drain goes
+  // the joints of a splice that has some are crimped one by one, and its name alone is where a drain goes
   const splices = doc.nodes
     .filter((n) => isSpliceNode(n) && n.name.trim())
     .flatMap((n) => {
       const name = n.name.trim();
-      if (!isCanSplice(n)) return [name];
-      return [`${name}.H`, `${name}.L`, ...(at.rows(name, true).length ? [name] : [])];
+      if (!isLineSplice(n)) return [name];
+      const joints = jointsOf(n).map((joint) => `${name}.${joint}`);
+      return [...joints, ...(at.rows(name, true).length ? [name] : [])];
     });
-  const joints = new Set(doc.nodes.filter(isCanSplice).map((n) => n.name.trim()));
+  const jointed = new Set(doc.nodes.filter(isLineSplice).map((n) => n.name.trim()));
   if (!splices.length) return undefined;
   const rows: Cell[][] = [[heading(t("book.splice")), ...at.heads]];
   for (const splice of [...new Set(splices)].sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   )) {
-    const found = at.rows(splice, splice.includes(".") || joints.has(splice));
+    const found = at.rows(splice, splice.includes(".") || jointed.has(splice));
     if (!found.length) found.push(at.heads.map(() => body("")));
     rows.push(...found.map((row) => [body(splice), ...row]));
   }

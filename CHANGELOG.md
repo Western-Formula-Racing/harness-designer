@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   loses the connection. The pointers of the others show over the drawing, with their names, and can be hidden. Earlier versions
   open as a copy, and deleted projects can be brought back. The server is optional, and without it nothing changes. See
   [docs/LIVE.md](docs/LIVE.md).
+- **A splice in any wire.** Right-click a branch → _Add splice…_, pick the net, how far along it goes and what it connects to,
+  or connect it later. _Add CAN splice…_ uses the same window and takes the place of _Splice into the CAN bus here…_. The distance
+  only places the splice. A stub length typed there is the length of that wire. Splicing one wire of a cable leaves the cable
+  whole. Deleting the splice joins the wire again, and Connect leaves a net with such a splice alone. An older version of the
+  application takes such a splice for an ordinary connector, so a team should move to this one together.
 - **Wire lengths.** Pin tables have a _Length (mm)_ column, kept in step at both ends of the wire. It is what the wire list,
   CSV, Excel workbook, cables and CAN bus window use. Check warns where the two ends differ, and about a length typed for a wire
   through mated connectors, which is not used. The length of a wire to a splice is that of the piece as far as the splice, and it

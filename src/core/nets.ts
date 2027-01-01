@@ -458,8 +458,8 @@ export function overrideRows(doc: HarnessDoc): Map<string, Set<number>> {
  */
 export function wiredOtherwise(graph: NetGraph, { net, pins, islands }: NetState): boolean {
   if (pins.length < 3 || islands.length > 1) return false;
-  // a trunk with CAN splices is wired the way it was cut, whatever the net is set to
-  if (pins.some((p) => graph.canSplices.has(p.connector))) return false;
+  // a line with splices put into it is wired the way it was cut, whatever the net is set to
+  if (pins.some((p) => graph.lineSplices.has(p.connector))) return false;
   const on = new Set(pins.map((p) => p.id));
   const wires = graph.wires.filter((w) => on.has(w.a));
   if (!wires.length) return false;

@@ -239,7 +239,7 @@ function renderCable(app: AppContext, state: CableState, loose: readonly WireRow
       ),
     );
   }
-  if (loose.length && (!cable.cores || wires.length < cable.cores)) {
+  if (loose.length && (!cable.cores || state.runs.length < cable.cores)) {
     // once a cable has two ends, the wires that run between them come first
     const between = (w: WireRow): boolean =>
       !!ends && ends.every((e) => [w.from, w.to].some((p) => p === e || p.startsWith(`${e}.`)));

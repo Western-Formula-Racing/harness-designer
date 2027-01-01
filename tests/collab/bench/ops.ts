@@ -14,7 +14,7 @@ import {
   setGround,
   setWireCable,
 } from "@/core/cables";
-import { addCanNode, canPins, canTrunks, spliceCan } from "@/core/cansplice";
+import { addLineNodes, canPins, canTrunks, spliceLine, wireLines, type LineNode } from "@/core/cansplice";
 import {
   addEntry,
   catalogOf,
@@ -44,6 +44,7 @@ import {
   findTable,
   isCanSplice,
   isSpliceNode,
+  WIRE_SPLICE,
   tableForNode,
   titleProblem,
   unmateConnector,
@@ -66,6 +67,7 @@ import {
   splitSegment,
 } from "@/core/graphedit";
 import { uid } from "@/core/ids";
+import { placeOn } from "@/core/lineplace";
 import { canMate, copyPins, mateName } from "@/core/mates";
 import {
   addSocket,
@@ -1040,13 +1042,10 @@ const sheet: Op[] = [
   })),
 ];
 
-/* ------------------------------ CAN ------------------------------ */
+/* ------------------------------ splices in a line ------------------------------ */
 
 /** A connector to join to a bus: one with a free CAN pair, or one to be made. */
-const canNode = (
-  doc: HarnessDoc,
-  r: Rand,
-): { connector: string; pins: { H: string; L: string }; stub: string } => {
+const canNode = (doc: HarnessDoc, r: Rand): LineNode => {
   const ready = connectors(doc).flatMap((n) => {
     const { H, L } = canPins(doc, n.name.trim());
     return H && L ? [{ connector: n.name.trim(), pins: { H, L }, stub: "100 mm" }] : [];
@@ -1054,7 +1053,15 @@ const canNode = (
   return r.pick(ready) ?? { connector: newName(r, "CAN"), pins: { H: "1", L: "2" }, stub: "150 mm" };
 };
 
-const can: Op[] = [
+/** A pin to join to any other wire: a free one, or the first of a connector to be made. */
+const wireNode = (doc: HarnessDoc, r: Rand): LineNode => {
+  const [connector, pin] = r.pick(pins(doc).filter(free))?.end.split(".") ?? [];
+  return connector && pin && r.chance(0.8)
+    ? { connector, pins: { "1": pin }, stub: "100 mm" }
+    : { connector: newName(r, "NODE"), pins: { "1": "1" }, stub: "" };
+};
+
+const lines: Op[] = [
   op(
     "splice a CAN bus",
     on(
@@ -1065,7 +1072,13 @@ const can: Op[] = [
         return {
           words: `splice the CAN bus in branch ${seg.id}${node ? ` and join ${node.connector}` : ""}`,
           commit: (d) =>
-            void spliceCan(d, t, { segment: seg.id, share: 0.5, lengths: ["200 mm", "200 mm"] }, trunk, node),
+            void spliceLine(
+              d,
+              t,
+              { segment: seg.id, share: 0.5, lengths: ["200 mm", "200 mm"] },
+              trunk,
+              node ? [node] : [],
+            ),
         };
       },
     ),
@@ -1079,7 +1092,42 @@ const can: Op[] = [
         const node = canNode(doc, r);
         return {
           words: `join ${node.connector} to ${splice.name}`,
-          commit: (d) => void addCanNode(d, t, splice.id, node),
+          commit: (d) => void addLineNodes(d, t, splice.id, [node]),
+        };
+      },
+    ),
+    true,
+  ),
+  op(
+    "splice a wire",
+    on(
+      (doc) =>
+        doc.segments.flatMap(({ id }) => {
+          const spot = { segment: id, share: 0.4 };
+          return wireLines(doc, id).flatMap((line) => {
+            const at = placeOn(doc, line, spot, null);
+            return at ? [{ line, at, id }] : [];
+          });
+        }),
+      ({ line, at, id }, doc, r) => {
+        const node = r.chance(0.6) ? wireNode(doc, r) : undefined;
+        return {
+          words: `splice ${line.wires["1"]!.join(" to ")} in branch ${id}${node ? ` and join ${node.connector}` : ""}`,
+          commit: (d) => void spliceLine(d, t, at, line, node ? [node] : []),
+        };
+      },
+    ),
+    true,
+  ),
+  op(
+    "join a pin to a splice in a wire",
+    on(
+      (doc) => doc.nodes.filter((n) => n.style === WIRE_SPLICE),
+      (splice, doc, r) => {
+        const node = wireNode(doc, r);
+        return {
+          words: `join ${node.connector}.${node.pins["1"]} to ${splice.name}`,
+          commit: (d) => void addLineNodes(d, t, splice.id, [node]),
         };
       },
     ),
@@ -1611,7 +1659,7 @@ export const OPS: readonly Op[] = [
   ...wires,
   ...cells,
   ...sheet,
-  ...can,
+  ...lines,
   ...nets,
   ...cables,
   ...modules,

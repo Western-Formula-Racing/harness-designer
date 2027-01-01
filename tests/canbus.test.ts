@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { busesAt, busLegs, busStops, canBuses, measureBus, type BusPart, type BusStop } from "@/core/canbus";
 import { addCableColumn, setWireCable } from "@/core/cables";
-import { addCanNode, canTrunks, spliceCan } from "@/core/cansplice";
+import { addLineNodes, canTrunks, spliceLine } from "@/core/cansplice";
 import { mateConnectors } from "@/core/graphedit";
 import { connectNet } from "@/core/netconnect";
 import { normalizeDoc } from "@/core/normalize";
@@ -44,11 +44,8 @@ function splice(
   stub: string,
 ) {
   const at = { segment, share: 0.5, lengths };
-  const out = spliceCan(doc, t, at, canTrunks(doc, segment)[0]!, {
-    connector,
-    pins: { H: "1", L: "2" },
-    stub,
-  });
+  const node = { connector, pins: { H: "1", L: "2" }, stub };
+  const out = spliceLine(doc, t, at, canTrunks(doc, segment)[0]!, [node]);
   if (!out.ok) throw new Error(out.reason);
   return out;
 }
@@ -122,7 +119,9 @@ describe("a whole CAN bus", () => {
   it("has two nodes on one splice", () => {
     const doc = straight();
     const { splice: id, name } = splice(doc, "s", "C", ["300 mm", "700 mm"], "");
-    expect(addCanNode(doc, t, id, { connector: "D", pins: { H: "1", L: "2" }, stub: "50 mm" }).ok).toBe(true);
+    expect(addLineNodes(doc, t, id, [{ connector: "D", pins: { H: "1", L: "2" }, stub: "50 mm" }]).ok).toBe(
+      true,
+    );
     const [part] = only(doc).parts;
     expect(drawn(part)).toBe(`A - ${name}(C D) - B`);
     expect(measureBus(part!)).toMatchObject({ stub: { name: "D", mm: 50 }, stubUnknown: true });

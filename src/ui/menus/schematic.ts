@@ -1,5 +1,6 @@
-import { findNode, isSpliceNode } from "@/core/doc";
+import { findNode, isLineSplice, isSpliceNode } from "@/core/doc";
 import { canBusItems, canBusItemsOfNet } from "../canbus";
+import { connectSpliceFlow } from "../cansplice";
 import { deleteConnectorFlow } from "./connector";
 import type { MenuItem } from "../menu";
 import type { SchematicMenuTarget } from "../schematic";
@@ -7,7 +8,8 @@ import type { AppContext } from "@/app/context";
 
 /**
  * The right-click menu of the schematic for what is not a wire: the background
- * offers the view, and a connector or a splice offers to be deleted.
+ * offers the view, a connector or a splice offers to be deleted, and a splice in a
+ * line to be connected to something more.
  */
 export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget): MenuItem[] {
   const t = app.t;
@@ -30,6 +32,9 @@ export function schematicMenuItems(app: AppContext, target: SchematicMenuTarget)
     ...netItems,
     { header: target.name },
     ...(node && !net ? canBusItems(app, node.id) : []),
+    ...(node && isLineSplice(node)
+      ? [{ label: t("menu.connectSplice"), run: () => void connectSpliceFlow(app, node.id) }]
+      : []),
     {
       label: t(splice ? "menu.deleteSplice" : "menu.deleteConnector"),
       danger: true,

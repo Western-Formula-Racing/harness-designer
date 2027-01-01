@@ -5,15 +5,18 @@
  */
 import { describe, expect, it } from "vitest";
 import { copyOf, look, changedRows } from "./core-oracle";
-import { setWireCable } from "@/core/cables";
+import { renameCable, setWireCable } from "@/core/cables";
+import { addLineNodes, spliceLine, wireLines, type LineNode } from "@/core/cansplice";
 import { writeCell, writeHeading } from "@/core/celledit";
 import { setConnectorType } from "@/core/connectorpins";
 import { secondWireRow } from "@/core/doublecrimp";
-import { connectNodes, mateConnectors, spliceNode } from "@/core/graphedit";
+import { WIRE_SPLICE } from "@/core/doc";
+import { connectNodes, mateConnectors, spliceNode, splitSegment } from "@/core/graphedit";
+import { placeOn } from "@/core/lineplace";
 import { plugIn } from "@/core/modules";
 import { assignNet, renameNet, setNetColor } from "@/core/nets";
 import { renameConnector } from "@/core/renameconnector";
-import { connectEnds, deleteFromSheet, disconnectWire } from "@/core/rewire";
+import { connectEnds, deleteFromSheet, disconnectWire, moveWireEnd } from "@/core/rewire";
 import {
   deleteTableRow,
   importTableRows,
@@ -23,11 +26,12 @@ import {
 } from "@/core/tableops";
 import type { HarnessDoc } from "@/core/types";
 import { setWireUnit } from "@/core/wiresize";
+import { t } from "@/i18n";
 import { connector, workshop } from "./core-drawings";
 import type { Doing } from "./core-operations";
 import { Project, quiet, Someone } from "./core-people";
 
-const [FUNCTION, NET, COLOUR, SIZE, TO, PIN] = [1, 2, 3, 4, 8, 9];
+const [FUNCTION, NET, COLOUR, SIZE, LENGTH, TO, PIN] = [1, 2, 3, 4, 7, 8, 9];
 
 const write =
   (table: string, row: number, col: number, text: string): Doing =>
@@ -62,6 +66,33 @@ const csv: Doing = (d) => {
     head!,
     ...rows.map((row, i) => row.map((cell, col) => (col === FUNCTION ? `f${i}` : cell))),
   ]);
+};
+
+const to = (connector: string, pin: string): LineNode => ({ connector, pins: { "1": pin }, stub: "" });
+/** A splice in the wire of a pin, chosen in the window on the drawing as it was. */
+const splices =
+  (segment: string, pin: string, nodes: LineNode[] = [], start?: Doing): Doing =>
+  (d) => {
+    const seen = workshop();
+    start?.(seen);
+    const line = wireLines(seen, segment).find(({ wires }) => wires["1"]?.includes(pin))!;
+    const at = placeOn(seen, line, { segment, share: 0.5 }, null)!;
+    expect(spliceLine(d, t, at, line, nodes)).toMatchObject({ ok: true });
+  };
+const spliced = (d: HarnessDoc) => d.nodes.find(({ style }) => style === WIRE_SPLICE)!;
+const joins =
+  (...nodes: LineNode[]): Doing =>
+  (d) =>
+    expect(addLineNodes(d, t, spliced(d).id, nodes)).toMatchObject({ ok: true });
+/** C4 and C5 with two wires in one cable. */
+const twoInCable: Doing = (d) => {
+  connectEnds(d, "C4.2", "C5.2");
+  setWireCable(d, ["C4.2", "C5.2"], "W1");
+};
+const threeInCable: Doing = (d) => {
+  twoInCable(d);
+  connectEnds(d, "C4.3", "C5.3");
+  setWireCable(d, ["C4.3", "C5.3"], "W1");
 };
 
 type Fate = "both" | "one";
@@ -319,6 +350,187 @@ const cases: Case[] = [
     start: write("tC3", 0, NET, "SIG"),
     a: write("tC3", 0, NET, ""),
     b: write("tC6", 2, NET, "SIG"),
+    fate: "both",
+  },
+  {
+    name: "one wire spliced twice in the same place",
+    a: splices("b0", "C1.1", [to("C3", "2")]),
+    b: splices("b0", "C1.1", [to("C6", "2")]),
+    fate: "one",
+  },
+  {
+    name: "one wire spliced twice, in two places",
+    a: splices("s0", "C1.1"),
+    b: splices("s1", "C1.1"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while it goes to another pin",
+    a: splices("b0", "C1.1", [to("C3", "2")]),
+    b: (d) => void moveWireEnd(d, ["C1.1", "C2.1"], 1, "C2.4"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while it is taken out",
+    a: splices("b0", "C1.1"),
+    b: (d) => void disconnectWire(d, ["C1.1", "C2.1"]),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while a connector at its end is renamed",
+    a: splices("b0", "C1.1"),
+    b: (d) => void renameConnector(d, "nC2", "C9"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while a connector at its end is deleted",
+    a: splices("b0", "C1.1"),
+    b: remove("node", "nC2"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while it is coloured",
+    a: splices("b0", "C1.1"),
+    b: write("tC2", 0, COLOUR, "GN"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while its length is typed",
+    a: splices("b0", "C1.1"),
+    b: write("tC2", 0, LENGTH, "300"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while its net is renamed",
+    a: splices("b0", "C1.1"),
+    b: (d) => void renameNet(d, "5V", "PWR"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while its function says that it is of a CAN bus",
+    a: splices("b0", "C1.1"),
+    b: write("tC1", 0, FUNCTION, "CAN_H"),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while its branch is cut in two",
+    a: splices("s0", "C1.1"),
+    b: (d) =>
+      void splitSegment(
+        d,
+        d.segments.find(({ id }) => id === "s0")!,
+        0.3,
+      ),
+    fate: "one",
+  },
+  {
+    name: "a wire spliced while the wire beside it is coloured",
+    a: splices("b0", "C1.1", [to("C3", "2")]),
+    b: write("tC1", 1, COLOUR, "GN"),
+    fate: "both",
+  },
+  {
+    name: "a wire spliced while other pins are wired",
+    a: splices("b0", "C1.1", [to("C3", "2")]),
+    b: wire("C1.4", "C3.1"),
+    fate: "both",
+  },
+  {
+    name: "a wire spliced to a pin that somebody else wires",
+    a: splices("b0", "C1.1", [to("C3", "2")]),
+    b: wire("C6.4", "C3.2"),
+    fate: "one",
+  },
+  {
+    // both splices would get the same free name
+    name: "two wires of one cable, each spliced",
+    start: twoInCable,
+    a: splices("b3", "C4.1", [to("C3", "2")], twoInCable),
+    b: splices("s4", "C4.2", [to("C6", "2")], twoInCable),
+    fate: "one",
+  },
+  {
+    // a cable is left whole for the wires of it that go on, and these are fewer by now
+    name: "a wire of a cable spliced while the other one is taken out of it",
+    start: twoInCable,
+    a: splices("b3", "C4.1", [], twoInCable),
+    b: (d) => void setWireCable(d, ["C4.2", "C5.2"], ""),
+    fate: "one",
+  },
+  {
+    name: "a wire of a cable spliced while one of two others is taken out of it",
+    start: threeInCable,
+    a: splices("b3", "C4.1", [], threeInCable),
+    b: (d) => void setWireCable(d, ["C4.2", "C5.2"], ""),
+    fate: "both",
+  },
+  {
+    name: "a wire of a cable spliced while the other one is disconnected",
+    start: twoInCable,
+    a: splices("b3", "C4.1", [], twoInCable),
+    b: (d) => void disconnectWire(d, ["C4.2", "C5.2"]),
+    fate: "one",
+  },
+  {
+    name: "a wire of a cable spliced while the other one is coloured",
+    start: twoInCable,
+    a: splices("b3", "C4.1", [], twoInCable),
+    b: write("tC4", 1, COLOUR, "GN"),
+    fate: "both",
+  },
+  {
+    name: "the only wire of a cable spliced while another is put in it",
+    a: splices("b3", "C4.1"),
+    b: twoInCable,
+    fate: "one",
+  },
+  {
+    name: "a wire of a cable spliced while the cable is renamed",
+    start: twoInCable,
+    a: splices("b3", "C4.1", [], twoInCable),
+    b: (d) => void renameCable(d, "W1", "W7"),
+    fate: "one",
+  },
+  {
+    name: "two pins connected to one splice",
+    start: splices("b0", "C1.1"),
+    a: joins(to("C3", "2")),
+    b: joins(to("C6", "2")),
+    fate: "one",
+  },
+  {
+    name: "one pin connected to a splice and to another pin",
+    start: splices("b0", "C1.1"),
+    a: joins(to("C3", "2"), to("C6", "2")),
+    b: wire("C3.2", "C4.4"),
+    fate: "one",
+  },
+  {
+    name: "a splice in a wire deleted while a pin is connected to it",
+    start: splices("b0", "C1.1"),
+    a: (d) => remove("node", spliced(d).id)(d),
+    b: joins(to("C3", "2")),
+    fate: "one",
+  },
+  {
+    name: "a splice in a wire deleted while a wire at it is coloured",
+    start: splices("b0", "C1.1", [to("C3", "2"), to("C6", "2")]),
+    a: (d) => remove("node", spliced(d).id)(d),
+    b: write("tC6", 1, COLOUR, "GN"),
+    fate: "one",
+  },
+  {
+    name: "a splice in a wire renamed while a pin is connected to it",
+    start: splices("b0", "C1.1"),
+    a: (d) => void renameConnector(d, spliced(d).id, "X1"),
+    b: joins(to("C3", "2")),
+    fate: "one",
+  },
+  {
+    name: "a splice in a wire, and a pin nowhere near it",
+    start: splices("b0", "C1.1"),
+    a: joins(to("C3", "2")),
+    b: write("tC5", 3, FUNCTION, "fan"),
     fate: "both",
   },
 ];

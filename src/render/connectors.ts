@@ -1,4 +1,4 @@
-import { CAN_SPLICE } from "@/core/doc";
+import { CAN_SPLICE, WIRE_SPLICE } from "@/core/doc";
 import { LayeredRegistry } from "@/core/registry";
 import { el } from "./svg";
 
@@ -161,33 +161,39 @@ registerConnectorSymbol({
   },
 });
 
+/** An amber heat-shrink sleeve with the crimp band in the middle. */
+function drawSplice(g: SVGGElement): void {
+  el(
+    "rect",
+    {
+      x: -31,
+      y: -5.5,
+      width: 26,
+      height: 11,
+      rx: 5,
+      fill: "#f2c46a",
+      stroke: "#a5761f",
+      "stroke-width": 1.3,
+    },
+    g,
+  );
+  el(
+    "rect",
+    { x: -24, y: -4, width: 12, height: 8, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
+    g,
+  );
+  el("line", { x1: -6, y1: 0, x2: 2, y2: 0, stroke: "#8f9aa8", "stroke-width": 4 }, g);
+}
+
+registerConnectorSymbol({ id: "splice", labelKey: "style.splice", tip: 33, draw: drawSplice });
+
 registerConnectorSymbol({
-  id: "splice",
-  labelKey: "style.splice",
+  id: WIRE_SPLICE,
+  labelKey: "style.wiresplice",
   tip: 33,
-  draw(g) {
-    // amber heat-shrink sleeve with the crimp band in the middle
-    el(
-      "rect",
-      {
-        x: -31,
-        y: -5.5,
-        width: 26,
-        height: 11,
-        rx: 5,
-        fill: "#f2c46a",
-        stroke: "#a5761f",
-        "stroke-width": 1.3,
-      },
-      g,
-    );
-    el(
-      "rect",
-      { x: -24, y: -4, width: 12, height: 8, fill: "#b9c2cc", stroke: "#5b6773", "stroke-width": 1 },
-      g,
-    );
-    el("line", { x1: -6, y1: 0, x2: 2, y2: 0, stroke: "#8f9aa8", "stroke-width": 4 }, g);
-  },
+  // made by cutting a wire, not by choosing how an end is drawn
+  hidden: true,
+  draw: drawSplice,
 });
 
 registerConnectorSymbol({

@@ -4,13 +4,23 @@
  * and the names from back then, the way a menu or a dialog does it.
  */
 import { deleteCable, renameCable, setGround, setWireCable } from "@/core/cables";
+import { addLineNodes, spliceLine, wireLines, type LineNode } from "@/core/cansplice";
 import { addEntry, removeEntry } from "@/core/catalog";
 import { cavityTables, cell, isBlankCell } from "@/core/cavity";
 import { writeCell, writeHeading } from "@/core/celledit";
 import { copySelection, pasteClipping } from "@/core/clipboard";
 import { collapseTable } from "@/core/collapse";
 import { setConnectorType } from "@/core/connectorpins";
-import { findNode, findSegment, findTable, nextName, unmateConnector } from "@/core/doc";
+import {
+  cloneDoc,
+  findNode,
+  findSegment,
+  findTable,
+  isLineSplice,
+  jointsOf,
+  nextName,
+  unmateConnector,
+} from "@/core/doc";
 import { secondWireRow } from "@/core/doublecrimp";
 import { cavityTableFor } from "@/core/factories";
 import { changeDefaults, setNetSize } from "@/core/filldefaults";
@@ -27,6 +37,7 @@ import {
   splitSegment,
 } from "@/core/graphedit";
 import { uid } from "@/core/ids";
+import { placeOn } from "@/core/lineplace";
 import { addSocket, deleteModule, moveModule, newModule, plugIn, unplug } from "@/core/modules";
 import { movePin } from "@/core/movepin";
 import { connectNet } from "@/core/netconnect";
@@ -92,6 +103,16 @@ const aWire = (doc: HarnessDoc, random: Random): readonly [string, string] | und
 };
 
 const connectors = (doc: HarnessDoc) => doc.nodes.filter((node) => node.kind === "connector" && node.name);
+/** What a splice is connected to: a free pin for each joint, or a connector that has yet to be made. */
+const aNode = (doc: HarnessDoc, random: Random, joints: readonly string[]): LineNode => {
+  const free = joints.map(() => aPin(doc, random, true));
+  const [connector, stub] = [random() < 0.2 ? "C9" : (free[0]?.owner ?? "C9"), pick(random, ["", "150"])!];
+  return {
+    connector,
+    pins: Object.fromEntries(joints.map((joint, i) => [joint, free[i]?.name.split(".")[1] ?? `${i + 1}`])),
+    stub,
+  };
+};
 const COLORS = ["RD", "BK", "GN/YE", "-", "BU", ""];
 const SIZES = ["0.5", "2", "18 AWG", "1.5 mm²", "-", ""];
 
@@ -138,6 +159,22 @@ export const operations: Readonly<Record<string, Operation>> = {
     const from = aPin(doc, random, true);
     return wire && from ? (d) => void connectViaSplice(d, { kind: "new", from: from.name }, wire[0]) : null;
   },
+  "put a splice into a wire": (doc, random) => {
+    const segment = pick(random, doc.segments)?.id;
+    const line = segment && pick(random, wireLines(doc, segment));
+    const at = line && placeOn(doc, line, { segment, share: 0.1 + random() * 0.8 }, null);
+    const nodes = random() < 0.6 ? [aNode(doc, random, ["1"])] : [];
+    return at ? (d) => void spliceLine(d, t, at, line, nodes) : null;
+  },
+  "connect to a splice in a wire": (doc, random) => {
+    const splice = pick(random, doc.nodes.filter(isLineSplice));
+    const nodes = Array.from({ length: random() < 0.3 ? 2 : 1 }, () => aNode(doc, random, jointsOf(splice)));
+    return splice ? (d) => void addLineNodes(d, t, splice.id, nodes) : null;
+  },
+  "delete a splice in a wire": (doc, random) => {
+    const splice = pick(random, doc.nodes.filter(isLineSplice))?.id;
+    return splice ? (d) => void deleteFromSheet(d, "node", splice) : null;
+  },
   "type where a wire goes": (doc, random) => {
     const [a, b] = [aPin(doc, random), aPin(doc, random)];
     if (!a || !b || a.table === b.table || a.cols.destPin === undefined) return null;
@@ -169,12 +206,13 @@ export const operations: Readonly<Record<string, Operation>> = {
   },
   "crimp a second wire": (doc, random) => {
     const [a, b] = [aPin(doc, random, false), aPin(doc, random, true)];
-    return a && b
-      ? (d) => {
-          const at = secondWireRow(d, a.table, a.row);
-          if (at) connectEnds(d, a.name, b.name, undefined, at);
-        }
-      : null;
+    if (!a || !b) return null;
+    const crimp = (d: HarnessDoc): boolean => {
+      const at = secondWireRow(d, a.table, a.row);
+      return !!at && connectEnds(d, a.name, b.name, undefined, at).ok;
+    };
+    // tried on a copy first, as the app does: a wire that cannot be made leaves no row behind
+    return (d) => void (crimp(cloneDoc(d)) && crimp(d));
   },
   "type a colour": typed("color", COLORS),
   "type a size": typed("section", SIZES),

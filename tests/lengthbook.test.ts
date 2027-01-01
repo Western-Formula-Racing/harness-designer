@@ -1,7 +1,7 @@
 /** One wire, one length: on every sheet of the workbook, in its picture of the drawing, and in the wire list. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "@/app/context";
-import { canTrunks, spliceCan } from "@/core/cansplice";
+import { canTrunks, spliceLine } from "@/core/cansplice";
 import { tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { routedWireList } from "@/core/factories";
@@ -134,11 +134,12 @@ describe("a length that can be read two ways", () => {
       );
       for (const table of doc.tables) table.rows.forEach((row, i) => (row[1] = ["CAN_H", "CAN_L"][i]!));
       doc.nets = ["CAN_H", "CAN_L"].map((name) => ({ name, color: "", join: "splice" }));
-      const out = spliceCan(
+      const out = spliceLine(
         doc,
         t,
         { segment: "ab", share: 0.5, lengths: ["", ""] },
         canTrunks(doc, "ab")[0]!,
+        [],
       );
       if (!out.ok) throw new Error(out.reason);
       for (const [i, value] of [near, "500.5"].entries()) {

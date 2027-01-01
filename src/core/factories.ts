@@ -106,11 +106,12 @@ const shieldEnds = (t: Translate, cable: Cable, ends: readonly [string, string])
 
 /** The cables of the drawing as lines of the wire list, leaving out those that cannot be made as they are. */
 export const cableLines = (t: Translate, doc: HarnessDoc, routes?: readonly RoutedWire[]): CableLine[] =>
-  cableStates(doc, routes).flatMap(({ cable, wires, ends, lengthMm }) =>
+  cableStates(doc, routes).flatMap(({ cable, wires, runs, ends, lengthMm }) =>
     ends
       ? [
           {
             wires: new Set(wires.map((w) => w.wire.index)),
+            pieces: new Set(runs.flatMap((run) => (run.length > 1 ? run.map((w) => w.wire.index) : []))),
             name: cable.name,
             kind: [t(`cables.kind.${cableKind(cable)}`), ...shieldEnds(t, cable, ends)].join(", "),
             from: ends[0],

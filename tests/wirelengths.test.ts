@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addCableColumn, cableStates, setWireCable } from "@/core/cables";
-import { canTrunks, spliceCan } from "@/core/cansplice";
+import { canTrunks, spliceLine } from "@/core/cansplice";
 import { cell, tableColumns } from "@/core/cavity";
 import { writeCell } from "@/core/celledit";
 import { cavityTable } from "@/core/factories";
@@ -253,7 +253,13 @@ describe("a CAN pair with a length", () => {
     return doc;
   };
   const cut = (doc: HarnessDoc) =>
-    spliceCan(doc, t, { segment: "ab", share: 0.4, lengths: ["400 mm", "600 mm"] }, canTrunks(doc, "ab")[0]!);
+    spliceLine(
+      doc,
+      t,
+      { segment: "ab", share: 0.4, lengths: ["400 mm", "600 mm"] },
+      canTrunks(doc, "ab")[0]!,
+      [],
+    );
 
   it("loses it where it is spliced, and each piece waits for its own", () => {
     const doc = pair();

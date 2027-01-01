@@ -260,7 +260,7 @@ with whatever names and colours you give it.
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | **Splice**         | One wire for two pins. For three or more, a splice at the best junction, and every wire cut there                           |
 | **Separate wires** | One wire to each pin from the connector you choose, for example a fuse box. Its pin you pick is used first, then its others |
-| **Daisy chain**    | Each connector wired to the next, in the order you set. For a CAN bus that is spliced, see [CAN splices](#can-splices)      |
+| **Daisy chain**    | Each connector wired to the next, in the order you set. For a CAN bus see [splices](#splices-in-a-wire-or-a-can-bus)        |
 
 - **Highlight a net**: click its name in a cavity table, one of its wires in the schematic, or **Highlight** in
   the panel. Everything else dims. A dashed line is a wire still missing. `Esc` or a click on empty space puts
@@ -283,29 +283,32 @@ with whatever names and colours you give it.
   the splice is `0 mm`, because the splice sits in the bundle. The place and the lengths, before and after, are shown
   first, and nothing changes until you accept.
 
-### CAN splices
+### Splices in a wire or a CAN bus
 
-A CAN bus is one trunk with short branches to its nodes. To add a node, cut into the trunk where it should join:
+To branch off a wire, or to add a node to a CAN bus, cut into it where the splice should be:
 
-1. Right-click a branch the bus runs through → **Splice into the CAN bus here…**. It is offered where an H and an L wire run
-   together, known by their net or function: `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`.
-2. Pick the connector of the node, or type a new name to make one, and its H and L pins. Leave the name empty to put in
-   the splice alone.
-3. Give the length of the new branch to the node, and correct the two lengths of the branch: they are shared out by where you
-   clicked. These are for the drawing: type the cut length of each piece in the pin tables.
+1. Right-click a branch of the bundle → **Add splice…** for a wire, or **Add CAN splice…** for a bus. The second is there where
+   an H and an L wire run together, known by their net or function: `CAN_H` and `CAN_L`, `CAN1_H`, `CAN High`.
+2. Pick the net, when more than one runs through the branch. Two wires of one net are two entries.
+3. Say how far along the splice is, or keep the distance of your click. This only places it on the drawing.
+4. Say what it connects to: a connector, or a new name to make one, its pin, or its H and L pins, and the length of the stub.
+   You can add more connectors, or leave it all empty and connect the splice later.
 
-- H and L are cut together and joined in one **CAN splice**. Its table, folded away beside it, has a row for each wire in `H`
-  and in `L`, and a wire from one splice to the next is `S1.H → S2.H`. One undo takes it all back.
-- **Another node** on the same splice: right-click the splice → **Add CAN node…**.
-- **A cable is cut with its wires**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2` and
-  `CAN1-3`, of the same kind. A grounded shield is carried through the splice.
-- **Delete** a CAN splice and the trunk is joined again, with its node disconnected. The joined wire is as long as its two
-  pieces when both are known. Otherwise a length typed for one is cleared, and a message says so. If only one piece was in a
-  cable, the whole wire is in that cable. With more than one node on it, all its wires are disconnected.
-- **Connect** and **Rewire…** leave a net with CAN splices alone, since they would bring all of it to one point.
-- **Suggested wires** on such a net go only to a free place in a CAN splice, never from one node to another.
+- **Lengths**: a stub you type is the length of that wire, and goes into its **Length** column. Type the length of each of the
+  two pieces in the pin tables: the distance gives them none. A connector that is on a branch already has no stub to type.
+- The splice has a table, folded away beside it, with a row for each wire: in `1`, or in `H` and `L` for a bus, which are cut
+  together. A wire from one splice to the next is `S1.1 → S2.1` or `S1.H → S2.H`. One undo takes it all back.
+- **Connect more** to it: right-click the splice → **Connect to a connector…**.
+- **A cable is cut when all its wires are**: `CAN1` stops at the splice, and what goes on and what goes to the node are `CAN1-2`
+  and `CAN1-3`, of the same kind. A grounded shield is carried through the splice. Splice one wire of several and the cable
+  stays whole.
+- **Delete** the splice and the wire or the bus is joined again, with what else was on it disconnected. The joined wire is as
+  long as its two pieces when both are known. Otherwise a length typed for one is cleared, and a message says so. If only one
+  piece was in a cable, the whole wire is in that cable. With more than one connector added to it, all its wires are disconnected.
+- **Connect** and **Rewire…** leave a net with such a splice alone, since they would bring all of it to one point.
+- **Suggested wires** on the net of a CAN splice go only to a free place in one, never from one node to another.
 - What is on `H` and `L` of a CAN splice cannot be dragged from one to the other.
-- Check does not look at how long the branches to the nodes are, nor for the resistor at each end of the trunk.
+- Check does not look at how long the branches to the nodes of a bus are, nor for the resistor at each end of the trunk.
 
 **See the whole bus.** Right-click a CAN splice, a connector on the bus or a branch it runs through → **View CAN bus…**. It is
 also under **View bus** on the net's card in **Nets**, and in the command palette.
@@ -408,7 +411,7 @@ A cable is a group of wires bought and cut as one piece. Connect the wires first
    splice or `shell`. Grounding one end is the usual choice; both ends give a warning.
 
 - A cable runs between **two** connectors. On a CAN daisy chain every leg is its own cable: `CAN1` from the ECU to the
-  dash, `CAN2` from the dash to the pump. A CAN splice is an end too, for both wires of the pair.
+  dash, `CAN2` from the dash to the pump. A splice that cuts all its wires is an end too. One in a single wire of it is not.
 - The **schematic** marks both ends of a cable: a solid ring is a shield, a dashed ring has none, and a cross is a
   twist. TP is a twisted pair, TSP a twisted shielded pair, SH shielded, MC multi-core.
 - The **wire list** shows a cable as one numbered line with one cut length, and its wires under it (`5a`, `5b`) with
@@ -440,7 +443,7 @@ millimetres `1,200` and `1.200` can be read two ways, so the wire gets no length
 - The length is **cleared** when the wire goes to another connector, is disconnected, is cut by a splice or joined to another
   pin through one, or when its pin table is linked to another connector. A message says so when you re-point a wire, rewire its
   net, link its table or replace text. Moving it to another pin of the same connector keeps it. Find and replace follows the same rule, and a
-  pasted connector has no lengths. Deleting a CAN splice adds the two pieces up when both are known.
+  pasted connector has no lengths. Deleting a splice put into a wire or a CAN bus adds the two pieces up when both are known.
 - **Importing a CSV** keeps the lengths in it, and clears the one at the other end of each wire it sends elsewhere or leaves out.
   Deleting or renaming the cavity, To or PIN column clears the lengths that are no longer sure. A message says so. Without its
   Length column a table has no say, and the length at the other end counts.

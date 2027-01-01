@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  addCanNode,
+  addLineNodes,
   canLine,
   canPins,
   canTrunks,
   cutLength,
-  spliceCan,
-  type CanNode,
-  type CanOutcome,
+  spliceLine,
+  type LineNode,
+  type SpliceOutcome,
 } from "@/core/cansplice";
 import { addCableColumn, cableStates, setGround, setWireCable } from "@/core/cables";
 import { movePin } from "@/core/movepin";
@@ -58,18 +58,24 @@ function trunk(extra: Record<string, unknown> = {}, c: PinRow[] = [{ cav: "1" },
     ...extra,
   });
 }
-const node = (connector: string, H = "1", L = "2"): CanNode => ({
+const node = (connector: string, H = "1", L = "2"): LineNode => ({
   connector,
   pins: { H, L },
   stub: "200 mm",
 });
-const cut = (doc: HarnessDoc, who?: CanNode, segment = "s"): CanOutcome =>
-  spliceCan(doc, t, { segment, share: 0.4, lengths: ["400 mm", "600 mm"] }, canTrunks(doc, segment)[0]!, who);
+const cut = (doc: HarnessDoc, who?: LineNode, segment = "s"): SpliceOutcome =>
+  spliceLine(
+    doc,
+    t,
+    { segment, share: 0.4, lengths: ["400 mm", "600 mm"] },
+    canTrunks(doc, segment)[0]!,
+    who ? [who] : [],
+  );
 const wires = (doc: HarnessDoc) =>
   Object.fromEntries(wireRowsWithLength(doc).map((w) => [[w.from, w.to].sort().join(" "), w.lengthMm]));
 const problems = (doc: HarnessDoc) => validateDoc(doc, keys).map((i) => `${i.rule} ${i.message}`);
 const shape = (doc: HarnessDoc) => doc.tables.map((x) => [x.title, x.rows]);
-const spliceOf = (outcome: CanOutcome): string => (outcome.ok ? outcome.splice : "");
+const spliceOf = (outcome: SpliceOutcome): string => (outcome.ok ? outcome.splice : "");
 
 describe("telling the wires of a bus", () => {
   it("pairs names that differ only in H and L", () => {
@@ -171,7 +177,7 @@ describe("splicing a node in", () => {
     const doc = trunk();
     cut(doc, node("C"));
     const beyond = doc.segments.find((s) => s.len === "600 mm")!;
-    expect(cut(doc, node("D"), beyond.id)).toMatchObject({ ok: true, name: "S2", made: {} });
+    expect(cut(doc, node("D"), beyond.id)).toMatchObject({ ok: true, name: "S2", made: [{}] });
     expect(Object.keys(wires(doc)).sort()).toEqual(
       ["A.1 S1.H", "A.2 S1.L", "B.3 S2.H", "B.4 S2.L", "C.1 S1.H", "C.2 S1.L"]
         .concat("S1.H S2.H", "S1.L S2.L", "D.1 S2.H", "D.2 S2.L")
@@ -184,7 +190,7 @@ describe("splicing a node in", () => {
   it("makes a connector for a name the drawing does not have", () => {
     const doc = trunk();
     const outcome = cut(doc, node("DAQ", "7", "8"));
-    expect(outcome).toMatchObject({ ok: true, made: {} });
+    expect(outcome).toMatchObject({ ok: true, made: [{}] });
     expect(doc.tables.find((x) => x.title === "DAQ")!.rows.map((r) => r[0])).toEqual(["7", "8"]);
     expect(problems(doc)).toEqual([]);
   });
@@ -193,15 +199,15 @@ describe("splicing a node in", () => {
     const doc = trunk();
     const outcome = cut(doc);
     expect(problems(doc)).toEqual([]);
-    expect(addCanNode(doc, t, spliceOf(outcome), node("C"))).toMatchObject({ ok: true });
-    expect(addCanNode(doc, t, spliceOf(outcome), node("D"))).toMatchObject({ ok: true, made: {} });
+    expect(addLineNodes(doc, t, spliceOf(outcome), [node("C")])).toMatchObject({ ok: true });
+    expect(addLineNodes(doc, t, spliceOf(outcome), [node("D")])).toMatchObject({ ok: true, made: [{}] });
     expect(Object.keys(wires(doc))).toHaveLength(8);
     expect(problems(doc)).toEqual([]);
   });
 
   it("changes nothing when it cannot be done, and says why", () => {
     const busy = [{ cav: "1", to: "Z9" }, { cav: "2" }];
-    const cases: [HarnessDoc, CanNode, string][] = [
+    const cases: [HarnessDoc, LineNode, string][] = [
       [trunk({}, busy), node("C"), "occupied"],
       [trunk({}, [{ cav: "1", net: "24V" }, { cav: "2" }]), node("C"), "net"],
       [trunk(), node("C", "1", "1"), "pins"],
@@ -221,7 +227,7 @@ describe("splicing a node in", () => {
     const [old] = canTrunks(doc, "s");
     for (const x of doc.tables) for (const row of x.rows) row.splice(5, 2, "", "");
     const at = { segment: "s", share: 0.5, lengths: ["", ""] as const };
-    expect(spliceCan(doc, t, at, old!)).toEqual({ ok: false, reason: "gone" });
+    expect(spliceLine(doc, t, at, old!, [])).toEqual({ ok: false, reason: "gone" });
   });
 
   it("offers the free pins of a connector that are named for the bus", () => {
@@ -243,7 +249,7 @@ describe("splicing a node in", () => {
       ends: ["A", "B"],
       forward: true,
     } as const;
-    spliceCan(doc, t, { segment: "s", share: 0.4, lengths: ["400 mm", "600 mm"] }, pair, node("C"));
+    spliceLine(doc, t, { segment: "s", share: 0.4, lengths: ["400 mm", "600 mm"] }, pair, [node("C")]);
     expect(problems(doc)).toEqual([]);
   });
 });
@@ -356,7 +362,7 @@ describe("taking a splice out", () => {
   it("only disconnects when nobody can tell which wires were the trunk", () => {
     const doc = trunk();
     const id = spliceOf(cut(doc, node("C")));
-    addCanNode(doc, t, id, node("D"));
+    addLineNodes(doc, t, id, [node("D")]);
     deleteFromSheet(doc, "node", id);
     expect(wires(doc)).toEqual({});
   });
@@ -384,7 +390,7 @@ describe("a net with a CAN splice", () => {
     const doc = trunk({}, [{ cav: "1" }, { cav: "2" }, { cav: "3", net: "CAN_H" }]);
     cut(doc, node("C"));
     const before = JSON.stringify(doc);
-    expect(connectNet(doc, "CAN_H")).toMatchObject({ added: 0, blocked: true, canSplices: ["S1"] });
+    expect(connectNet(doc, "CAN_H")).toMatchObject({ added: 0, blocked: true, lineSplices: ["S1"] });
     expect(connectNet(doc, "CAN_L")).toMatchObject({ added: 0, blocked: false, left: 1 });
     expect(connectNet(doc, "CAN_L", true)).toMatchObject({ removed: 0, blocked: true });
     expect(JSON.stringify(doc)).toBe(before);

@@ -77,8 +77,14 @@ function cutNow(
     void now.set(key, [...(now.get(key) ?? []), mm ?? 0]);
   const cuts = cutLengths(doc, routes, cables);
   for (const { wire } of routes) add(wireKey(wire.from.trim(), wire.to.trim()), cuts.get(wire.index)?.mm);
-  // one that cannot be made has no line, only its wires do
-  for (const { cable, ends, lengthMm } of cables) if (ends) add(cableKey(cable.name), lengthMm);
+  for (const { cable, runs, ends, lengthMm } of cables) {
+    // one that cannot be made has no line, only its wires do
+    if (!ends) continue;
+    add(cableKey(cable.name), lengthMm);
+    // a piece of a wire that nobody has measured says it is in the cable, as the other wires do
+    for (const { wire } of runs.flatMap((run) => (run.length > 1 ? run : [])))
+      if (!cuts.get(wire.index)?.mm) add(wireKey(wire.from.trim(), wire.to.trim()), lengthMm);
+  }
   return now;
 }
 

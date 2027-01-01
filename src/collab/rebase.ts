@@ -550,7 +550,28 @@ const isLength = (place: Place): boolean =>
 const isWire = (place: Place): boolean =>
   place.on === "entry" && place.kind === "segment" && (place.field === "a" || place.field === "b");
 
-/** 6: a menu, a dialog or a drag remembers a row number or a name, and that is something else now. */
+/**
+ * Tells of a row whether they took its wire off a splice that I bring one to. It may be the
+ * wire I had in hand, and a splice has no row to say that it is not there any more.
+ */
+function takenOff(m: Meeting, mine: readonly Seen[]): (row: string) => boolean {
+  const splicesOf = (drawing: Drawing, row: string): string[] => {
+    const end = drawing.wiring.ends.get(row);
+    return end && !end.aim ? end.reaches : [];
+  };
+  const brought = new Set(
+    mine.flatMap(({ place }) => {
+      const row = rowOf(place);
+      const had = row ? splicesOf(m.from, row) : [];
+      return row ? splicesOf(m.made, row).filter((splice) => !had.includes(splice)) : [];
+    }),
+  );
+  return (row) =>
+    brought.size > 0 &&
+    splicesOf(m.seen, row).some((splice) => brought.has(splice) && !splicesOf(m.to, row).includes(splice));
+}
+
+/** 6: a menu, a dialog or a drag remembers a row number, a name or a wire, and that is something else now. */
 function positions(m: Meeting): Key[] {
   const mine = read(m.mine).filter(
     ({ key }) => !isLayout(key) || key.startsWith("schematic/") || isOrder(key),
@@ -562,12 +583,14 @@ function positions(m: Meeting): Key[] {
   const byName = mine.some(
     (seen) => seen.key.startsWith("schematic/") || matters(seen, m.from.state, [m.from, m.made]),
   );
+  const isTakenOff = takenOff(m, mine);
   const words = wordsOf(m, mine);
   const mentioned = (names: readonly (Json | undefined)[]): boolean =>
     names.some((name) => typeof name === "string" && words.has(asWord(name)));
   return read(m.theirs)
     .filter(({ key, value, place }) => {
       if (place.on === "rows") return !m.anchored && tables.has(`table/${place.ref}`);
+      if (place.on === "cell") return isTakenOff(rowAt(place.ref, place.row));
       if (place.on !== "entry") return false;
       if (place.kind === "table") {
         if (tables.has(`table/${place.ref}`) && ["head", "title", "kind"].includes(place.field)) return true;

@@ -11,6 +11,8 @@ const app = (): AppContext =>
       nodes: [
         { id: "c", x: 0, y: 0, kind: "connector", name: "C1" },
         { id: "s", x: 100, y: 0, kind: "connector", name: "S1", style: "splice" },
+        { id: "w", x: 200, y: 0, kind: "connector", name: "S2", style: "wiresplice" },
+        { id: "h", x: 300, y: 0, kind: "connector", name: "S3", style: "cansplice" },
       ],
     }),
   }) as unknown as AppContext;
@@ -24,6 +26,19 @@ describe("the menu of a box in the schematic", () => {
   it("deletes a connector, and a splice that is on the sheet", () => {
     expect(labelOf({ kind: "box", name: "C1", nodeId: "c" })).toBe(t("menu.deleteConnector"));
     expect(labelOf({ kind: "box", name: "S1", nodeId: "s" })).toBe(t("menu.deleteSplice"));
+  });
+
+  it("connects a splice that is in a line to more, and only such a one", () => {
+    const connect = t("menu.connectSplice");
+    for (const [nodeId, offered] of [
+      ["w", true],
+      ["h", true],
+      ["s", false],
+      ["c", false],
+    ] as const) {
+      const items = schematicMenuItems(app(), { kind: "box", name: "X", nodeId });
+      expect(items.some((item) => "label" in item && item.label === connect)).toBe(offered);
+    }
   });
 
   it("calls a bare name a splice, unless it has a cavity table", () => {

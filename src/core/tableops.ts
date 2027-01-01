@@ -3,7 +3,7 @@
  * it, so they have to be called from inside a store edit.
  */
 import { adoptCables } from "./cables";
-import { findTable } from "./doc";
+import { findTable, isLineSplice, jointsOf, nodeForTable } from "./doc";
 import { cell, insertColumn, isBlankCell, isCavityTable, tableColumns } from "./cavity";
 import { fixedType, isOnlyRowOfPin, keepsPinColumns, rowsOfType } from "./fixedpins";
 import { changeTables } from "./lengthrule";
@@ -32,8 +32,12 @@ export function addTableRow(doc: HarnessDoc, tableId: string): void {
   // a pin-out numbered 1, 2, 3 goes on with 4: a row with no cavity is no pin
   const { cavity } = tableColumns(table);
   if (isCavityTable(table) && cavity !== undefined) {
+    const owner = nodeForTable(doc, table);
+    const joints = isLineSplice(owner) ? jointsOf(owner) : [];
     const numbers = table.rows.map((r) => Number((r[cavity] ?? "").trim() || NaN));
-    if (numbers.every(Number.isInteger)) row[cavity] = String(Math.max(0, ...numbers) + 1);
+    // another row of a splice with one joint is another wire in it
+    if (joints.length === 1) row[cavity] = joints[0]!;
+    else if (numbers.every(Number.isInteger)) row[cavity] = String(Math.max(0, ...numbers) + 1);
   }
   table.rows.push(row);
 }

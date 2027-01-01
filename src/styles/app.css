@@ -21,6 +21,7 @@
  *   colours   .swatch .picker .picker__*
  *   check     .issue (--warning) .ok .exempt .exempt__chip
  *   nets      .netcard .netcard__* (the cards of the nets and cables panels)
+ *   splice    .splice__* (the windows of a new splice, and of connecting one)
  *   plugin    .plugin .plugin__head .plugin__name .plugin__meta .plugin__actions
  *   guide     .guide .doc .doc__section .doc__code .doc__copy
  */
@@ -1533,6 +1534,91 @@ body {
 .canbus__table th {
   color: var(--txt-dim);
   font-weight: 600;
+}
+
+/* ---------------- splice window ---------------- */
+
+/* over the height of a list with a search box above it */
+.picker__list.splice__lines {
+  max-height: min(52vh, 420px);
+  margin-top: 0;
+}
+.splice__lines:focus {
+  outline: none;
+}
+.splice__lines .picker__item {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+}
+/* nothing is chosen until it is clicked, so what is under the pointer does not look it */
+.splice__lines .picker__item:hover {
+  background: var(--accent-soft);
+  color: var(--txt);
+}
+.splice__lines .picker__item:hover small {
+  color: var(--txt-dim);
+}
+.splice__lines .picker__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.splice__lines small {
+  margin-left: auto;
+}
+.splice__place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.splice__place > * {
+  flex: 1 1 0;
+}
+.splice__nodes {
+  width: 100%;
+  border-collapse: collapse;
+}
+.splice__nodes th {
+  padding: 2px 0 4px;
+  color: var(--txt-dim);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+}
+.splice__nodes td {
+  padding: 0 8px 8px 0;
+}
+.splice__nodes td:last-child {
+  width: 1%;
+  padding-right: 0;
+}
+.splice__nodes input {
+  width: 100%;
+}
+.splice__nodes input:disabled {
+  opacity: 0.55;
+}
+.splice__stub {
+  width: 24%;
+}
+.splice__pin {
+  width: 15%;
+}
+.dialog .nets input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+.splice__problem {
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 12.5px;
+}
+.splice__problem:empty,
+.splice__made:empty {
+  display: none;
+}
+.splice__made {
+  margin: 0 0 8px;
 }
 
 /* ---------------- modules ---------------- */
